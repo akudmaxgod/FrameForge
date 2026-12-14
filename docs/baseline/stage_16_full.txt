@@ -1,0 +1,113 @@
+﻿.\.venv\Scripts\python.exe : ..........................................................................................
+.......................................................................................................................
+analysis_failed script_hash=a0ad2d5c7426fb09b7e018f615696cd7081a00865a71d36b26076c002baff709 stats={"tokens_in": 0, 
+"tokens_out": 0, "cost_usd": 0.0, "duration_ms": 24, "cache_hit_tokens": 0, "cache_miss_tokens": 0, "cache_hit": 
+false, "result_cache_hit": false, "pass_a_cost": 0.0, "pass_b_cost": 0.0, "pass_c_cost": 0.0, "requests": 3, 
+"usage_complete": true}
+At line:1 char:368
++ ... tch {} } }; .\.venv\Scripts\python.exe -m unittest discover -s tests  ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (..................omplete": true}:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+invariant script_hash=a0ad2d5c7426fb09b7e018f615696cd7081a00865a71d36b26076c002baff709 warning=Проверка структуры: в 
+среднем 31929 символов текста на сцену: сцены слишком крупные, часть событий могла быть пропущена.
+.invariant script_hash=a0ad2d5c7426fb09b7e018f615696cd7081a00865a71d36b26076c002baff709 warning=Проверка структуры: в 
+среднем 31929 символов текста на сцену: сцены слишком крупные, часть событий могла быть пропущена.
+.invariant script_hash=a0ad2d5c7426fb09b7e018f615696cd7081a00865a71d36b26076c002baff709 warning=Проверка структуры: в 
+среднем 31929 символов текста на сцену: сцены слишком крупные, часть событий могла быть пропущена.
+flow-advisory-review e2d7ae31-951b-435a-9634-25e2eb79b340 review_ms=8
+flow-advisory-review 747dd5bb-c0de-4081-ab86-68ae65c70288 review_ms=6
+...................................................................Deferred advisory review failed (RuntimeError)
+flow-advisory-review 452aabb9-6028-48c2-9628-0f9db73e1966 review_ms=7
+....................................s..................................................................................
+.............................................Advisory scene identity check unavailable (RuntimeError)
+Advisory scene identity check unavailable (RuntimeError)
+Программа уже работает: http://127.0.0.1:60894
+Программа уже запущена, но её интерфейс пока недоступен. Подождите завершения запуска и повторите открытие.
+Программа уже работает: http://127.0.0.1:60898
+Программа уже работает: http://127.0.0.1:60901
+Программа уже запущена, но её интерфейс пока недоступен. Подождите завершения запуска и повторите открытие.
+.................................................EE....................................................................
+.......................................................................................................................
+...........................................................s...........................................................
+.......................................................................................................................
+.......................................................................................................................
+................................
+======================================================================
+ERROR: test_veo_selection_model_switch_and_scoped_queue 
+(tests.test_animation_selection.AnimationSelectionTests.test_veo_selection_model_switch_and_scoped_queue)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_animation_selection.py", line 51, in test_veo_selection_model_switch_and_scoped_queue
+    result=select('veo_lite');self.assertEqual((result['selected_veo'],result['local_2_5d']),(2,2))
+           ^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\tests\test_animation_selection.py", line 47, in select
+    
+payload=self.payload(ids);payload.pop('omni_scene_ids');payload.update(selected_scene_ids=ids,animation_engine=engine)
+            ^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\tests\test_animation_selection.py", line 20, in payload
+    return {'omni_scene_ids':selected,'expected_revisions':{s['id']:s['current_revision'] for s in 
+self.service.detail(self.pid)['scenes']}}
+                                                                                                   
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\service.py", line 1322, in detail
+    generation = self.db.one('SELECT asset_id, scene_revision FROM generations WHERE id=?', 
+(scene['active_generation_id'],))
+                 
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\db.py", line 546, in one
+    rows = self.all(sql, parameters)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\db.py", line 539, in all
+    connection = self.connect()
+                 ^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\db.py", line 521, in connect
+    connection.execute('PRAGMA journal_mode=WAL')
+sqlite3.OperationalError: disk I/O error
+
+======================================================================
+ERROR: test_veo_selection_model_switch_and_scoped_queue 
+(tests.test_animation_selection.AnimationSelectionTests.test_veo_selection_model_switch_and_scoped_queue)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\runtimes\python-core\Lib\shutil.py", line 633, in _rmtree_unsafe
+    os.unlink(fullname)
+PermissionError: [WinError 32] Процесс не может получить доступ к файлу, так как этот файл занят другим процессом: 
+'C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\tmp3tx8n4ex\\app.sqlite'
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_animation_selection.py", line 18, in tearDown
+    def tearDown(self):self.fixture.tearDown()
+                       ^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\tests\test_veo_animation.py", line 33, in tearDown
+    self.temp_dir.cleanup()
+  File "D:\FrameForge\runtimes\python-core\Lib\tempfile.py", line 954, in cleanup
+    self._rmtree(self.name, ignore_errors=self._ignore_cleanup_errors)
+  File "D:\FrameForge\runtimes\python-core\Lib\tempfile.py", line 934, in _rmtree
+    _shutil.rmtree(name, onexc=onexc)
+  File "D:\FrameForge\runtimes\python-core\Lib\shutil.py", line 781, in rmtree
+    return _rmtree_unsafe(path, onexc)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\runtimes\python-core\Lib\shutil.py", line 635, in _rmtree_unsafe
+    onexc(os.unlink, fullname, err)
+  File "D:\FrameForge\runtimes\python-core\Lib\tempfile.py", line 909, in onexc
+    _os.unlink(path)
+PermissionError: [WinError 32] Процесс не может получить доступ к файлу, так как этот файл занят другим процессом: 
+'C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\tmp3tx8n4ex\\app.sqlite'
+
+----------------------------------------------------------------------
+Ran 1068 tests in 617.484s
+
+FAILED (errors=2, skipped=2)
+
+================ QUALITY BENCHMARK REPORT ================
+Total Evaluated Test Cases : 40
+Semantic Status Accuracy   : 97.5% (39/40)
+Identity Status Accuracy   : 100.0% (40/40)
+Hard Negative Rejection Rate: 100.0% (21/21)
+False-Accepted Hard Negs   : 0 (0.0%) - PASSED REQUIREMENT
+==========================================================
+

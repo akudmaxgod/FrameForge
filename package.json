@@ -1,0 +1,7 @@
+{
+  "name": "frameforge-ui-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {"test:ui": "node --test tests/ui.spec.mjs"},
+  "devDependencies": {"playwright-core": "1.55.0"}
+}

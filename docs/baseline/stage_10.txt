@@ -1,0 +1,387 @@
+.....ss...............................................................................................................................................................................................analysis_failed script_hash=a0ad2d5c7426fb09b7e018f615696cd7081a00865a71d36b26076c002baff709 stats={"tokens_in": 0, "tokens_out": 0, "cost_usd": 0.0, "duration_ms": 14, "cache_hit_tokens": 0, "cache_miss_tokens": 0, "cache_hit": false, "result_cache_hit": false, "pass_a_cost": 0.0, "pass_b_cost": 0.0, "pass_c_cost": 0.0, "requests": 3, "usage_complete": true}
+invariant script_hash=a0ad2d5c7426fb09b7e018f615696cd7081a00865a71d36b26076c002baff709 warning=Проверка структуры: в среднем 31929 символов текста на сцену: сцены слишком крупные, часть событий могла быть пропущена.
+.invariant script_hash=a0ad2d5c7426fb09b7e018f615696cd7081a00865a71d36b26076c002baff709 warning=Проверка структуры: в среднем 31929 символов текста на сцену: сцены слишком крупные, часть событий могла быть пропущена.
+.invariant script_hash=a0ad2d5c7426fb09b7e018f615696cd7081a00865a71d36b26076c002baff709 warning=Проверка структуры: в среднем 31929 символов текста на сцену: сцены слишком крупные, часть событий могла быть пропущена.
+flow-advisory-review acce105b-d8b4-4c2f-ac84-13536dbeb522 review_ms=6
+flow-advisory-review acfccb8f-c3cb-4a3a-b555-2c92a372544e review_ms=8
+...................................................................Deferred advisory review failed (RuntimeError)
+flow-advisory-review e1088ad8-fa38-4fc0-963d-d937a7232297 review_ms=13
+...........................................s................................................................................................................F........sssssssssssssssssssssssssssssssssssssssssssssssss............Advisory scene identity check unavailable (RuntimeError)
+Advisory scene identity check unavailable (RuntimeError)
+Программа уже работает: http://127.0.0.1:55836
+Программа уже запущена, но её интерфейс пока недоступен. Подождите завершения запуска и повторите открытие.
+Программа уже работает: http://127.0.0.1:55840
+Программа уже работает: http://127.0.0.1:55842
+Программа уже запущена, но её интерфейс пока недоступен. Подождите завершения запуска и повторите открытие.
+................................................................................................................................................................................................................................................................................................................s.......................................................................................................................................E...F.............................................................................sssssssssssssssssssssssssssssssssss...............................................................................ssssssssssssssssssssssssssssssssssssssssssssssssssss.........EE.......E.............................EE.......E..................E......
+======================================================================
+ERROR: test_semantic_review_repairs_before_caching_or_applying (test_science_quality.ScienceQualityTests.test_semantic_review_repairs_before_caching_or_applying)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_science_quality.py", line 77, in test_semantic_review_repairs_before_caching_or_applying
+    result=stage(analysis,STORY,client=c,cache=DiskCache(Path(temp)));self.assertEqual(c.calls,4);self.assertEqual(analysis,before);self.assertTrue(result['diagnostics']['science_atlas']['reviewed']);self.assertEqual(result['scenes'][0]['science_atlas']['headline'],'Light reaches the sensor')
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\science_planner.py", line 489, in stage
+    raise error
+imagegen.script_analysis.errors.AnalysisError: Принято и сохранено 1 из 2 сцен. Проверьте замечания к оставшимся сценам.
+
+======================================================================
+ERROR: test_08_rest_api_animation_lifecycle (test_veo_animation.TestVeoAnimationPlan.test_08_rest_api_animation_lifecycle)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_veo_animation.py", line 255, in test_08_rest_api_animation_lifecycle
+    gen_res = self.app.dispatch('POST', f'/api/projects/{p_id}/animation/generate', None)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\server.py", line 1071, in dispatch
+    return service.start_animation_generation(project_id, scene_ids=(data or {}).get('scene_ids'))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\service.py", line 5754, in start_animation_generation
+    render_res = render_ken_burns_video(
+                 ^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\ken_burns.py", line 327, in render_ken_burns_video
+    return _render_ken_burns_video(image_bytes_or_path,output_path,preset_name,duration,fps,target_size,encoder='h264_nvenc')
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\ken_burns.py", line 273, in _render_ken_burns_video
+    frames, crop_info = _ken_burns_sequence(
+                        ^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\ken_burns.py", line 155, in _ken_burns_sequence
+    gpu_source=CudaImage(image)
+               ^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\gpu_pixels.py", line 73, in __init__
+    cp=cuda();image=image if image.mode in ('RGB','RGBA','L') else image.convert('RGB');self.mode=image.mode;self.data=cp.asarray(np.asarray(image));self.height,self.width=self.data.shape[:2];self.channels=1 if self.data.ndim==2 else self.data.shape[2]
+                                                                                                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\.venv\Lib\site-packages\cupy\_creation\from_data.py", line 94, in asarray
+    return _core.array(a, dtype, copy, order, blocking=blocking)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "cupy/_core/core.pyx", line 2821, in cupy._core.core.array
+  File "cupy/_core/core.pyx", line 2841, in cupy._core.core.array
+  File "cupy/_core/core.pyx", line 3093, in cupy._core.core._array_default
+  File "cupy/cuda/stream.pyx", line 335, in cupy.cuda.stream._BaseStream.record
+  File "cupy/cuda/stream.pyx", line 129, in cupy.cuda.stream.Event.__init__
+  File "cupy_backends/cuda/api/runtime.pyx", line 1058, in cupy_backends.cuda.api.runtime.eventCreateWithFlags
+  File "cupy_backends/cuda/api/runtime.pyx", line 146, in cupy_backends.cuda.api.runtime.check_status
+cupy_backends.cuda.api.runtime.CUDARuntimeError: cudaErrorUnknown: unknown error
+
+======================================================================
+ERROR: test_09_assemble_chronological_timeline (test_veo_animation.TestVeoAnimationPlan.test_09_assemble_chronological_timeline)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_veo_animation.py", line 268, in test_09_assemble_chronological_timeline
+    self.service.start_animation_generation(p_id)
+  File "D:\FrameForge\imagegen\service.py", line 5754, in start_animation_generation
+    render_res = render_ken_burns_video(
+                 ^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\ken_burns.py", line 327, in render_ken_burns_video
+    return _render_ken_burns_video(image_bytes_or_path,output_path,preset_name,duration,fps,target_size,encoder='h264_nvenc')
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\ken_burns.py", line 273, in _render_ken_burns_video
+    frames, crop_info = _ken_burns_sequence(
+                        ^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\ken_burns.py", line 155, in _ken_burns_sequence
+    gpu_source=CudaImage(image)
+               ^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\gpu_pixels.py", line 73, in __init__
+    cp=cuda();image=image if image.mode in ('RGB','RGBA','L') else image.convert('RGB');self.mode=image.mode;self.data=cp.asarray(np.asarray(image));self.height,self.width=self.data.shape[:2];self.channels=1 if self.data.ndim==2 else self.data.shape[2]
+                                                                                                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\.venv\Lib\site-packages\cupy\_creation\from_data.py", line 94, in asarray
+    return _core.array(a, dtype, copy, order, blocking=blocking)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "cupy/_core/core.pyx", line 2821, in cupy._core.core.array
+  File "cupy/_core/core.pyx", line 2841, in cupy._core.core.array
+  File "cupy/_core/core.pyx", line 3092, in cupy._core.core._array_default
+  File "cupy/cuda/memory.pyx", line 617, in cupy.cuda.memory.MemoryPointer.copy_from_host_async
+  File "cupy_backends/cuda/api/runtime.pyx", line 1040, in cupy_backends.cuda.api.runtime.streamIsCapturing
+  File "cupy_backends/cuda/api/runtime.pyx", line 146, in cupy_backends.cuda.api.runtime.check_status
+cupy_backends.cuda.api.runtime.CUDARuntimeError: cudaErrorUnknown: unknown error
+
+======================================================================
+ERROR: test_17_full_assembly_with_imported_veo_and_ken_burns (test_veo_animation.TestVeoAnimationPlan.test_17_full_assembly_with_imported_veo_and_ken_burns)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_veo_animation.py", line 699, in test_17_full_assembly_with_imported_veo_and_ken_burns
+    self.service.start_animation_generation(p_id)
+  File "D:\FrameForge\imagegen\service.py", line 5754, in start_animation_generation
+    render_res = render_ken_burns_video(
+                 ^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\ken_burns.py", line 327, in render_ken_burns_video
+    return _render_ken_burns_video(image_bytes_or_path,output_path,preset_name,duration,fps,target_size,encoder='h264_nvenc')
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\ken_burns.py", line 273, in _render_ken_burns_video
+    frames, crop_info = _ken_burns_sequence(
+                        ^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\ken_burns.py", line 155, in _ken_burns_sequence
+    gpu_source=CudaImage(image)
+               ^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\gpu_pixels.py", line 73, in __init__
+    cp=cuda();image=image if image.mode in ('RGB','RGBA','L') else image.convert('RGB');self.mode=image.mode;self.data=cp.asarray(np.asarray(image));self.height,self.width=self.data.shape[:2];self.channels=1 if self.data.ndim==2 else self.data.shape[2]
+                                                                                                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\.venv\Lib\site-packages\cupy\_creation\from_data.py", line 94, in asarray
+    return _core.array(a, dtype, copy, order, blocking=blocking)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "cupy/_core/core.pyx", line 2821, in cupy._core.core.array
+  File "cupy/_core/core.pyx", line 2841, in cupy._core.core.array
+  File "cupy/_core/core.pyx", line 3092, in cupy._core.core._array_default
+  File "cupy/cuda/memory.pyx", line 617, in cupy.cuda.memory.MemoryPointer.copy_from_host_async
+  File "cupy_backends/cuda/api/runtime.pyx", line 1040, in cupy_backends.cuda.api.runtime.streamIsCapturing
+  File "cupy_backends/cuda/api/runtime.pyx", line 146, in cupy_backends.cuda.api.runtime.check_status
+cupy_backends.cuda.api.runtime.CUDARuntimeError: cudaErrorUnknown: unknown error
+
+======================================================================
+ERROR: test_08_rest_api_animation_lifecycle (tests.test_veo_animation.TestVeoAnimationPlan.test_08_rest_api_animation_lifecycle)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_veo_animation.py", line 255, in test_08_rest_api_animation_lifecycle
+    gen_res = self.app.dispatch('POST', f'/api/projects/{p_id}/animation/generate', None)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\server.py", line 1071, in dispatch
+    return service.start_animation_generation(project_id, scene_ids=(data or {}).get('scene_ids'))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\service.py", line 5754, in start_animation_generation
+    render_res = render_ken_burns_video(
+                 ^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\ken_burns.py", line 327, in render_ken_burns_video
+    return _render_ken_burns_video(image_bytes_or_path,output_path,preset_name,duration,fps,target_size,encoder='h264_nvenc')
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\ken_burns.py", line 273, in _render_ken_burns_video
+    frames, crop_info = _ken_burns_sequence(
+                        ^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\ken_burns.py", line 155, in _ken_burns_sequence
+    gpu_source=CudaImage(image)
+               ^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\gpu_pixels.py", line 73, in __init__
+    cp=cuda();image=image if image.mode in ('RGB','RGBA','L') else image.convert('RGB');self.mode=image.mode;self.data=cp.asarray(np.asarray(image));self.height,self.width=self.data.shape[:2];self.channels=1 if self.data.ndim==2 else self.data.shape[2]
+                                                                                                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\.venv\Lib\site-packages\cupy\_creation\from_data.py", line 94, in asarray
+    return _core.array(a, dtype, copy, order, blocking=blocking)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "cupy/_core/core.pyx", line 2821, in cupy._core.core.array
+  File "cupy/_core/core.pyx", line 2841, in cupy._core.core.array
+  File "cupy/_core/core.pyx", line 3092, in cupy._core.core._array_default
+  File "cupy/cuda/memory.pyx", line 617, in cupy.cuda.memory.MemoryPointer.copy_from_host_async
+  File "cupy_backends/cuda/api/runtime.pyx", line 1040, in cupy_backends.cuda.api.runtime.streamIsCapturing
+  File "cupy_backends/cuda/api/runtime.pyx", line 146, in cupy_backends.cuda.api.runtime.check_status
+cupy_backends.cuda.api.runtime.CUDARuntimeError: cudaErrorUnknown: unknown error
+
+======================================================================
+ERROR: test_09_assemble_chronological_timeline (tests.test_veo_animation.TestVeoAnimationPlan.test_09_assemble_chronological_timeline)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_veo_animation.py", line 268, in test_09_assemble_chronological_timeline
+    self.service.start_animation_generation(p_id)
+  File "D:\FrameForge\imagegen\service.py", line 5754, in start_animation_generation
+    render_res = render_ken_burns_video(
+                 ^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\ken_burns.py", line 327, in render_ken_burns_video
+    return _render_ken_burns_video(image_bytes_or_path,output_path,preset_name,duration,fps,target_size,encoder='h264_nvenc')
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\ken_burns.py", line 273, in _render_ken_burns_video
+    frames, crop_info = _ken_burns_sequence(
+                        ^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\ken_burns.py", line 155, in _ken_burns_sequence
+    gpu_source=CudaImage(image)
+               ^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\gpu_pixels.py", line 73, in __init__
+    cp=cuda();image=image if image.mode in ('RGB','RGBA','L') else image.convert('RGB');self.mode=image.mode;self.data=cp.asarray(np.asarray(image));self.height,self.width=self.data.shape[:2];self.channels=1 if self.data.ndim==2 else self.data.shape[2]
+                                                                                                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\.venv\Lib\site-packages\cupy\_creation\from_data.py", line 94, in asarray
+    return _core.array(a, dtype, copy, order, blocking=blocking)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "cupy/_core/core.pyx", line 2821, in cupy._core.core.array
+  File "cupy/_core/core.pyx", line 2841, in cupy._core.core.array
+  File "cupy/_core/core.pyx", line 3092, in cupy._core.core._array_default
+  File "cupy/cuda/memory.pyx", line 617, in cupy.cuda.memory.MemoryPointer.copy_from_host_async
+  File "cupy_backends/cuda/api/runtime.pyx", line 1040, in cupy_backends.cuda.api.runtime.streamIsCapturing
+  File "cupy_backends/cuda/api/runtime.pyx", line 146, in cupy_backends.cuda.api.runtime.check_status
+cupy_backends.cuda.api.runtime.CUDARuntimeError: cudaErrorUnknown: unknown error
+
+======================================================================
+ERROR: test_17_full_assembly_with_imported_veo_and_ken_burns (tests.test_veo_animation.TestVeoAnimationPlan.test_17_full_assembly_with_imported_veo_and_ken_burns)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_veo_animation.py", line 699, in test_17_full_assembly_with_imported_veo_and_ken_burns
+    self.service.start_animation_generation(p_id)
+  File "D:\FrameForge\imagegen\service.py", line 5754, in start_animation_generation
+    render_res = render_ken_burns_video(
+                 ^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\ken_burns.py", line 327, in render_ken_burns_video
+    return _render_ken_burns_video(image_bytes_or_path,output_path,preset_name,duration,fps,target_size,encoder='h264_nvenc')
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\ken_burns.py", line 273, in _render_ken_burns_video
+    frames, crop_info = _ken_burns_sequence(
+                        ^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\ken_burns.py", line 155, in _ken_burns_sequence
+    gpu_source=CudaImage(image)
+               ^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\gpu_pixels.py", line 73, in __init__
+    cp=cuda();image=image if image.mode in ('RGB','RGBA','L') else image.convert('RGB');self.mode=image.mode;self.data=cp.asarray(np.asarray(image));self.height,self.width=self.data.shape[:2];self.channels=1 if self.data.ndim==2 else self.data.shape[2]
+                                                                                                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\.venv\Lib\site-packages\cupy\_creation\from_data.py", line 94, in asarray
+    return _core.array(a, dtype, copy, order, blocking=blocking)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "cupy/_core/core.pyx", line 2821, in cupy._core.core.array
+  File "cupy/_core/core.pyx", line 2841, in cupy._core.core.array
+  File "cupy/_core/core.pyx", line 3092, in cupy._core.core._array_default
+  File "cupy/cuda/memory.pyx", line 617, in cupy.cuda.memory.MemoryPointer.copy_from_host_async
+  File "cupy_backends/cuda/api/runtime.pyx", line 1040, in cupy_backends.cuda.api.runtime.streamIsCapturing
+  File "cupy_backends/cuda/api/runtime.pyx", line 146, in cupy_backends.cuda.api.runtime.check_status
+cupy_backends.cuda.api.runtime.CUDARuntimeError: cudaErrorUnknown: unknown error
+
+======================================================================
+ERROR: test_local_production_finishes_with_audio_and_fullhd (test_voice_workflow.VoiceWorkflowTests.test_local_production_finishes_with_audio_and_fullhd)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_voice_workflow.py", line 158, in test_local_production_finishes_with_audio_and_fullhd
+    self.workflow.produce(self.pid)
+  File "D:\FrameForge\imagegen\voice_workflow.py", line 693, in produce
+    self.service.start_animation_generation(pid, [scene['id']])
+  File "D:\FrameForge\imagegen\service.py", line 5754, in start_animation_generation
+    render_res = render_ken_burns_video(
+                 ^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\ken_burns.py", line 327, in render_ken_burns_video
+    return _render_ken_burns_video(image_bytes_or_path,output_path,preset_name,duration,fps,target_size,encoder='h264_nvenc')
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\ken_burns.py", line 273, in _render_ken_burns_video
+    frames, crop_info = _ken_burns_sequence(
+                        ^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\ken_burns.py", line 155, in _ken_burns_sequence
+    gpu_source=CudaImage(image)
+               ^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\gpu_pixels.py", line 73, in __init__
+    cp=cuda();image=image if image.mode in ('RGB','RGBA','L') else image.convert('RGB');self.mode=image.mode;self.data=cp.asarray(np.asarray(image));self.height,self.width=self.data.shape[:2];self.channels=1 if self.data.ndim==2 else self.data.shape[2]
+                                                                                                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\.venv\Lib\site-packages\cupy\_creation\from_data.py", line 94, in asarray
+    return _core.array(a, dtype, copy, order, blocking=blocking)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "cupy/_core/core.pyx", line 2821, in cupy._core.core.array
+  File "cupy/_core/core.pyx", line 2841, in cupy._core.core.array
+  File "cupy/_core/core.pyx", line 3092, in cupy._core.core._array_default
+  File "cupy/cuda/memory.pyx", line 617, in cupy.cuda.memory.MemoryPointer.copy_from_host_async
+  File "cupy_backends/cuda/api/runtime.pyx", line 1040, in cupy_backends.cuda.api.runtime.streamIsCapturing
+  File "cupy_backends/cuda/api/runtime.pyx", line 146, in cupy_backends.cuda.api.runtime.check_status
+cupy_backends.cuda.api.runtime.CUDARuntimeError: cudaErrorUnknown: unknown error
+
+======================================================================
+FAIL: test_named_actor_is_not_counted_twice_as_episodic (test_generation_scene_wire.GenerationSceneWireTests.test_named_actor_is_not_counted_twice_as_episodic)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_generation_scene_wire.py", line 75, in test_named_actor_is_not_counted_twice_as_episodic
+    self.assertEqual(len(snap['references']),1)
+AssertionError: 0 != 1
+
+======================================================================
+FAIL: test_unresolved_review_has_one_repair_and_no_paid_arbitration (test_science_quality.ScienceQualityTests.test_unresolved_review_has_one_repair_and_no_paid_arbitration)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_science_quality.py", line 90, in test_unresolved_review_has_one_repair_and_no_paid_arbitration
+    self.assertEqual(c.calls,4)
+AssertionError: 2 != 4
+
+----------------------------------------------------------------------
+Ran 1264 tests in 360.056s
+
+FAILED (failures=2, errors=8, skipped=140)
+Traceback (most recent call last):
+  File "cupy_backends/cuda/api/driver.pyx", line 247, in cupy_backends.cuda.api.driver.moduleUnload
+  File "cupy_backends/cuda/api/driver.pyx", line 73, in cupy_backends.cuda.api.driver.check_status
+
+================ QUALITY BENCHMARK REPORT ================
+Total Evaluated Test Cases : 40
+Semantic Status Accuracy   : 97.5% (39/40)
+Identity Status Accuracy   : 100.0% (40/40)
+Hard Negative Rejection Rate: 100.0% (21/21)
+False-Accepted Hard Negs   : 0 (0.0%) - PASSED REQUIREMENT
+==========================================================
+
+cupy_backends.cuda.api.driver.CUDADriverError: CUDA_ERROR_UNKNOWN: unknown error
+Exception ignored in: 'cupy.cuda.function.Module.__dealloc__'
+Traceback (most recent call last):
+  File "cupy_backends/cuda/api/driver.pyx", line 247, in cupy_backends.cuda.api.driver.moduleUnload
+  File "cupy_backends/cuda/api/driver.pyx", line 73, in cupy_backends.cuda.api.driver.check_status
+cupy_backends.cuda.api.driver.CUDADriverError: CUDA_ERROR_UNKNOWN: unknown error
+Traceback (most recent call last):
+  File "cupy_backends/cuda/api/driver.pyx", line 247, in cupy_backends.cuda.api.driver.moduleUnload
+  File "cupy_backends/cuda/api/driver.pyx", line 73, in cupy_backends.cuda.api.driver.check_status
+cupy_backends.cuda.api.driver.CUDADriverError: CUDA_ERROR_UNKNOWN: unknown error
+Exception ignored in: 'cupy.cuda.function.Module.__dealloc__'
+Traceback (most recent call last):
+  File "cupy_backends/cuda/api/driver.pyx", line 247, in cupy_backends.cuda.api.driver.moduleUnload
+  File "cupy_backends/cuda/api/driver.pyx", line 73, in cupy_backends.cuda.api.driver.check_status
+cupy_backends.cuda.api.driver.CUDADriverError: CUDA_ERROR_UNKNOWN: unknown error
+Traceback (most recent call last):
+  File "cupy_backends/cuda/api/driver.pyx", line 247, in cupy_backends.cuda.api.driver.moduleUnload
+  File "cupy_backends/cuda/api/driver.pyx", line 73, in cupy_backends.cuda.api.driver.check_status
+cupy_backends.cuda.api.driver.CUDADriverError: CUDA_ERROR_UNKNOWN: unknown error
+Exception ignored in: 'cupy.cuda.function.Module.__dealloc__'
+Traceback (most recent call last):
+  File "cupy_backends/cuda/api/driver.pyx", line 247, in cupy_backends.cuda.api.driver.moduleUnload
+  File "cupy_backends/cuda/api/driver.pyx", line 73, in cupy_backends.cuda.api.driver.check_status
+cupy_backends.cuda.api.driver.CUDADriverError: CUDA_ERROR_UNKNOWN: unknown error
+Traceback (most recent call last):
+  File "cupy_backends/cuda/api/driver.pyx", line 247, in cupy_backends.cuda.api.driver.moduleUnload
+  File "cupy_backends/cuda/api/driver.pyx", line 73, in cupy_backends.cuda.api.driver.check_status
+cupy_backends.cuda.api.driver.CUDADriverError: CUDA_ERROR_UNKNOWN: unknown error
+Exception ignored in: 'cupy.cuda.function.Module.__dealloc__'
+Traceback (most recent call last):
+  File "cupy_backends/cuda/api/driver.pyx", line 247, in cupy_backends.cuda.api.driver.moduleUnload
+  File "cupy_backends/cuda/api/driver.pyx", line 73, in cupy_backends.cuda.api.driver.check_status
+cupy_backends.cuda.api.driver.CUDADriverError: CUDA_ERROR_UNKNOWN: unknown error
+Traceback (most recent call last):
+  File "cupy_backends/cuda/api/driver.pyx", line 247, in cupy_backends.cuda.api.driver.moduleUnload
+  File "cupy_backends/cuda/api/driver.pyx", line 73, in cupy_backends.cuda.api.driver.check_status
+cupy_backends.cuda.api.driver.CUDADriverError: CUDA_ERROR_UNKNOWN: unknown error
+Exception ignored in: 'cupy.cuda.function.Module.__dealloc__'
+Traceback (most recent call last):
+  File "cupy_backends/cuda/api/driver.pyx", line 247, in cupy_backends.cuda.api.driver.moduleUnload
+  File "cupy_backends/cuda/api/driver.pyx", line 73, in cupy_backends.cuda.api.driver.check_status
+cupy_backends.cuda.api.driver.CUDADriverError: CUDA_ERROR_UNKNOWN: unknown error
+Traceback (most recent call last):
+  File "cupy_backends/cuda/api/driver.pyx", line 247, in cupy_backends.cuda.api.driver.moduleUnload
+  File "cupy_backends/cuda/api/driver.pyx", line 73, in cupy_backends.cuda.api.driver.check_status
+cupy_backends.cuda.api.driver.CUDADriverError: CUDA_ERROR_UNKNOWN: unknown error
+Exception ignored in: 'cupy.cuda.function.Module.__dealloc__'
+Traceback (most recent call last):
+  File "cupy_backends/cuda/api/driver.pyx", line 247, in cupy_backends.cuda.api.driver.moduleUnload
+  File "cupy_backends/cuda/api/driver.pyx", line 73, in cupy_backends.cuda.api.driver.check_status
+cupy_backends.cuda.api.driver.CUDADriverError: CUDA_ERROR_UNKNOWN: unknown error
+Traceback (most recent call last):
+  File "cupy_backends/cuda/api/driver.pyx", line 247, in cupy_backends.cuda.api.driver.moduleUnload
+  File "cupy_backends/cuda/api/driver.pyx", line 73, in cupy_backends.cuda.api.driver.check_status
+cupy_backends.cuda.api.driver.CUDADriverError: CUDA_ERROR_UNKNOWN: unknown error
+Exception ignored in: 'cupy.cuda.function.Module.__dealloc__'
+Traceback (most recent call last):
+  File "cupy_backends/cuda/api/driver.pyx", line 247, in cupy_backends.cuda.api.driver.moduleUnload
+  File "cupy_backends/cuda/api/driver.pyx", line 73, in cupy_backends.cuda.api.driver.check_status
+cupy_backends.cuda.api.driver.CUDADriverError: CUDA_ERROR_UNKNOWN: unknown error
+Error in sys.excepthook:
+
+Original exception was:
+Error in sys.excepthook:
+
+Original exception was:
+Error in sys.excepthook:
+
+Original exception was:
+Error in sys.excepthook:
+
+Original exception was:
+Error in sys.excepthook:
+
+Original exception was:
+Error in sys.excepthook:
+
+Original exception was:
+Error in sys.excepthook:
+
+Original exception was:
+Error in sys.excepthook:
+
+Original exception was:
+Error in sys.excepthook:
+
+Original exception was:
+Error in sys.excepthook:
+
+Original exception was:
+Error in sys.excepthook:
+
+Original exception was:
