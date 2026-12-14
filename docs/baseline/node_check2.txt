@@ -1,0 +1,510 @@
+✔ active project, exact prompt, pause drains upload and excludes existing scenes (19664.0882ms)
+✔ distributed userscript matches source (1.0248ms)
+✖ FF shows bridge status and dispatches start for selected project (15022.2636ms)
+[FF Bridge Status] Ожидание инструмента Flow с адаптером v1
+[FF Bridge Status] Ожидание инструмента Flow с адаптером v1
+[FF Bridge Status] Инструмент Flow отвечает. Нажмите «Проверить связь», чтобы проверить привязку к FrameForge.
+[FF Bridge] Sending message to tool: ping { requestId: '1' }
+✔ Omni requests identify the model to the hosted adapter and retain six seconds (4.0195ms)
+[FF Bridge] Received reply from custom tool: pong { channel: 'frameforge.bridge.v1', type: 'pong', requestId: '1' }
+[FF Bridge Status] Не удалось подключить этот мост к FrameForge.
+[FF Bridge Status] Ожидание инструмента Flow с адаптером v1
+[FF Bridge Status] Инструмент Flow отвечает. Нажмите «Проверить связь», чтобы проверить привязку к FrameForge.
+[FF Bridge Status] Подключаю очередь к FrameForge…
+[FF Bridge] Running generation queue...
+[FF Bridge] Sending message to tool: ping { requestId: '1' }
+✔ rejects foreign ready, verifies ping and current project (4.9492ms)
+[FF Bridge Status] Пауза запрошена. Завершаю сохранение уже отправленных кадров.
+[FF Bridge Status] Очередь на паузе. Можно продолжить с того же места.
+[FF Bridge] Received reply from custom tool: result {
+  channel: 'frameforge.bridge.v1',
+  type: 'result',
+  requestId: '1',
+  result: { mediaId: 'm', mimeType: 'image/png', base64: 'AA==' }
+}
+[FF Bridge Status] Ожидание инструмента Flow с адаптером v1
+[FF Bridge Status] Инструмент Flow отвечает. Нажмите «Проверить связь», чтобы проверить привязку к FrameForge.
+[FF Bridge Status] Подключаю очередь к FrameForge…
+[FF Bridge] Running generation queue...
+[FF Bridge] Sending message to tool: ping { requestId: '1' }
+✖ pause keeps single runner and drains result into exact scene (4.3652ms)
+[FF Bridge Error] Error: Адаптер Flow не ответил на ping (проверьте код инструмента)
+    at expire (evalmachine.<anonymous>:676:60)
+    at Timeout._onTimeout (evalmachine.<anonymous>:682:78)
+    at listOnTimeout (node:internal/timers:685:17)
+    at process.processTimers (node:internal/timers:618:7)
+[FF Bridge Status] Адаптер Flow не ответил на ping (проверьте код инструмента)
+[FF Bridge Status] Ожидание инструмента Flow с адаптером v1
+[FF Bridge Status] Инструмент Flow отвечает. Нажмите «Проверить связь», чтобы проверить привязку к FrameForge.
+[FF Bridge Status] Подключаю очередь к FrameForge…
+[FF Bridge] Running generation queue...
+[FF Bridge] Sending message to tool: ping { requestId: '1' }
+✖ unconfirmed generation is not resubmitted after restart (5003.3491ms)
+[FF Bridge Status] Ожидание инструмента Flow с адаптером v1
+[FF Bridge Status] Инструмент Flow отвечает. Нажмите «Проверить связь», чтобы проверить привязку к FrameForge.
+[FF Bridge Status] Подключаю очередь к FrameForge…
+[FF Bridge] Running generation queue...
+[FF Bridge] Sending message to tool: ping { requestId: '1' }
+✖ edited stale scene is regenerated even when its id remains in local done history (1.3751ms)
+[FF Bridge Status] Пауза запрошена. Завершаю сохранение уже отправленных кадров.
+[FF Bridge] Received reply from custom tool: result {
+  channel: 'frameforge.bridge.v1',
+  type: 'result',
+  requestId: '1',
+  result: { mediaId: 'm', mimeType: 'image/png', base64: 'AA==' }
+}
+[FF Bridge Status] Очередь на паузе. Можно продолжить с того же места.
+[FF Bridge Status] Ожидание инструмента Flow с адаптером v1
+[FF Bridge Status] Инструмент Flow отвечает. Нажмите «Проверить связь», чтобы проверить привязку к FrameForge.
+[FF Bridge Status] Подключаю очередь к FrameForge…
+[FF Bridge] Running generation queue...
+[FF Bridge] Sending message to tool: ping { requestId: '1' }
+✖ result from an unrelated origin cannot upload into FF (1.9689ms)
+[FF Bridge Status] Пауза запрошена. Завершаю сохранение уже отправленных кадров.
+[FF Bridge] Received reply from custom tool: result {
+  channel: 'frameforge.bridge.v1',
+  type: 'result',
+  requestId: '1',
+  result: { mediaId: 'new-media', mimeType: 'image/png', base64: 'AA==' }
+}
+[FF Bridge Status] Очередь на паузе. Можно продолжить с того же места.
+[FF Bridge Status] Ожидание инструмента Flow с адаптером v1
+[FF Bridge Status] Инструмент Flow отвечает. Нажмите «Проверить связь», чтобы проверить привязку к FrameForge.
+[FF Bridge Status] Подключаю очередь к FrameForge…
+[FF Bridge] Running generation queue...
+[FF Bridge] Sending message to tool: ping { requestId: '1' }
+[FF Bridge Status] Ожидание инструмента Flow с адаптером v1
+[FF Bridge Status] Инструмент Flow отвечает. Нажмите «Проверить связь», чтобы проверить привязку к FrameForge.
+[FF Bridge Status] Подключаю очередь к FrameForge…
+[FF Bridge] Running generation queue...
+[FF Bridge] Sending message to tool: ping { requestId: '1' }
+[FF Bridge Status] Ожидание инструмента Flow с адаптером v1
+[FF Bridge Status] Инструмент Flow отвечает. Нажмите «Проверить связь», чтобы проверить привязку к FrameForge.
+[FF Bridge Status] Подключаю очередь к FrameForge…
+[FF Bridge] Running generation queue...
+[FF Bridge] Sending message to tool: ping { requestId: '1' }
+✖ switching projects retains the earlier unfinished result (1.5738ms)
+✖ props queue processes in order (characters -> locations -> props -> scenes) and attaches mediaId only to scenes with active prop (1.3599ms)
+✖ Veo 3.1 Lite animation pipeline: jobs -> model veo-3.1-lite -> video/mp4 -> upload -> idempotent (1.3727ms)
+[FF Bridge Error] Error: Адаптер Flow не ответил на ping (проверьте код инструмента)
+    at expire (evalmachine.<anonymous>:676:60)
+    at Timeout._onTimeout (evalmachine.<anonymous>:682:78)
+    at listOnTimeout (node:internal/timers:685:17)
+    at process.processTimers (node:internal/timers:618:7)
+[FF Bridge Status] Адаптер Flow не ответил на ping (проверьте код инструмента)
+[FF Bridge Error] Error: Адаптер Flow не ответил на ping (проверьте код инструмента)
+    at expire (evalmachine.<anonymous>:676:60)
+    at Timeout._onTimeout (evalmachine.<anonymous>:682:78)
+    at listOnTimeout (node:internal/timers:685:17)
+    at process.processTimers (node:internal/timers:618:7)
+[FF Bridge Status] Адаптер Flow не ответил на ping (проверьте код инструмента)
+[FF Bridge Error] Error: Адаптер Flow не ответил на ping (проверьте код инструмента)
+    at expire (evalmachine.<anonymous>:676:60)
+    at Timeout._onTimeout (evalmachine.<anonymous>:682:78)
+    at listOnTimeout (node:internal/timers:685:17)
+    at process.processTimers (node:internal/timers:618:7)
+[FF Bridge Status] Адаптер Flow не ответил на ping (проверьте код инструмента)
+[FF Bridge Error] Error: Адаптер Flow не ответил на ping (проверьте код инструмента)
+    at expire (evalmachine.<anonymous>:676:60)
+    at Timeout._onTimeout (evalmachine.<anonymous>:682:78)
+    at listOnTimeout (node:internal/timers:685:17)
+    at process.processTimers (node:internal/timers:618:7)
+[FF Bridge Status] Адаптер Flow не ответил на ping (проверьте код инструмента)
+[FF Bridge Status] Ожидание инструмента Flow с адаптером v1
+[FF Bridge Status] Инструмент Flow отвечает. Нажмите «Проверить связь», чтобы проверить привязку к FrameForge.
+[FF Bridge Status] Подключаю очередь к FrameForge…
+[FF Bridge] Running generation queue...
+[FF Bridge] Sending message to tool: ping { requestId: '1' }
+✖ Economy mode enforces max 5 Veo jobs in userscript (5005.3136ms)
+[FF Bridge Status] Ожидание инструмента Flow с адаптером v1
+[FF Bridge Status] Инструмент Flow отвечает. Нажмите «Проверить связь», чтобы проверить привязку к FrameForge.
+[FF Bridge Status] Подключаю очередь к FrameForge…
+[FF Bridge] Running generation queue...
+[FF Bridge] Sending message to tool: ping { requestId: '1' }
+✖ Selective Veo card flow handles progress and error messages safely (1.5809ms)
+[FF Bridge Status] Ожидание инструмента Flow с адаптером v1
+[FF Bridge Status] Инструмент Flow отвечает. Нажмите «Проверить связь», чтобы проверить привязку к FrameForge.
+[FF Bridge Status] Подключаю очередь к FrameForge…
+[FF Bridge] Running generation queue...
+[FF Bridge] Sending message to tool: ping { requestId: '1' }
+✖ uses the Flow image model explicitly selected in FrameForge settings (1.3436ms)
+[FF Bridge] Received reply from custom tool: error {
+  channel: 'frameforge.bridge.v1',
+  type: 'error',
+  requestId: '1',
+  name: 'Error',
+  error: {
+    message: 'Expected object response with media fields',
+    code: 'ERR_GEN_FAILED'
+  },
+  code: 'ERR_GEN_FAILED',
+  cause: 'INTERNAL'
+}
+[FF Bridge Error] Error: Error; Expected object response with media fields: ERR_GEN_FAILED; код ERR_GEN_FAILED; причина: INTERNAL
+    at Object.message (evalmachine.<anonymous>:620:16)
+    at Object.message (file:///D:/FrameForge/tests/flow_v1.spec.mjs:14:85)
+    at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow_v1.spec.mjs:454:4)
+    at async Test.run (node:internal/test_runner/test:1409:7)
+    at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+  flow: {
+    name: 'Error',
+    message: 'Expected object response with media fields: ERR_GEN_FAILED',
+    code: 'ERR_GEN_FAILED',
+    cause: 'INTERNAL',
+    remoteReply: true
+  }
+}
+[FF Bridge Status] Error; Expected object response with media fields: ERR_GEN_FAILED; код ERR_GEN_FAILED; причина: INTERNAL
+[FF Bridge Status] Ожидание инструмента Flow с адаптером v1
+[FF Bridge Status] Инструмент Flow отвечает. Нажмите «Проверить связь», чтобы проверить привязку к FrameForge.
+[FF Bridge Status] Подключаю очередь к FrameForge…
+[FF Bridge] Running generation queue...
+[FF Bridge] Sending message to tool: ping { requestId: '1' }
+✖ ERR_GEN_FAILED on Pro retries the identical job once on Nano Banana 2 (2.0715ms)
+[FF Bridge] Received reply from custom tool: result {
+  channel: 'frameforge.bridge.v1',
+  type: 'result',
+  requestId: '1',
+  result: {
+    error: {
+      name: 'Error',
+      message: 'ikFlow.generate.image()',
+      code: 'ERR_GEN_FAILED'
+    }
+  }
+}
+[FF Bridge Error] Error: ikFlow.generate.image()
+    at Object.message (evalmachine.<anonymous>:577:17)
+    at Object.message (file:///D:/FrameForge/tests/flow_v1.spec.mjs:14:85)
+    at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow_v1.spec.mjs:479:4)
+    at async Test.run (node:internal/test_runner/test:1409:7)
+    at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+  flow: {
+    name: 'Error',
+    message: 'ikFlow.generate.image()',
+    code: 'ERR_GEN_FAILED',
+    cause: ''
+  }
+}
+[FF Bridge Status] ikFlow.generate.image()
+[FF Bridge Status] Ожидание инструмента Flow с адаптером v1
+[FF Bridge Status] Инструмент Flow отвечает. Нажмите «Проверить связь», чтобы проверить привязку к FrameForge.
+[FF Bridge Status] Подключаю очередь к FrameForge…
+[FF Bridge] Running generation queue...
+[FF Bridge] Sending message to tool: ping { requestId: '1' }
+[FF Bridge Status] Ожидание инструмента Flow с адаптером v1
+[FF Bridge Status] Инструмент Flow отвечает. Нажмите «Проверить связь», чтобы проверить привязку к FrameForge.
+[FF Bridge Status] Подключаю очередь к FrameForge…
+[FF Bridge] Running generation queue...
+[FF Bridge] Sending message to tool: ping { requestId: '1' }
+[FF Bridge Status] Ожидание инструмента Flow с адаптером v1
+[FF Bridge Status] Инструмент Flow отвечает. Нажмите «Проверить связь», чтобы проверить привязку к FrameForge.
+[FF Bridge Status] Подключаю очередь к FrameForge…
+[FF Bridge] Running generation queue...
+[FF Bridge] Sending message to tool: ping { requestId: '1' }
+✖ an SDK rejection mislabeled as a result retries once, records the failed frame and completes the queue (1.7339ms)
+✖ existing FrameForge scene is imported once and becomes Veo first-frame media (1.185ms)
+✖ locked character reference is automatically imported into Flow on empty state/reload (1.5585ms)
+[FF Bridge Error] Error: Адаптер Flow не ответил на ping (проверьте код инструмента)
+    at expire (evalmachine.<anonymous>:676:60)
+    at Timeout._onTimeout (evalmachine.<anonymous>:682:78)
+    at listOnTimeout (node:internal/timers:685:17)
+    at process.processTimers (node:internal/timers:618:7)
+[FF Bridge Status] Адаптер Flow не ответил на ping (проверьте код инструмента)
+[FF Bridge Error] Error: Адаптер Flow не ответил на ping (проверьте код инструмента)
+    at expire (evalmachine.<anonymous>:676:60)
+    at Timeout._onTimeout (evalmachine.<anonymous>:682:78)
+    at listOnTimeout (node:internal/timers:685:17)
+    at process.processTimers (node:internal/timers:618:7)
+[FF Bridge Status] Адаптер Flow не ответил на ping (проверьте код инструмента)
+[FF Bridge Error] Error: Адаптер Flow не ответил на ping (проверьте код инструмента)
+    at expire (evalmachine.<anonymous>:676:60)
+    at Timeout._onTimeout (evalmachine.<anonymous>:682:78)
+    at listOnTimeout (node:internal/timers:685:17)
+    at process.processTimers (node:internal/timers:618:7)
+[FF Bridge Status] Адаптер Flow не ответил на ping (проверьте код инструмента)
+[FF Bridge Error] Error: Адаптер Flow не ответил на ping (проверьте код инструмента)
+    at expire (evalmachine.<anonymous>:676:60)
+    at Timeout._onTimeout (evalmachine.<anonymous>:682:78)
+    at listOnTimeout (node:internal/timers:685:17)
+    at process.processTimers (node:internal/timers:618:7)
+[FF Bridge Status] Адаптер Flow не ответил на ping (проверьте код инструмента)
+[FF Bridge Error] Error: Адаптер Flow не ответил на ping (проверьте код инструмента)
+    at expire (evalmachine.<anonymous>:676:60)
+    at Timeout._onTimeout (evalmachine.<anonymous>:682:78)
+    at listOnTimeout (node:internal/timers:685:17)
+    at process.processTimers (node:internal/timers:618:7)
+[FF Bridge Status] Адаптер Flow не ответил на ping (проверьте код инструмента)
+✖ pending result from Flow is recovered and uploaded on startup without re-generation (5010.8463ms)
+ℹ tests 20
+ℹ suites 0
+ℹ pass 4
+ℹ fail 16
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 20589.162
+
+✖ failing tests:
+
+test at tests\flow_controls.spec.mjs:16:1
+✖ FF shows bridge status and dispatches start for selected project (15022.2636ms)
+  Error: fixture timeout
+      at Timeout._onTimeout (file:///D:/FrameForge/tests/flow_controls.spec.mjs:10:64)
+      at listOnTimeout (node:internal/timers:685:17)
+      at process.processTimers (node:internal/timers:618:7)
+
+test at tests\flow_v1.spec.mjs:29:1
+✖ pause keeps single runner and drains result into exact scene (4.3652ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  0 !== 1
+  
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow_v1.spec.mjs:33:9)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\flow_v1.spec.mjs:35:1
+✖ unconfirmed generation is not resubmitted after restart (5003.3491ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  1 !== 0
+  
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow_v1.spec.mjs:36:162)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\flow_v1.spec.mjs:38:1
+✖ edited stale scene is regenerated even when its id remains in local done history (1.3751ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  undefined !== 's'
+  
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow_v1.spec.mjs:41:39)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 's',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\flow_v1.spec.mjs:45:1
+✖ result from an unrelated origin cannot upload into FF (1.9689ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  0 !== 1
+  
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow_v1.spec.mjs:49:56)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\flow_v1.spec.mjs:52:1
+✖ switching projects retains the earlier unfinished result (1.5738ms)
+  TypeError [Error]: Cannot read properties of undefined (reading 'done')
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow_v1.spec.mjs:60:60)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\flow_v1.spec.mjs:63:1
+✖ props queue processes in order (characters -> locations -> props -> scenes) and attaches mediaId only to scenes with active prop (1.3599ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + undefined
+  - 'characters'
+  
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow_v1.spec.mjs:107:9)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 'characters',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\flow_v1.spec.mjs:152:1
+✖ Veo 3.1 Lite animation pipeline: jobs -> model veo-3.1-lite -> video/mp4 -> upload -> idempotent (1.3727ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + undefined
+  - 'scenes'
+  
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow_v1.spec.mjs:258:9)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 'scenes',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\flow_v1.spec.mjs:316:1
+✖ Economy mode enforces max 5 Veo jobs in userscript (5005.3136ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /Превышен лимит 5 Veo jobs/. Input:
+  
+  'Адаптер Flow не ответил на ping (проверьте код инструмента)'
+  
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow_v1.spec.mjs:356:9)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'Адаптер Flow не ответил на ping (проверьте код инструмента)',
+    expected: /Превышен лимит 5 Veo jobs/,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at tests\flow_v1.spec.mjs:360:1
+✖ Selective Veo card flow handles progress and error messages safely (1.5809ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + undefined
+  - 'scene_video'
+  
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow_v1.spec.mjs:427:9)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 'scene_video',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\flow_v1.spec.mjs:440:1
+✖ uses the Flow image model explicitly selected in FrameForge settings (1.3436ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + undefined
+  - '🍌 Nano Banana 2 Lite'
+  
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow_v1.spec.mjs:443:9)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: '🍌 Nano Banana 2 Lite',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\flow_v1.spec.mjs:448:1
+✖ ERR_GEN_FAILED on Pro retries the identical job once on Nano Banana 2 (2.0715ms)
+  TypeError [Error]: Cannot read properties of undefined (reading 'modelDisplayName')
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow_v1.spec.mjs:461:24)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\flow_v1.spec.mjs:473:1
+✖ an SDK rejection mislabeled as a result retries once, records the failed frame and completes the queue (1.7339ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  1 !== 2
+  
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow_v1.spec.mjs:484:9)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 2,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\flow_v1.spec.mjs:494:1
+✖ existing FrameForge scene is imported once and becomes Veo first-frame media (1.185ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'ping'
+  - 'import_source_image'
+  
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow_v1.spec.mjs:540:9)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'ping',
+    expected: 'import_source_image',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\flow_v1.spec.mjs:566:1
+✖ locked character reference is automatically imported into Flow on empty state/reload (1.5585ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'ping'
+  - 'import_source_image'
+  
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow_v1.spec.mjs:606:9)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'ping',
+    expected: 'import_source_image',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\flow_v1.spec.mjs:631:1
+✖ pending result from Flow is recovered and uploaded on startup without re-generation (5010.8463ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  0 !== 1
+  
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow_v1.spec.mjs:686:9)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

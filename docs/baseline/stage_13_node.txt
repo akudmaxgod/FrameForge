@@ -1,0 +1,921 @@
+✖ unsent legacy request is upgraded before generation and upload uses new binding (7.8155ms)
+✖ missing upgrade confirmation stops before Flow rather than sending old narration (1.4855ms)
+✖ unknown legacy request is preserved and excluded from prompt migration (1.9932ms)
+✖ new contract is sent unchanged and never invokes legacy migration (1.0533ms)
+✖ v2 queued narration is refreshed to the isolated motion contract (1.5578ms)
+✖ generic remote SDK error parks exact request and continues other selected scenes (2.6013ms)
+✖ transport timeout stops before next request and retains late-result binding (1.067ms)
+✖ late generic reply retains evidence without reclassifying it as definite rejection (0.9904ms)
+✖ confirmed no-result releases only the old request and allows the new bound attempt (1.6736ms)
+✖ existing imported video retires stale browser attempt without generating or uploading it (1.8165ms)
+✖ new video ignores stale persisted media ID and imports exact current source first (1.8584ms)
+✖ wrong source hash blocks import and video submission for every scene (0.9203ms)
+✔ legacy generic SDK response never becomes an outage or a moderation diagnosis (1.5777ms)
+✔ explicit public-figure policy message is recognized for any scene (0.9804ms)
+✖ explicit policy rejection is recorded once and other selected videos continue (0.9871ms)
+✔ launch partitions fresh, queued, generating and completed without treating queue as missing image (11.8755ms)
+✔ animation-only run preserves unknown static work and submits only selected videos (33.1755ms)
+✔ unknown video is never resubmitted and does not erase or block other queued scenes (8.1137ms)
+✔ saved video uploads before queue is fetched and is never generated again (2.1364ms)
+✔ late exact video result remains recoverable after request was parked (3.6171ms)
+✔ definite video rejection is acknowledged with original binding; timeout remains unknown (2.1165ms)
+✔ a provably unsent video may be submitted; reset refuses parked unknown tasks (4.3341ms)
+✔ saved MP4 bytes with a generic MIME type are recovered without a new video request (1.7133ms)
+✔ a video response without transferable bytes stays attached to its scene and does not block others (20.5638ms)
+✔ in-flight video progress stays visible when a different scene returns a late result (17.4959ms)
+✔ a mixed run waits for the last cloud clip and excludes unlaunched frames (0.7218ms)
+✔ rebuilding requires a new asset and errors cannot announce success (0.1581ms)
+✔ saved runs restore correctly and a new run resets its dismissal (1.365ms)
+✔ deleted or stale sources require attention; concurrent starts keep prior targets (0.2007ms)
+✔ smart camera rules agree in browser and server (5145.7463ms)
+✖ completed clip shows measured eight seconds while retaining the six second request (46390.4848ms)
+✖ local clips do not inherit a Flow duration warning from old Veo settings (37737.198ms)
+✖ completion notification waits for cloud, survives reload, and stays until dismissed (20020.2688ms)
+✔ a failed clip produces an attention notification instead of all-ready (61764.7135ms)
+✔ a stopped Flow bridge offers continuation without marking queued clips ready (21173.2114ms)
+✖ cloud model picker keeps choices, persists Veo, and scopes Flow commands (50629.8027ms)
+✖ direct Omni choices persist, remaining frames use auto camera, local launch stays local (112894.0649ms)
+✔ visible one-frame trial queues only that frame and leaves bulk drafts and other revisions intact (37606.1741ms)
+✖ one-frame trial explains approval requirement before sending anything (26596.4343ms)
+✔ sparse Omni selection and bulk reset remain usable with 232 frames (18846.817ms)
+✔ main UI shows twenty, separate collapsed registry keeps eight (4.1597ms)
+✔ unlocked reference-only people do not block scenes; selected person does (2.2493ms)
+✔ manual registry selection and illustration mode remain available (3.1004ms)
+✔ actual bridge queue uses automatic manifest and explicit manual list only (20.1476ms)
+(node:19996) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ the new hosted app binds an exact instance, replies once and replays the cached image (9.252ms)
+✔ the hosted app keeps running, missing bytes, and explicit refusal distinct (2.3121ms)
+✔ the hosted limit includes imports and prevents video during shared use (2.2235ms)
+✔ a wrong origin, iframe, tab or scope cannot release a job; a late A reply saves only A (76.9594ms)
+✔ ready from a restarted iframe triggers a scoped read and no second generation (2.3878ms)
+✔ the userscript still accepts a legacy result reply for exclusive video (1.1079ms)
+✖ actual all-scenes button dispatches Flow image-only start instead of a local 482-item batch (11.3936ms)
+✖ disconnected bridge fails before accepting references or creating jobs (0.9856ms)
+✖ bridge is rebound to active FrameForge project and check is acknowledged before start (1.3296ms)
+✖ running or pending start cannot dispatch a duplicate (1.202ms)
+✖ a busy different project is never rebound or interrupted (0.7071ms)
+✖ failed start is reported without a false successful launch or orphan local batch (1.6088ms)
+✖ missing acknowledgment cannot be advertised as a running generation (0.6085ms)
+✖ acknowledged but stopped bridge displays its real failure (1.7806ms)
+✖ project changes during reference acceptance cannot start the wrong project (0.8736ms)
+✖ preflight error still blocks Flow generation (1.5234ms)
+✔ other image backends retain the normal local batch behavior (2.8043ms)
+✖ two concurrent clicks result in one start command (0.8942ms)
+✔ a confirmed caption rejection retries the source scene with a lettering correction (8.3446ms)
+✔ confirmed busy retries the scene before continuing (32.68ms)
+✔ pause preserves the busy scene for continuation (2.3852ms)
+✔ saved busy acknowledgement does not require another user action (1.3496ms)
+✔ changing previous shots reuse a single sheet of pinned refs (1.7899ms)
+✔ episode checks the exact prompt and builds a composite from manifest assets (29.5286ms)
+✔ exhausted capacity retries park the frame for continuation (1.4224ms)
+(node:26520) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ switching the hosted gallery hides old results but a late result completes its original request (8.8187ms)
+✔ portrait confirmation starts scenes with the bridge idle (4.0406ms)
+✔ portrait confirmation starts scenes with the bridge running (0.9665ms)
+✔ Flow settings use the portrait workflow for unconfirmed variants (1.236ms)
+✔ portrait stage skips reviewed and existing variants, registry entries and scenes (9.748ms)
+✔ saved scene result survives an isolated portrait run (1.0609ms)
+✔ manifest and upload timeouts have separate deadlines and messages (1.1101ms)
+✔ connection check preserves progress and pause stops a stalled manifest read (13.1139ms)
+✔ resume retains scene scope and pause waits for a submitted frame to be saved (4.9418ms)
+✔ check shows confirmed binding for idle bridge (1.2895ms)
+✔ check refuses a different connected tab (1.0609ms)
+✔ gallery binding follows the selected project and a reloaded iframe without altering saved queue state (2.152ms)
+✔ saved Flow portraits use the encoded image type and the original casting request (1.0658ms)
+✔ a recovered portrait completes only its exact pending request without asking Flow again (1.5664ms)
+✔ a freed Flow slot wakes only one busy retry before its scheduled backoff (0.9792ms)
+✔ the browser uses the lower of the FrameForge and Flow image limits (3.0877ms)
+✔ an unreadable saved scene is held by request and a late image replaces its incomplete result (1.6436ms)
+✔ a missing Flow file becomes one recoverable replacement after batch status confirms unavailable (9.9144ms)
+✔ the bridge can read an existing image and save it without submitting a generation (1.1882ms)
+✔ marker preset is discoverable while existing default stays realism (0.742ms)
+✔ audio edge edits preserve timing of remaining samples and clamp to source (1.1422ms)
+✔ video edits ripple following clips, retain one frame, and never alter sources (0.6816ms)
+✖ three lanes drag, crop, ruler, undo, persistence and real MP4 audio (13197.3882ms)
+✔ speed changes footage duration without demanding a longer original, source asset remains intact (1.3433ms)
+✔ overlay edge trim follows playback speed and lane mute preserves individual settings (0.4106ms)
+✔ picture inserts can move and trim across a cut without touching the base clock (0.3481ms)
+✔ montage tools save changes and apply fitting and captions in one click (28320.032ms)
+✔ photo overlay can be dragged and resized in preview, saved, undone and restored on reload (21554.5825ms)
+✔ Python and browser use identical timeline and transition opacity (744.1622ms)
+✖ montage edits, preview, audio, save, export and tab cleanup (50358.1156ms)
+✖ 232 clips render a bounded window and two video elements (4637.3446ms)
+✔ assembly reports progress and success without a blocked popup (3.1466ms)
+✔ assembly failure returns the actual server reason and resets button (1.5184ms)
+✖ Pixabay scenario button launches bounded plan and renders durable job results (12821.3725ms)
+✖ Find materials opens Pixabay and imports both photos and videos to the timeline (15939.1697ms)
+✖ Find materials presents candidates before adding an explicitly selected variant (4078.8676ms)
+✔ scoped portrait ignores old done cache, claims exact job and generates once (5.8005ms)
+✖ scoped queue never generates other characters or scenes (2.2672ms)
+✔ UI creates one request and dispatches only returned generation ID (1.2475ms)
+✔ old bridge or busy bridge cannot add a fresh waiting job (1.2535ms)
+✔ two-person portrait rejection clears failed cached result for the next explicit retry (1.0267ms)
+✔ completed scene upload failure cannot block a separate portrait, and its image is retained (1.5913ms)
+✔ an unresolved request with no result is never discarded for a portrait (0.7339ms)
+✔ long portrait prompt reaches SDK intact, including final identity constraint (1.3829ms)
+✔ oversized prompt fails before SDK instead of losing its tail (0.9598ms)
+✔ ordinary character queue uses one tracked cast and server canonical portrait prompt (0.909ms)
+✖ rejected cached portrait upload is cleared centrally, including after reload (1.0076ms)
+✔ confirmed service rejection ends the scene attempt without automatic generation retry (2.376ms)
+✔ legacy known provider rejection is reconciled once without submitting a new request (1.4094ms)
+✖ genuine timeout and decode-unknown are retained rather than retried or cleared (0.9465ms)
+✔ definitely unsent preflight task does not become an unknown paid request (1.4488ms)
+✖ a saved image is uploaded first even if an old error message exists (1.3732ms)
+✔ real nested adapter error reply preserves provider code and closes only the rejected request (8.7809ms)
+✔ service rejection releases its exact server reservation before clearing the local job (1.3487ms)
+✔ failed server acknowledgment preserves rejected job and retries cleanup without generation (1.1934ms)
+✔ v79 retired failure is acknowledged once and migration never submits a replacement (0.9053ms)
+✔ old failure acknowledgment is retried after connection failure and survives another reload (0.7909ms)
+✖ recovery closes confirmed tasks and definitely unsent slots but retains all unknown requests (0.8332ms)
+✖ scoped recovery does not release another scene and saved images are never discarded (0.7576ms)
+✖ missing references list actual names without requesting another analysis (5.1098ms)
+✔ real profile faults keep their concrete reason (0.6495ms)
+✔ completed setup permits the explicit generation action (0.7605ms)
+✖ actual location editor creates a scoped pair, selects and locks only that reference (3.8848ms)
+✖ actual prop editor creates a scoped pair, selects and locks only that reference (1.609ms)
+✔ linked scenes wait for saved images while unrelated scenes run in parallel (34.9104ms)
+✔ an unlocked continuation takes the next slot ahead of unrelated episodes (1.1812ms)
+✔ full queue fills holes and their prerequisites before fresh scenes (5.6676ms)
+✔ an explicitly selected scene keeps its requested scope (1.2519ms)
+✔ a local source conflict leaves other holes and the later run eligible (1.3998ms)
+✔ a frame waiting for its original Flow file does not block later independent images (1.3968ms)
+✔ a 8-slot pool drains late results on pause and resumes pending frames once (1.3597ms)
+✔ a 12-slot pool drains late results on pause and resumes pending frames once (0.8608ms)
+✔ newly unlocked sibling scenes fill idle slots immediately (4.7262ms)
+✖ one uploaded image shared by two queues appears once, retaining selected generation (3.7628ms)
+✖ distinct images stay selectable while other scenes, queued jobs and old revisions are excluded (6.3839ms)
+✔ whole movie aligns phrases, applies timing and exports the saved revision once (6.5502ms)
+✔ missing narration or cancelled preparation never starts an export (1.2335ms)
+✔ resume reuses the saved alignment and stable export key (0.2028ms)
+✔ documentary creates a silent assembly in one action and reuses its export key (0.1991ms)
+✔ documentary materials reach the provider in widescreen (14.8329ms)
+✔ eight real item executions keep out-of-order results isolated and skip locked work (37.6614ms)
+✔ pause drains all eight submitted jobs without starting another (16.7465ms)
+✔ saved upload failure resumes without generating the image twice (278.7289ms)
+✔ an uncertain submitted job is parked instead of submitted again (46.751ms)
+✔ scientific queue dispatches the reference pool and skips importing completed atlas materials (47.196ms)
+✔ scientific cue visibility uses source-audio times (0.903ms)
+✖ scientific selector, library, local assembly and browser compositor (20014.4506ms)
+✔ a new spotlight replaces the previous one at its audio cue (1.7174ms)
+✔ static frame preview retains annotations before timing is available (0.1344ms)
+✔ focus moves between illustration details with easing (0.2197ms)
+✔ static schematic rings are not timed attention markers (0.0904ms)
+✔ saved measurement schemes acquire arrows, drawing and typing without modifying source (0.4249ms)
+✔ audit submits only ready frames in packs of four; repeated clicks do not start another pass (3.2819ms)
+✔ unavailable Gemini stops the audit without starting generation or discarding saved results (0.9139ms)
+✔ one malformed verdict does not prevent auditing subsequent packs (0.823ms)
+✔ select all checks only actionable recommendations; clear selection makes no API calls (1.1045ms)
+✖ ambiguous video failures retain the exact request without automatic model changes or repeated charges (6.9337ms)
+✖ definite SDK rejection records its bound failure and continues the next video once (0.9424ms)
+✖ a scoped video command never submits another waiting scene (29.4509ms)
+✖ a pause at a definite rejection keeps recovery state and sends no later job (1.3939ms)
+✖ a pause during a failed video request never starts another request (0.9446ms)
+✖ an unconfirmed saved video is held after restart without another generation (0.798ms)
+✔ short Omni footage fits voice interval and next scene starts at the voice boundary (1.0529ms)
+ℹ tests 172
+ℹ suites 0
+ℹ pass 118
+ℹ fail 54
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 439726.8948
+
+✖ failing tests:
+
+test at tests\animation-direction.test.mjs:57:1
+✖ unsent legacy request is upgraded before generation and upload uses new binding (7.8155ms)
+  ReferenceError [Error]: AbortController is not defined
+      at Object.run (evalmachine.<anonymous>:2723:3)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/animation-direction.test.mjs:59:17)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17)
+
+test at tests\animation-direction.test.mjs:71:1
+✖ missing upgrade confirmation stops before Flow rather than sending old narration (1.4855ms)
+  ReferenceError [Error]: AbortController is not defined
+      at Object.run (evalmachine.<anonymous>:2723:3)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/animation-direction.test.mjs:73:17)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+
+test at tests\animation-direction.test.mjs:78:1
+✖ unknown legacy request is preserved and excluded from prompt migration (1.9932ms)
+  ReferenceError [Error]: AbortController is not defined
+      at Object.run (evalmachine.<anonymous>:2723:3)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/animation-direction.test.mjs:81:17)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\animation-direction.test.mjs:88:1
+✖ new contract is sent unchanged and never invokes legacy migration (1.0533ms)
+  ReferenceError [Error]: AbortController is not defined
+      at Object.run (evalmachine.<anonymous>:2723:3)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/animation-direction.test.mjs:90:17)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\animation-direction.test.mjs:95:1
+✖ v2 queued narration is refreshed to the isolated motion contract (1.5578ms)
+  ReferenceError [Error]: AbortController is not defined
+      at Object.run (evalmachine.<anonymous>:2723:3)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/animation-direction.test.mjs:97:17)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\animation-direction.test.mjs:102:1
+✖ generic remote SDK error parks exact request and continues other selected scenes (2.6013ms)
+  ReferenceError [Error]: AbortController is not defined
+      at Object.run (evalmachine.<anonymous>:2723:3)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/animation-direction.test.mjs:107:17)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\animation-direction.test.mjs:124:1
+✖ transport timeout stops before next request and retains late-result binding (1.067ms)
+  ReferenceError [Error]: AbortController is not defined
+      at Object.run (evalmachine.<anonymous>:2723:3)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/animation-direction.test.mjs:127:17)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\animation-direction.test.mjs:135:1
+✖ late generic reply retains evidence without reclassifying it as definite rejection (0.9904ms)
+  ReferenceError [Error]: AbortController is not defined
+      at Object.run (evalmachine.<anonymous>:2723:3)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/animation-direction.test.mjs:137:17)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\animation-direction.test.mjs:146:1
+✖ confirmed no-result releases only the old request and allows the new bound attempt (1.6736ms)
+  ReferenceError [Error]: AbortController is not defined
+      at Object.run (evalmachine.<anonymous>:2723:3)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/animation-direction.test.mjs:150:17)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\animation-direction.test.mjs:156:1
+✖ existing imported video retires stale browser attempt without generating or uploading it (1.8165ms)
+  ReferenceError [Error]: AbortController is not defined
+      at Object.run (evalmachine.<anonymous>:2723:3)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/animation-direction.test.mjs:160:17)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\animation-direction.test.mjs:168:1
+✖ new video ignores stale persisted media ID and imports exact current source first (1.8584ms)
+  ReferenceError [Error]: AbortController is not defined
+      at Object.run (evalmachine.<anonymous>:2723:3)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/animation-direction.test.mjs:170:54)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\animation-direction.test.mjs:178:1
+✖ wrong source hash blocks import and video submission for every scene (0.9203ms)
+  ReferenceError [Error]: AbortController is not defined
+      at Object.run (evalmachine.<anonymous>:2723:3)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/animation-direction.test.mjs:180:17)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\animation-direction.test.mjs:199:1
+✖ explicit policy rejection is recorded once and other selected videos continue (0.9871ms)
+  ReferenceError [Error]: AbortController is not defined
+      at Object.run (evalmachine.<anonymous>:2723:3)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/animation-direction.test.mjs:204:17)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\animation_selection_ui.test.mjs:19:1
+✖ completed clip shows measured eight seconds while retaining the six second request (46390.4848ms)
+  locator.selectOption: Timeout 30000ms exceeded.
+  Call log:
+  [2m  - waiting for locator('#project-select')[22m
+  [2m    - locator resolved to <select id="project-select" aria-label="Открыть проект"></select>[22m
+  [2m  - attempting select option action[22m
+  [2m    2 × waiting for element to be visible and enabled[22m
+  [2m      - did not find some options[22m
+  [2m    - retrying select option action[22m
+  [2m    - waiting 20ms[22m
+  [2m    2 × waiting for element to be visible and enabled[22m
+  [2m      - did not find some options[22m
+  [2m    - retrying select option action[22m
+  [2m      - waiting 100ms[22m
+  [2m    58 × waiting for element to be visible and enabled[22m
+  [2m       - did not find some options[22m
+  [2m     - retrying select option action[22m
+  [2m       - waiting 500ms[22m
+
+      at TestContext.<anonymous> (D:\FrameForge\tests\animation_selection_ui.test.mjs:28:64) {
+    name: 'TimeoutError'
+  }
+
+test at tests\animation_selection_ui.test.mjs:33:1
+✖ local clips do not inherit a Flow duration warning from old Veo settings (37737.198ms)
+  locator.waitFor: Timeout 30000ms exceeded.
+  Call log:
+  [2m  - waiting for getByTestId('scene-anim-badge-1') to be visible[22m
+
+      at TestContext.<anonymous> (D:\FrameForge\tests\animation_selection_ui.test.mjs:42:129) {
+    name: 'TimeoutError'
+  }
+
+test at tests\animation_selection_ui.test.mjs:46:1
+✖ completion notification waits for cloud, survives reload, and stays until dismissed (20020.2688ms)
+  Error
+      at Timeout._onTimeout (file:///D:/FrameForge/tests/animation_selection_ui.test.mjs:15:166)
+      at listOnTimeout (node:internal/timers:685:17)
+      at process.processTimers (node:internal/timers:618:7)
+
+test at tests\animation_selection_ui.test.mjs:97:1
+✖ cloud model picker keeps choices, persists Veo, and scopes Flow commands (50629.8027ms)
+  locator.textContent: Timeout 30000ms exceeded.
+  Call log:
+  [2m  - waiting for getByTestId('scene-anim-badge-1')[22m
+
+      at TestContext.<anonymous> (D:\FrameForge\tests\animation_selection_ui.test.mjs:107:61) {
+    name: 'TimeoutError'
+  }
+
+test at tests\animation_selection_ui.test.mjs:129:1
+✖ direct Omni choices persist, remaining frames use auto camera, local launch stays local (112894.0649ms)
+  locator.textContent: Timeout 30000ms exceeded.
+  Call log:
+  [2m  - waiting for getByTestId('scene-anim-badge-1')[22m
+
+      at TestContext.<anonymous> (D:\FrameForge\tests\animation_selection_ui.test.mjs:133:133) {
+    name: 'TimeoutError'
+  }
+
+test at tests\animation_selection_ui.test.mjs:173:1
+✖ one-frame trial explains approval requirement before sending anything (26596.4343ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  false !== true
+
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/animation_selection_ui.test.mjs:177:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\flow-bulk-start.test.mjs:33:1
+✖ actual all-scenes button dispatches Flow image-only start instead of a local 482-item batch (11.3936ms)
+  ReferenceError [Error]: referenceSubjects is not defined
+      at flowPortraitPlan (evalmachine.<anonymous>:6:24)
+      at Object.renderBatchActionBar (evalmachine.<anonymous>:221:30)
+      at harness (file:///D:/FrameForge/tests/flow-bulk-start.test.mjs:29:34)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow-bulk-start.test.mjs:34:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17)
+
+test at tests\flow-bulk-start.test.mjs:41:1
+✖ disconnected bridge fails before accepting references or creating jobs (0.9856ms)
+  ReferenceError [Error]: referenceSubjects is not defined
+      at flowPortraitPlan (evalmachine.<anonymous>:6:24)
+      at Object.renderBatchActionBar (evalmachine.<anonymous>:221:30)
+      at harness (file:///D:/FrameForge/tests/flow-bulk-start.test.mjs:29:34)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow-bulk-start.test.mjs:42:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+
+test at tests\flow-bulk-start.test.mjs:45:1
+✖ bridge is rebound to active FrameForge project and check is acknowledged before start (1.3296ms)
+  ReferenceError [Error]: referenceSubjects is not defined
+      at flowPortraitPlan (evalmachine.<anonymous>:6:24)
+      at Object.renderBatchActionBar (evalmachine.<anonymous>:221:30)
+      at harness (file:///D:/FrameForge/tests/flow-bulk-start.test.mjs:29:34)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow-bulk-start.test.mjs:46:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\flow-bulk-start.test.mjs:49:1
+✖ running or pending start cannot dispatch a duplicate (1.202ms)
+  ReferenceError [Error]: referenceSubjects is not defined
+      at flowPortraitPlan (evalmachine.<anonymous>:6:24)
+      at Object.renderBatchActionBar (evalmachine.<anonymous>:221:30)
+      at harness (file:///D:/FrameForge/tests/flow-bulk-start.test.mjs:29:34)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow-bulk-start.test.mjs:51:11)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\flow-bulk-start.test.mjs:54:1
+✖ a busy different project is never rebound or interrupted (0.7071ms)
+  ReferenceError [Error]: referenceSubjects is not defined
+      at flowPortraitPlan (evalmachine.<anonymous>:6:24)
+      at Object.renderBatchActionBar (evalmachine.<anonymous>:221:30)
+      at harness (file:///D:/FrameForge/tests/flow-bulk-start.test.mjs:29:34)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow-bulk-start.test.mjs:55:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\flow-bulk-start.test.mjs:58:1
+✖ failed start is reported without a false successful launch or orphan local batch (1.6088ms)
+  ReferenceError [Error]: referenceSubjects is not defined
+      at flowPortraitPlan (evalmachine.<anonymous>:6:24)
+      at Object.renderBatchActionBar (evalmachine.<anonymous>:221:30)
+      at harness (file:///D:/FrameForge/tests/flow-bulk-start.test.mjs:29:34)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow-bulk-start.test.mjs:59:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\flow-bulk-start.test.mjs:62:1
+✖ missing acknowledgment cannot be advertised as a running generation (0.6085ms)
+  ReferenceError [Error]: referenceSubjects is not defined
+      at flowPortraitPlan (evalmachine.<anonymous>:6:24)
+      at Object.renderBatchActionBar (evalmachine.<anonymous>:221:30)
+      at harness (file:///D:/FrameForge/tests/flow-bulk-start.test.mjs:29:34)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow-bulk-start.test.mjs:63:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\flow-bulk-start.test.mjs:66:1
+✖ acknowledged but stopped bridge displays its real failure (1.7806ms)
+  ReferenceError [Error]: referenceSubjects is not defined
+      at flowPortraitPlan (evalmachine.<anonymous>:6:24)
+      at Object.renderBatchActionBar (evalmachine.<anonymous>:221:30)
+      at harness (file:///D:/FrameForge/tests/flow-bulk-start.test.mjs:29:34)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow-bulk-start.test.mjs:67:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\flow-bulk-start.test.mjs:71:1
+✖ project changes during reference acceptance cannot start the wrong project (0.8736ms)
+  ReferenceError [Error]: referenceSubjects is not defined
+      at flowPortraitPlan (evalmachine.<anonymous>:6:24)
+      at Object.renderBatchActionBar (evalmachine.<anonymous>:221:30)
+      at harness (file:///D:/FrameForge/tests/flow-bulk-start.test.mjs:29:34)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow-bulk-start.test.mjs:72:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\flow-bulk-start.test.mjs:75:1
+✖ preflight error still blocks Flow generation (1.5234ms)
+  ReferenceError [Error]: referenceSubjects is not defined
+      at flowPortraitPlan (evalmachine.<anonymous>:6:24)
+      at Object.renderBatchActionBar (evalmachine.<anonymous>:221:30)
+      at harness (file:///D:/FrameForge/tests/flow-bulk-start.test.mjs:29:34)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow-bulk-start.test.mjs:76:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\flow-bulk-start.test.mjs:84:1
+✖ two concurrent clicks result in one start command (0.8942ms)
+  ReferenceError [Error]: referenceSubjects is not defined
+      at flowPortraitPlan (evalmachine.<anonymous>:6:24)
+      at Object.renderBatchActionBar (evalmachine.<anonymous>:221:30)
+      at harness (file:///D:/FrameForge/tests/flow-bulk-start.test.mjs:29:34)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow-bulk-start.test.mjs:85:72)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\montage_lanes.test.mjs:39:1
+✖ three lanes drag, crop, ruler, undo, persistence and real MP4 audio (13197.3882ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  4 !== 3
+
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/montage_lanes.test.mjs:43:72)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 4,
+    expected: 3,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\montage_ui.test.mjs:20:1
+✖ montage edits, preview, audio, save, export and tab cleanup (50358.1156ms)
+  locator.click: Timeout 30000ms exceeded.
+  Call log:
+  [2m  - waiting for getByText('Список сцен', { exact: true })[22m
+  [2m    - locator resolved to <summary>Список сцен</summary>[22m
+  [2m  - attempting click action[22m
+  [2m    2 × waiting for element to be visible, enabled and stable[22m
+  [2m      - element is not visible[22m
+  [2m    - retrying click action[22m
+  [2m    - waiting 20ms[22m
+  [2m    2 × waiting for element to be visible, enabled and stable[22m
+  [2m      - element is not visible[22m
+  [2m    - retrying click action[22m
+  [2m      - waiting 100ms[22m
+  [2m    58 × waiting for element to be visible, enabled and stable[22m
+  [2m       - element is not visible[22m
+  [2m     - retrying click action[22m
+  [2m       - waiting 500ms[22m
+
+      at TestContext.<anonymous> (D:\FrameForge\tests\montage_ui.test.mjs:25:134) {
+    name: 'TimeoutError'
+  }
+
+test at tests\montage_ui.test.mjs:58:1
+✖ 232 clips render a bounded window and two video elements (4637.3446ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  3 !== 2
+
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/montage_ui.test.mjs:65:83)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 3,
+    expected: 2,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\pixabay-scenario-ui.test.mjs:5:1
+✖ Pixabay scenario button launches bounded plan and renders durable job results (12821.3725ms)
+  page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:8765/
+  Call log:
+  [2m  - navigating to "http://127.0.0.1:8765/", waiting until "load"[22m
+
+      at TestContext.<anonymous> (D:\FrameForge\tests\pixabay-scenario-ui.test.mjs:10:13) {
+    name: 'Error'
+  }
+
+test at tests\pixabay-scenario-ui.test.mjs:41:1
+✖ Find materials opens Pixabay and imports both photos and videos to the timeline (15939.1697ms)
+  page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:8765/
+  Call log:
+  [2m  - navigating to "http://127.0.0.1:8765/", waiting until "load"[22m
+
+      at TestContext.<anonymous> (D:\FrameForge\tests\pixabay-scenario-ui.test.mjs:46:13) {
+    name: 'Error'
+  }
+
+test at tests\pixabay-scenario-ui.test.mjs:104:1
+✖ Find materials presents candidates before adding an explicitly selected variant (4078.8676ms)
+  page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:8765/
+  Call log:
+  [2m  - navigating to "http://127.0.0.1:8765/", waiting until "load"[22m
+
+      at TestContext.<anonymous> (D:\FrameForge\tests\pixabay-scenario-ui.test.mjs:109:13) {
+    name: 'Error'
+  }
+
+test at tests\portrait-retry.test.mjs:24:1
+✖ scoped queue never generates other characters or scenes (2.2672ms)
+  TypeError [Error]: Cannot read properties of undefined (reading 'done')
+      at Object.processBridgeQueue (evalmachine.<anonymous>:228:18)
+      at async TestContext.<anonymous> (file:///D:/FrameForge/tests/portrait-retry.test.mjs:28:2)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\portrait-retry.test.mjs:89:1
+✖ rejected cached portrait upload is cleared centrally, including after reload (1.0076ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /Multiple people/. Input:
+
+  'ReferenceError: rootOf is not defined'
+
+      at async TestContext.<anonymous> (file:///D:/FrameForge/tests/portrait-retry.test.mjs:94:2)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: ReferenceError: rootOf is not defined
+        at Object.uploadSaved (evalmachine.<anonymous>:3:14)
+        at TestContext.<anonymous> (file:///D:/FrameForge/tests/portrait-retry.test.mjs:94:31)
+        at Test.runInAsyncScope (node:async_hooks:227:14)
+        at Test.run (node:internal/test_runner/test:1402:25)
+        at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+        at Test.postRun (node:internal/test_runner/test:1542:19)
+        at Test.run (node:internal/test_runner/test:1467:12)
+        at async Test.processPendingSubtests (node:internal/test_runner/test:974:7),
+    expected: /Multiple people/,
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests\portrait-retry.test.mjs:112:1
+✖ genuine timeout and decode-unknown are retained rather than retried or cleared (0.9465ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection.
+      at async TestContext.<anonymous> (file:///D:/FrameForge/tests/portrait-retry.test.mjs:115:3)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: /исход запроса Flow неизвестен/,
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests\portrait-retry.test.mjs:124:1
+✖ a saved image is uploaded first even if an old error message exists (1.3732ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + null
+  - {
+  -   base64: 'keep'
+  - }
+
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/portrait-retry.test.mjs:127:9)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: null,
+    expected: { base64: 'keep' },
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\portrait-retry.test.mjs:189:1
+✖ recovery closes confirmed tasks and definitely unsent slots but retains all unknown requests (0.8332ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection.
+      at async TestContext.<anonymous> (file:///D:/FrameForge/tests/portrait-retry.test.mjs:198:2)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: /исход запроса Flow неизвестен/,
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests\portrait-retry.test.mjs:201:1
+✖ scoped recovery does not release another scene and saved images are never discarded (0.7576ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  false !== true
+
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/portrait-retry.test.mjs:206:9)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\preflight_message_ui.test.mjs:11:1
+✖ missing references list actual names without requesting another analysis (5.1098ms)
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+
+    assert.ok(result.includes(name))
+
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/preflight_message_ui.test.mjs:15:61)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\reference_casting_ui.test.mjs:6:39
+✖ actual location editor creates a scoped pair, selects and locks only that reference (3.8848ms)
+  ReferenceError [Error]: field is not defined
+      at renderResourceReference (evalmachine.<anonymous>:64:18)
+      at renderLocationDetail (evalmachine.<anonymous>:118:10)
+      at Object.renderLocations (evalmachine.<anonymous>:28:13)
+      at context.render (file:///D:/FrameForge/tests/reference_casting_ui.test.mjs:41:110)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/reference_casting_ui.test.mjs:44:11)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17)
+
+test at tests\reference_casting_ui.test.mjs:6:39
+✖ actual prop editor creates a scoped pair, selects and locks only that reference (1.609ms)
+  ReferenceError [Error]: field is not defined
+      at renderResourceReference (evalmachine.<anonymous>:64:18)
+      at renderPropDetail (evalmachine.<anonymous>:166:19)
+      at Object.renderProps (evalmachine.<anonymous>:151:22)
+      at context.render (file:///D:/FrameForge/tests/reference_casting_ui.test.mjs:41:141)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/reference_casting_ui.test.mjs:44:11)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+
+test at tests\scene_variants_ui.test.mjs:13:1
+✖ one uploaded image shared by two queues appears once, retaining selected generation (3.7628ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  0 !== 1
+
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/scene_variants_ui.test.mjs:17:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\scene_variants_ui.test.mjs:22:1
+✖ distinct images stay selectable while other scenes, queued jobs and old revisions are excluded (6.3839ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+
+  + []
+  - [
+  -   'g1',
+  -   'g2'
+  - ]
+
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/scene_variants_ui.test.mjs:31:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [],
+    expected: [ 'g1', 'g2' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\science_atlas_ui.test.mjs:7:1
+✖ scientific selector, library, local assembly and browser compositor (20014.4506ms)
+  Error
+      at Timeout._onTimeout (file:///D:/FrameForge/tests/science_atlas_ui.test.mjs:9:81)
+      at listOnTimeout (node:internal/timers:685:17)
+      at process.processTimers (node:internal/timers:618:7)
+
+test at tests\video_retry.test.mjs:38:1
+✖ ambiguous video failures retain the exact request without automatic model changes or repeated charges (6.9337ms)
+  TypeError [Error]: f.nodes[2].click is not a function
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/video_retry.test.mjs:40:42)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17)
+
+test at tests\video_retry.test.mjs:50:1
+✖ definite SDK rejection records its bound failure and continues the next video once (0.9424ms)
+  TypeError [Error]: f.nodes[2].click is not a function
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/video_retry.test.mjs:54:65)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+
+test at tests\video_retry.test.mjs:68:1
+✖ a scoped video command never submits another waiting scene (29.4509ms)
+  ReferenceError [Error]: AbortController is not defined
+      at run (evalmachine.<anonymous>:2723:3)
+      at heartbeat (evalmachine.<anonymous>:3226:61)
+      at async Object.startScoped (file:///D:/FrameForge/tests/video_retry.test.mjs:36:132)
+      at async TestContext.<anonymous> (file:///D:/FrameForge/tests/video_retry.test.mjs:72:59)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\video_retry.test.mjs:80:1
+✖ a pause at a definite rejection keeps recovery state and sends no later job (1.3939ms)
+  TypeError [Error]: f.nodes[2].click is not a function
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/video_retry.test.mjs:81:41)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\video_retry.test.mjs:86:1
+✖ a pause during a failed video request never starts another request (0.9446ms)
+  TypeError [Error]: f.nodes[2].click is not a function
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/video_retry.test.mjs:87:41)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\video_retry.test.mjs:91:1
+✖ an unconfirmed saved video is held after restart without another generation (0.798ms)
+  TypeError [Error]: f.nodes[2].click is not a function
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/video_retry.test.mjs:94:19)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)

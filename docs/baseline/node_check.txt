@@ -1,0 +1,298 @@
+﻿✔ active project, exact prompt, pause drains upload and excludes existing scenes (6908.656ms)
+✔ distributed userscript matches source (0.845ms)
+✖ FF shows bridge status and dispatches start for selected project (15016.6925ms)
+[FF Bridge Status] Ожидание инструмента Flow с адаптером v1
+[FF Bridge Status] Ожидание инструмента Flow с адаптером v1
+[FF Bridge Status] Инструмент Flow отвечает. Нажмите «Проверить связь», чтобы проверить привязку к FrameForge.
+[FF Bridge] Sending message to tool: ping { requestId: '1' }
+✔ Omni requests identify the model to the hosted adapter and retain six seconds (3.7313ms)
+[FF Bridge] Received reply from custom tool: pong { channel: 'frameforge.bridge.v1', type: 'pong', requestId: '1' }
+[FF Bridge Status] Не удалось подключить этот мост к FrameForge.
+[FF Bridge Status] Ожидание инструмента Flow с адаптером v1
+[FF Bridge Status] Инструмент Flow отвечает. Нажмите «Проверить связь», чтобы проверить привязку к FrameForge.
+✔ rejects foreign ready, verifies ping and current project (4.2891ms)
+[FF Bridge Status] Ожидание инструмента Flow с адаптером v1
+[FF Bridge Status] Инструмент Flow отвечает. Нажмите «Проверить связь», чтобы проверить привязку к FrameForge.
+[FF Bridge Status] Ожидание инструмента Flow с адаптером v1
+[FF Bridge Status] Инструмент Flow отвечает. Нажмите «Проверить связь», чтобы проверить привязку к FrameForge.
+✖ pause keeps single runner and drains result into exact scene (4.1253ms)
+✖ unconfirmed generation is not resubmitted after restart (2.7117ms)
+[FF Bridge Status] Ожидание инструмента Flow с адаптером v1
+[FF Bridge Status] Инструмент Flow отвечает. Нажмите «Проверить связь», чтобы проверить привязку к FrameForge.
+✖ edited stale scene is regenerated even when its id remains in local done history (1.7179ms)
+[FF Bridge Status] Ожидание инструмента Flow с адаптером v1
+[FF Bridge Status] Инструмент Flow отвечает. Нажмите «Проверить связь», чтобы проверить привязку к FrameForge.
+✖ result from an unrelated origin cannot upload into FF (1.6335ms)
+[FF Bridge Status] Ожидание инструмента Flow с адаптером v1
+[FF Bridge Status] Инструмент Flow отвечает. Нажмите «Проверить связь», чтобы проверить привязку к FrameForge.
+✖ switching projects retains the earlier unfinished result (1.1482ms)
+[FF Bridge Status] Ожидание инструмента Flow с адаптером v1
+[FF Bridge Status] Инструмент Flow отвечает. Нажмите «Проверить связь», чтобы проверить привязку к FrameForge.
+✖ props queue processes in order (characters -> locations -> props -> scenes) and attaches mediaId only to scenes with active prop (1.6347ms)
+[FF Bridge Status] Ожидание инструмента Flow с адаптером v1
+[FF Bridge Status] Инструмент Flow отвечает. Нажмите «Проверить связь», чтобы проверить привязку к FrameForge.
+[FF Bridge Status] Ожидание инструмента Flow с адаптером v1
+[FF Bridge Status] Инструмент Flow отвечает. Нажмите «Проверить связь», чтобы проверить привязку к FrameForge.
+✖ Veo 3.1 Lite animation pipeline: jobs -> model veo-3.1-lite -> video/mp4 -> upload -> idempotent (5.3314ms)
+✖ Economy mode enforces max 5 Veo jobs in userscript (3.5161ms)
+[FF Bridge Status] Ожидание инструмента Flow с адаптером v1
+[FF Bridge Status] Инструмент Flow отвечает. Нажмите «Проверить связь», чтобы проверить привязку к FrameForge.
+✖ Selective Veo card flow handles progress and error messages safely (8.1054ms)
+[FF Bridge Status] Ожидание инструмента Flow с адаптером v1
+[FF Bridge Status] Инструмент Flow отвечает. Нажмите «Проверить связь», чтобы проверить привязку к FrameForge.
+✖ uses the Flow image model explicitly selected in FrameForge settings (1.3457ms)
+[FF Bridge Status] Ожидание инструмента Flow с адаптером v1
+[FF Bridge Status] Инструмент Flow отвечает. Нажмите «Проверить связь», чтобы проверить привязку к FrameForge.
+✖ ERR_GEN_FAILED on Pro retries the identical job once on Nano Banana 2 (3.5758ms)
+[FF Bridge Status] Ожидание инструмента Flow с адаптером v1
+[FF Bridge Status] Инструмент Flow отвечает. Нажмите «Проверить связь», чтобы проверить привязку к FrameForge.
+✖ an SDK rejection mislabeled as a result retries once, records the failed frame and completes the queue (1.0469ms)
+[FF Bridge Status] Ожидание инструмента Flow с адаптером v1
+[FF Bridge Status] Инструмент Flow отвечает. Нажмите «Проверить связь», чтобы проверить привязку к FrameForge.
+✖ existing FrameForge scene is imported once and becomes Veo first-frame media (1.3559ms)
+[FF Bridge Status] Ожидание инструмента Flow с адаптером v1
+[FF Bridge Status] Инструмент Flow отвечает. Нажмите «Проверить связь», чтобы проверить привязку к FrameForge.
+✖ locked character reference is automatically imported into Flow on empty state/reload (1.3982ms)
+✖ pending result from Flow is recovered and uploaded on startup without re-generation (1.3372ms)
+(node:25056) PromiseRejectionHandledWarning: Promise rejection was handled asynchronously (rejection id: 15)
+(Use `node --trace-warnings ...` to show where the warning was created)
+ℹ tests 20
+ℹ suites 0
+ℹ pass 4
+ℹ fail 16
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 15362.3739
+
+✖ failing tests:
+
+test at tests\flow_controls.spec.mjs:14:1
+✖ FF shows bridge status and dispatches start for selected project (15016.6925ms)
+  Error: Traceback (most recent call last):
+    File "D:\FrameForge\tests\ui_fixture_server.py", line 11, in <module>
+      from imagegen.server import Application, make_server
+    File "D:\FrameForge\imagegen\server.py", line 17, in <module>
+      from .worker import Worker
+    File "D:\FrameForge\imagegen\worker.py", line 20, in <module>
+      from .script_analysis import analyze as deepseek_analyze
+    File "D:\FrameForge\imagegen\script_analysis\__init__.py", line 1, in <module>
+      from .analyzer import AnalysisResult, Analyzer, analyze
+    File "D:\FrameForge\imagegen\script_analysis\analyzer.py", line 11, in <module>
+      from . import client as deepseek_client
+    File "D:\FrameForge\imagegen\script_analysis\client.py", line 14, in <module>
+      from dotenv import load_dotenv
+  ModuleNotFoundError: No module named 'dotenv'
+  
+      at Timeout._onTimeout (file:///D:/FrameForge/tests/flow_controls.spec.mjs:10:50)
+      at listOnTimeout (node:internal/timers:685:17)
+      at process.processTimers (node:internal/timers:618:7)
+
+test at tests\flow_v1.spec.mjs:29:1
+✖ pause keeps single runner and drains result into exact scene (4.1253ms)
+  ReferenceError [Error]: AbortController is not defined
+      at run (evalmachine.<anonymous>:1896:3)
+      at Object.click (evalmachine.<anonymous>:2395:107)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow_v1.spec.mjs:30:67)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\flow_v1.spec.mjs:35:1
+✖ unconfirmed generation is not resubmitted after restart (2.7117ms)
+  ReferenceError [Error]: AbortController is not defined
+      at run (evalmachine.<anonymous>:1896:3)
+      at Object.click (evalmachine.<anonymous>:2395:107)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow_v1.spec.mjs:36:147)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\flow_v1.spec.mjs:38:1
+✖ edited stale scene is regenerated even when its id remains in local done history (1.7179ms)
+  ReferenceError [Error]: AbortController is not defined
+      at run (evalmachine.<anonymous>:1896:3)
+      at Object.click (evalmachine.<anonymous>:2395:107)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow_v1.spec.mjs:40:49)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\flow_v1.spec.mjs:45:1
+✖ result from an unrelated origin cannot upload into FF (1.6335ms)
+  ReferenceError [Error]: AbortController is not defined
+      at run (evalmachine.<anonymous>:1896:3)
+      at Object.click (evalmachine.<anonymous>:2395:107)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow_v1.spec.mjs:46:67)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\flow_v1.spec.mjs:52:1
+✖ switching projects retains the earlier unfinished result (1.1482ms)
+  ReferenceError [Error]: AbortController is not defined
+      at run (evalmachine.<anonymous>:1896:3)
+      at Object.click (evalmachine.<anonymous>:2395:107)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow_v1.spec.mjs:55:23)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\flow_v1.spec.mjs:63:1
+✖ props queue processes in order (characters -> locations -> props -> scenes) and attaches mediaId only to scenes with active prop (1.6347ms)
+  ReferenceError [Error]: AbortController is not defined
+      at run (evalmachine.<anonymous>:1896:3)
+      at Object.click (evalmachine.<anonymous>:2395:107)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow_v1.spec.mjs:103:30)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\flow_v1.spec.mjs:152:1
+✖ Veo 3.1 Lite animation pipeline: jobs -> model veo-3.1-lite -> video/mp4 -> upload -> idempotent (5.3314ms)
+  ReferenceError [Error]: AbortController is not defined
+      at run (evalmachine.<anonymous>:1896:3)
+      at Object.click (evalmachine.<anonymous>:2395:107)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow_v1.spec.mjs:254:30)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\flow_v1.spec.mjs:316:1
+✖ Economy mode enforces max 5 Veo jobs in userscript (3.5161ms)
+  ReferenceError [Error]: AbortController is not defined
+      at run (evalmachine.<anonymous>:1896:3)
+      at Object.click (evalmachine.<anonymous>:2395:107)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow_v1.spec.mjs:355:17)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\flow_v1.spec.mjs:360:1
+✖ Selective Veo card flow handles progress and error messages safely (8.1054ms)
+  ReferenceError [Error]: AbortController is not defined
+      at run (evalmachine.<anonymous>:1896:3)
+      at Object.click (evalmachine.<anonymous>:2395:107)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow_v1.spec.mjs:422:30)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\flow_v1.spec.mjs:440:1
+✖ uses the Flow image model explicitly selected in FrameForge settings (1.3457ms)
+  ReferenceError [Error]: AbortController is not defined
+      at run (evalmachine.<anonymous>:1896:3)
+      at Object.click (evalmachine.<anonymous>:2395:107)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow_v1.spec.mjs:442:49)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\flow_v1.spec.mjs:448:1
+✖ ERR_GEN_FAILED on Pro retries the identical job once on Nano Banana 2 (3.5758ms)
+  ReferenceError [Error]: AbortController is not defined
+      at run (evalmachine.<anonymous>:1896:3)
+      at Object.click (evalmachine.<anonymous>:2395:107)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow_v1.spec.mjs:451:23)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\flow_v1.spec.mjs:473:1
+✖ an SDK rejection mislabeled as a result retries once, records the failed frame and completes the queue (1.0469ms)
+  ReferenceError [Error]: AbortController is not defined
+      at run (evalmachine.<anonymous>:1896:3)
+      at Object.click (evalmachine.<anonymous>:2395:107)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow_v1.spec.mjs:476:23)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\flow_v1.spec.mjs:494:1
+✖ existing FrameForge scene is imported once and becomes Veo first-frame media (1.3559ms)
+  ReferenceError [Error]: AbortController is not defined
+      at run (evalmachine.<anonymous>:1896:3)
+      at Object.click (evalmachine.<anonymous>:2395:107)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow_v1.spec.mjs:537:23)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\flow_v1.spec.mjs:566:1
+✖ locked character reference is automatically imported into Flow on empty state/reload (1.3982ms)
+  ReferenceError [Error]: AbortController is not defined
+      at run (evalmachine.<anonymous>:1896:3)
+      at Object.click (evalmachine.<anonymous>:2395:107)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow_v1.spec.mjs:601:23)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\flow_v1.spec.mjs:631:1
+✖ pending result from Flow is recovered and uploaded on startup without re-generation (1.3372ms)
+  ReferenceError [Error]: AbortController is not defined
+      at run (evalmachine.<anonymous>:1896:3)
+      at Object.click (evalmachine.<anonymous>:2395:107)
+      at TestContext.<anonymous> (file:///D:/FrameForge/tests/flow_v1.spec.mjs:680:23)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)

@@ -1,0 +1,853 @@
+E...Ess........E..................................................E........................................................................................................E................EF......EEE.............................E............EE...flow-advisory-review c6df5e28-9594-4110-b73d-c23f161fbd86 review_ms=6
+.flow-advisory-review daf9ef55-9479-47eb-a07a-9952b1529be4 review_ms=6
+.Deferred advisory review failed (RuntimeError)
+flow-advisory-review edda6e1e-8bb7-4222-9665-bdef1fbc97f7 review_ms=10
+...........................................s.................................E.............E......................................................E.........F.F...E....sssssssssssssssssssssssssssssssssssssssssssssssss............Advisory scene identity check unavailable (RuntimeError)
+Advisory scene identity check unavailable (RuntimeError)
+.........................Программа уже работает: http://127.0.0.1:56871
+.Программа уже запущена, но её интерфейс пока недоступен. Подождите завершения запуска и повторите открытие.
+.Программа уже работает: http://127.0.0.1:56875
+.Программа уже работает: http://127.0.0.1:56878
+..Программа уже запущена, но её интерфейс пока недоступен. Подождите завершения запуска и повторите открытие.
+.E..........................................EEEE.......E.....................................................................................................EE...................................................F......................................................s.EE..............................E........................................................................................................E...F............................................EEFFFFFFF................E...E............EsssssssssssssssssssssssssssssssssssE................EE........................EEE..............................sssssssssssEEEEsssssssssssssssssssssssssssssssssssssssss...................................E.E......................................F...FE....
+======================================================================
+ERROR: test_flow_api_upload_saves_on_quota_or_uncertainty_and_survives_reload (test_advisory_image_review.AdvisoryImageReviewTests.test_flow_api_upload_saves_on_quota_or_uncertainty_and_survives_reload)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_advisory_image_review.py", line 53, in test_flow_api_upload_saves_on_quota_or_uncertainty_and_survives_reload
+    self.assert_saved_and_queue_continues()
+  File "D:\FrameForge\tests\test_advisory_image_review.py", line 42, in assert_saved_and_queue_continues
+    self.assertEqual(json.loads(generation['snapshot'])['source_fidelity_review']['status'], 'unverified')
+                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^
+KeyError: 'source_fidelity_review'
+
+======================================================================
+ERROR: test_worker_saves_on_detector_and_reviewer_failure (test_advisory_image_review.AdvisoryImageReviewTests.test_worker_saves_on_detector_and_reviewer_failure)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_advisory_image_review.py", line 63, in test_worker_saves_on_detector_and_reviewer_failure
+    self.assert_saved_and_queue_continues()
+  File "D:\FrameForge\tests\test_advisory_image_review.py", line 42, in assert_saved_and_queue_continues
+    self.assertEqual(json.loads(generation['snapshot'])['source_fidelity_review']['status'], 'unverified')
+                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^
+KeyError: 'source_fidelity_review'
+
+======================================================================
+ERROR: test_analysis_source_recovery (unittest.loader._FailedTest.test_analysis_source_recovery)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_analysis_source_recovery
+Traceback (most recent call last):
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+  File "D:\FrameForge\tests\test_analysis_source_recovery.py", line 13, in <module>
+    from imagegen.providers import (
+ImportError: cannot import name 'attach_exact_sources' from 'imagegen.providers' (D:\FrameForge\imagegen\providers.py)
+
+
+======================================================================
+ERROR: test_camera_rules_and_six_percent_boundaries (test_animation_selection.AnimationSelectionTests.test_camera_rules_and_six_percent_boundaries)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_animation_selection.py", line 124, in test_camera_rules_and_six_percent_boundaries
+    result=render_ken_burns_video(buf.getvalue(),path,preset_name='gentle_push_in',duration=1,fps=8,target_size=(100,100))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\ken_burns.py", line 275, in render_ken_burns_video
+    return _render_ken_burns_video(image_bytes_or_path,output_path,preset_name,duration,fps,target_size,encoder='h264_nvenc')
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\ken_burns.py", line 245, in _render_ken_burns_video
+    for packet in stream.encode(frame):
+                  ^^^^^^^^^^^^^^^^^^^^
+  File "av/video/stream.py", line 34, in av.video.stream.VideoStream.encode
+    @cython.ccall
+    ^^^^^^^^^^^
+  File "av/video/stream.py", line 44, in av.video.stream.VideoStream.encode
+    packets = self.codec_context.encode(frame)
+    ^^^^^^^^^^^
+  File "av/codec/context.py", line 685, in av.codec.context.CodecContext.encode
+    for frame in self._prepare_and_time_rebase_frames_for_encode(frame):
+    ^^^^^^^^^^^
+  File "av/codec/context.py", line 669, in av.codec.context.CodecContext._prepare_and_time_rebase_frames_for_encode
+    self.open(strict=False)
+    ^^^^^^^^^^^
+  File "av/codec/context.py", line 418, in av.codec.context.CodecContext.open
+    err_check(
+  File "av/error.py", line 354, in av.error.err_check
+    raise cls(code, message, filename, log)
+    ^^^^^^^^^^^
+av.error.ArgumentError: Invalid argument: 'avcodec_open2("h264_nvenc", {\'preset\': \'p4\', \'cq\': \'20\', \'rc\': \'vbr\', \'b\': \'4000000\'})' returned 22
+
+======================================================================
+ERROR: test_catalog_alias_repair (unittest.loader._FailedTest.test_catalog_alias_repair)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_catalog_alias_repair
+Traceback (most recent call last):
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+  File "D:\FrameForge\tests\test_catalog_alias_repair.py", line 12, in <module>
+    from imagegen.nvidia_text import NemotronSemanticPass, MODEL
+ModuleNotFoundError: No module named 'imagegen.nvidia_text'
+
+
+======================================================================
+ERROR: test_character_selection (unittest.loader._FailedTest.test_character_selection)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_character_selection
+Traceback (most recent call last):
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+  File "D:\FrameForge\tests\test_character_selection.py", line 21, in <module>
+    from imagegen.providers import prioritize_active_story_characters
+ImportError: cannot import name 'prioritize_active_story_characters' from 'imagegen.providers' (D:\FrameForge\imagegen\providers.py)
+
+
+======================================================================
+ERROR: test_scene_composite_reference_multi_ref_scene_5 (test_composite_reference.TestCompositeReference.test_scene_composite_reference_multi_ref_scene_5)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_composite_reference.py", line 61, in test_scene_composite_reference_multi_ref_scene_5
+    res = self.service.scene_composite_reference(scene_5_id)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\service.py", line 3147, in scene_composite_reference
+    scene = self.scene(scene_id)
+            ^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\service.py", line 2447, in scene
+    raise DomainError('Сцена не найдена.', 404)
+imagegen.domain.DomainError: Сцена не найдена.
+
+======================================================================
+ERROR: test_scene_composite_reference_single_ref_scene (test_composite_reference.TestCompositeReference.test_scene_composite_reference_single_ref_scene)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_composite_reference.py", line 54, in test_scene_composite_reference_single_ref_scene
+    res = self.service.scene_composite_reference(scene_1_id)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\service.py", line 3147, in scene_composite_reference
+    scene = self.scene(scene_id)
+            ^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\service.py", line 2447, in scene
+    raise DomainError('Сцена не найдена.', 404)
+imagegen.domain.DomainError: Сцена не найдена.
+
+======================================================================
+ERROR: test_server_dispatch_composite_reference_endpoint (test_composite_reference.TestCompositeReference.test_server_dispatch_composite_reference_endpoint)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_composite_reference.py", line 71, in test_server_dispatch_composite_reference_endpoint
+    res = self.app.dispatch('GET', f'/api/scenes/{scene_5_id}/composite-reference', {})
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\server.py", line 1316, in dispatch
+    return service.scene_composite_reference(parts[2])
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\service.py", line 3147, in scene_composite_reference
+    scene = self.scene(scene_id)
+            ^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\service.py", line 2447, in scene
+    raise DomainError('Сцена не найдена.', 404)
+imagegen.domain.DomainError: Сцена не найдена.
+
+======================================================================
+ERROR: test_provider_limit_stops_sequence_without_content_repair (test_composition_sequence.SequenceTests.test_provider_limit_stops_sequence_without_content_repair)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_composition_sequence.py", line 179, in test_provider_limit_stops_sequence_without_content_repair
+    from imagegen.nvidia_text import NvidiaAPIError
+ModuleNotFoundError: No module named 'imagegen.nvidia_text'
+
+======================================================================
+ERROR: test_coreference_v3 (unittest.loader._FailedTest.test_coreference_v3)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_coreference_v3
+Traceback (most recent call last):
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+  File "D:\FrameForge\tests\test_coreference_v3.py", line 12, in <module>
+    from imagegen.analyzer_v3.pipeline import StoryAnalyzerV3Pipeline
+ModuleNotFoundError: No module named 'imagegen.analyzer_v3.pipeline'
+
+
+======================================================================
+ERROR: test_daniel_regression (unittest.loader._FailedTest.test_daniel_regression)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_daniel_regression
+Traceback (most recent call last):
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+  File "D:\FrameForge\tests\test_daniel_regression.py", line 23, in <module>
+    from imagegen.providers import expand_storyboard_scenes
+ImportError: cannot import name 'expand_storyboard_scenes' from 'imagegen.providers' (D:\FrameForge\imagegen\providers.py)
+
+
+======================================================================
+ERROR: test_same_measurement_cannot_transfer_a_door_check_to_a_shaft (test_editorial_plans.EditorialPlanTests.test_same_measurement_cannot_transfer_a_door_check_to_a_shaft)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_editorial_plans.py", line 334, in test_same_measurement_cannot_transfer_a_door_check_to_a_shaft
+    self.service.import_analysis(project['id'],{'characters':[], 'v3_metadata':{'forgotten_cities':{'anchors':anchors}},
+  File "D:\FrameForge\imagegen\service.py", line 1560, in import_analysis
+    require_complete_coverage(project['story'], analysis['scenes'])
+  File "D:\FrameForge\imagegen\source_contract.py", line 55, in require_complete_coverage
+    raise DomainError(
+imagegen.domain.DomainError: План не покрывает весь сценарий: пропущено 38 букв и цифр; ошибок границ или порядка: 0. Неполный план не сохранён. Нужен подробный план по всему сюжету.
+
+======================================================================
+ERROR: test_entities_facts_v3 (unittest.loader._FailedTest.test_entities_facts_v3)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_entities_facts_v3
+Traceback (most recent call last):
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+  File "D:\FrameForge\tests\test_entities_facts_v3.py", line 21, in <module>
+    from imagegen.analyzer_v3.pipeline import StoryAnalyzerV3Pipeline
+ModuleNotFoundError: No module named 'imagegen.analyzer_v3.pipeline'
+
+
+======================================================================
+ERROR: test_actual_source_reviewer_uses_pool_without_bypassing_verdict (test_gemini_key_pool.GeminiKeyPoolTests.test_actual_source_reviewer_uses_pool_without_bypassing_verdict)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_gemini_key_pool.py", line 73, in test_actual_source_reviewer_uses_pool_without_bypassing_verdict
+    self.assertEqual(reviewer._request('Review source', [b'image']), {'status': 'fail'})
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\forgotten_cities\fidelity.py", line 53, in _request
+    raise DomainError('Автоматическая оценка изображений и промптов отменена.', 409)
+imagegen.domain.DomainError: Автоматическая оценка изображений и промптов отменена.
+
+======================================================================
+ERROR: test_global_coreference (unittest.loader._FailedTest.test_global_coreference)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_global_coreference
+Traceback (most recent call last):
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+  File "D:\FrameForge\tests\test_global_coreference.py", line 9, in <module>
+    from imagegen.analyzer_v2.models import (
+ModuleNotFoundError: No module named 'imagegen.analyzer_v2'
+
+
+======================================================================
+ERROR: test_camera_rules_and_six_percent_boundaries (tests.test_animation_selection.AnimationSelectionTests.test_camera_rules_and_six_percent_boundaries)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_animation_selection.py", line 124, in test_camera_rules_and_six_percent_boundaries
+    result=render_ken_burns_video(buf.getvalue(),path,preset_name='gentle_push_in',duration=1,fps=8,target_size=(100,100))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\ken_burns.py", line 275, in render_ken_burns_video
+    return _render_ken_burns_video(image_bytes_or_path,output_path,preset_name,duration,fps,target_size,encoder='h264_nvenc')
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\ken_burns.py", line 245, in _render_ken_burns_video
+    for packet in stream.encode(frame):
+                  ^^^^^^^^^^^^^^^^^^^^
+  File "av/video/stream.py", line 34, in av.video.stream.VideoStream.encode
+    @cython.ccall
+    ^^^^^^^^^^^
+  File "av/video/stream.py", line 44, in av.video.stream.VideoStream.encode
+    packets = self.codec_context.encode(frame)
+    ^^^^^^^^^^^
+  File "av/codec/context.py", line 685, in av.codec.context.CodecContext.encode
+    for frame in self._prepare_and_time_rebase_frames_for_encode(frame):
+    ^^^^^^^^^^^
+  File "av/codec/context.py", line 669, in av.codec.context.CodecContext._prepare_and_time_rebase_frames_for_encode
+    self.open(strict=False)
+    ^^^^^^^^^^^
+  File "av/codec/context.py", line 418, in av.codec.context.CodecContext.open
+    err_check(
+  File "av/error.py", line 354, in av.error.err_check
+    raise cls(code, message, filename, log)
+    ^^^^^^^^^^^
+av.error.ArgumentError: Invalid argument: 'avcodec_open2("h264_nvenc", {\'preset\': \'p4\', \'cq\': \'20\', \'rc\': \'vbr\', \'b\': \'4000000\'})' returned 22
+
+======================================================================
+ERROR: test_full_pipeline_real_mp4_and_rollback (test_material_search_real_e2e.TestMaterialSearchRealE2E.test_full_pipeline_real_mp4_and_rollback)
+Full pipeline: plan -> job -> candidate -> import -> overlay -> MP4 decode -> rollback -> restored MP4.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_material_search_real_e2e.py", line 83, in test_full_pipeline_real_mp4_and_rollback
+    plan = self.service.material_search.create_plan(self.pid)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\material_search\service.py", line 63, in create_plan
+    return self.planner.generate_plan(project_id, scene_ids, options)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\material_search\planner.py", line 192, in generate_plan
+    raise DomainError("Не найдено подходящих сегментов монтажа для выбранных сцен.", 400)
+imagegen.domain.DomainError: Не найдено подходящих сегментов монтажа для выбранных сцен.
+
+======================================================================
+ERROR: test_multi_tenant_project_isolation (test_material_search_real_e2e.TestMaterialSearchRealE2E.test_multi_tenant_project_isolation)
+Strict isolation: Project B must never access, import, apply, or rollback Project A candidates.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_material_search_real_e2e.py", line 182, in test_multi_tenant_project_isolation
+    plan = self.service.material_search.create_plan(self.pid)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\material_search\service.py", line 63, in create_plan
+    return self.planner.generate_plan(project_id, scene_ids, options)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\material_search\planner.py", line 192, in generate_plan
+    raise DomainError("Не найдено подходящих сегментов монтажа для выбранных сцен.", 400)
+imagegen.domain.DomainError: Не найдено подходящих сегментов монтажа для выбранных сцен.
+
+======================================================================
+ERROR: test_rollback_preserves_manual_edits (test_material_search_real_e2e.TestMaterialSearchRealE2E.test_rollback_preserves_manual_edits)
+Rollback must safely restore base clip while preserving subsequent manual timeline adjustments.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_material_search_real_e2e.py", line 280, in test_rollback_preserves_manual_edits
+    plan = self.service.material_search.create_plan(self.pid)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\material_search\service.py", line 63, in create_plan
+    return self.planner.generate_plan(project_id, scene_ids, options)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\material_search\planner.py", line 192, in generate_plan
+    raise DomainError("Не найдено подходящих сегментов монтажа для выбранных сцен.", 400)
+imagegen.domain.DomainError: Не найдено подходящих сегментов монтажа для выбранных сцен.
+
+======================================================================
+ERROR: test_worker_driven_queue_verification_and_protection (test_material_search_real_e2e.TestMaterialSearchRealE2E.test_worker_driven_queue_verification_and_protection)
+Worker queue discovers candidates, executes visual verification, enforces stale/repeat/layer protection.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_material_search_real_e2e.py", line 342, in test_worker_driven_queue_verification_and_protection
+    plan = self.service.material_search.create_plan(self.pid)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\material_search\service.py", line 63, in create_plan
+    return self.planner.generate_plan(project_id, scene_ids, options)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\material_search\planner.py", line 192, in generate_plan
+    raise DomainError("Не найдено подходящих сегментов монтажа для выбранных сцен.", 400)
+imagegen.domain.DomainError: Не найдено подходящих сегментов монтажа для выбранных сцен.
+
+======================================================================
+ERROR: test_model_routing (unittest.loader._FailedTest.test_model_routing)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_model_routing
+Traceback (most recent call last):
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+  File "D:\FrameForge\tests\test_model_routing.py", line 10, in <module>
+    from imagegen import nvidia_text as transport
+ImportError: cannot import name 'nvidia_text' from 'imagegen' (D:\FrameForge\imagegen\__init__.py)
+
+
+======================================================================
+ERROR: test_narrative_anchor_regression (unittest.loader._FailedTest.test_narrative_anchor_regression)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_narrative_anchor_regression
+Traceback (most recent call last):
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+  File "D:\FrameForge\tests\test_narrative_anchor_regression.py", line 3, in <module>
+    from imagegen.providers import select_story_segments
+ImportError: cannot import name 'select_story_segments' from 'imagegen.providers' (D:\FrameForge\imagegen\providers.py)
+
+
+======================================================================
+ERROR: test_narrative_context (unittest.loader._FailedTest.test_narrative_context)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_narrative_context
+Traceback (most recent call last):
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+  File "D:\FrameForge\tests\test_narrative_context.py", line 14, in <module>
+    from imagegen.nvidia_text import NvidiaStoryClient, NemotronSemanticPass
+ModuleNotFoundError: No module named 'imagegen.nvidia_text'
+
+
+======================================================================
+ERROR: test_prop_importance (unittest.loader._FailedTest.test_prop_importance)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_prop_importance
+Traceback (most recent call last):
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+  File "D:\FrameForge\tests\test_prop_importance.py", line 19, in <module>
+    from imagegen.providers import (
+ImportError: cannot import name 'classify_prop_candidate' from 'imagegen.providers' (D:\FrameForge\imagegen\providers.py)
+
+
+======================================================================
+ERROR: test_props_continuity (unittest.loader._FailedTest.test_props_continuity)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_props_continuity
+Traceback (most recent call last):
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+  File "D:\FrameForge\tests\test_props_continuity.py", line 3, in <module>
+    from imagegen.providers import normalize_analysis
+ImportError: cannot import name 'normalize_analysis' from 'imagegen.providers' (D:\FrameForge\imagegen\providers.py)
+
+
+======================================================================
+ERROR: test_scene_contract_matrix (unittest.loader._FailedTest.test_scene_contract_matrix)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_scene_contract_matrix
+Traceback (most recent call last):
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+  File "D:\FrameForge\tests\test_scene_contract_matrix.py", line 21, in <module>
+    from imagegen.providers import prioritize_active_story_characters
+ImportError: cannot import name 'prioritize_active_story_characters' from 'imagegen.providers' (D:\FrameForge\imagegen\providers.py)
+
+
+======================================================================
+ERROR: test_semantic_review_repairs_before_caching_or_applying (test_science_quality.ScienceQualityTests.test_semantic_review_repairs_before_caching_or_applying)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_science_quality.py", line 77, in test_semantic_review_repairs_before_caching_or_applying
+    result=stage(analysis,STORY,client=c,cache=DiskCache(Path(temp)));self.assertEqual(c.calls,4);self.assertEqual(analysis,before);self.assertTrue(result['diagnostics']['science_atlas']['reviewed']);self.assertEqual(result['scenes'][0]['science_atlas']['headline'],'Light reaches the sensor')
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\imagegen\science_planner.py", line 489, in stage
+    raise error
+imagegen.script_analysis.errors.AnalysisError: Принято и сохранено 1 из 2 сцен. Проверьте замечания к оставшимся сценам.
+
+======================================================================
+ERROR: test_semantic_grounding_v2 (unittest.loader._FailedTest.test_semantic_grounding_v2)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_semantic_grounding_v2
+Traceback (most recent call last):
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+  File "D:\FrameForge\tests\test_semantic_grounding_v2.py", line 9, in <module>
+    from imagegen.analyzer_v2.events import EventSpan, build_event_spans, select_anchor_events
+ModuleNotFoundError: No module named 'imagegen.analyzer_v2'
+
+
+======================================================================
+ERROR: test_source_evidence_ids (unittest.loader._FailedTest.test_source_evidence_ids)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_source_evidence_ids
+Traceback (most recent call last):
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+  File "D:\FrameForge\tests\test_source_evidence_ids.py", line 7, in <module>
+    from imagegen.nvidia_text import NemotronSemanticPass
+ModuleNotFoundError: No module named 'imagegen.nvidia_text'
+
+
+======================================================================
+ERROR: test_parallel_provider_failure_starts_no_more_than_four_frames (test_source_review_resume.FrameReviewTests.test_parallel_provider_failure_starts_no_more_than_four_frames)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_source_review_resume.py", line 155, in test_parallel_provider_failure_starts_no_more_than_four_frames
+    from imagegen.nvidia_text import NvidiaAPIError
+ModuleNotFoundError: No module named 'imagegen.nvidia_text'
+
+======================================================================
+ERROR: test_serial_rate_limit_stops_without_semantic_retry (test_source_review_resume.FrameReviewTests.test_serial_rate_limit_stops_without_semantic_retry)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_source_review_resume.py", line 147, in test_serial_rate_limit_stops_without_semantic_retry
+    from imagegen.nvidia_text import NvidiaAPIError
+ModuleNotFoundError: No module named 'imagegen.nvidia_text'
+
+======================================================================
+ERROR: test_stable_characters (unittest.loader._FailedTest.test_stable_characters)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_stable_characters
+Traceback (most recent call last):
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+  File "D:\FrameForge\tests\test_stable_characters.py", line 35, in <module>
+    from imagegen.providers import prioritize_active_story_characters, LlamaCppProvider, story_segments
+ImportError: cannot import name 'prioritize_active_story_characters' from 'imagegen.providers' (D:\FrameForge\imagegen\providers.py)
+
+
+======================================================================
+ERROR: test_audit_does_not_replace_inhabited_city_with_empty_ruins (test_story_audit.StoryAuditTests.test_audit_does_not_replace_inhabited_city_with_empty_ruins)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_story_audit.py", line 156, in test_audit_does_not_replace_inhabited_city_with_empty_ruins
+    self.assertEqual(contract['city_population'],'inhabited')
+                     ~~~~~~~~^^^^^^^^^^^^^^^^^^^
+KeyError: 'city_population'
+
+======================================================================
+ERROR: test_story_bible_preflight (unittest.loader._FailedTest.test_story_bible_preflight)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_story_bible_preflight
+Traceback (most recent call last):
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+  File "D:\FrameForge\tests\test_story_bible_preflight.py", line 15, in <module>
+    from imagegen.providers import expand_storyboard_scenes, attach_exact_sources
+ImportError: cannot import name 'expand_storyboard_scenes' from 'imagegen.providers' (D:\FrameForge\imagegen\providers.py)
+
+
+======================================================================
+ERROR: test_story_points_1_2 (unittest.loader._FailedTest.test_story_points_1_2)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_story_points_1_2
+Traceback (most recent call last):
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+  File "D:\FrameForge\tests\test_story_points_1_2.py", line 13, in <module>
+    from imagegen.nvidia_text import NemotronSemanticPass
+ModuleNotFoundError: No module named 'imagegen.nvidia_text'
+
+
+======================================================================
+ERROR: test_worker_text_route_does_not_read_old_voice_workflow (test_text_analysis.TextAnalysisTests.test_worker_text_route_does_not_read_old_voice_workflow) (profile=None)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_text_analysis.py", line 49, in test_worker_text_route_does_not_read_old_voice_workflow
+    with patch('imagegen.nvidia_text.NvidiaStoryClient.from_settings',return_value=client), \
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\mock.py", line 1451, in __enter__
+    self.target = self.getter()
+                  ^^^^^^^^^^^^^
+  File "D:\FrameForge\runtimes\python-core\Lib\pkgutil.py", line 528, in resolve_name
+    result = getattr(result, p)
+             ^^^^^^^^^^^^^^^^^^
+AttributeError: module 'imagegen' has no attribute 'nvidia_text'
+
+======================================================================
+ERROR: test_worker_text_route_does_not_read_old_voice_workflow (test_text_analysis.TextAnalysisTests.test_worker_text_route_does_not_read_old_voice_workflow) (profile={'profile_type': 'forgotten_cities'})
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_text_analysis.py", line 49, in test_worker_text_route_does_not_read_old_voice_workflow
+    with patch('imagegen.nvidia_text.NvidiaStoryClient.from_settings',return_value=client), \
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\mock.py", line 1451, in __enter__
+    self.target = self.getter()
+                  ^^^^^^^^^^^^^
+  File "D:\FrameForge\runtimes\python-core\Lib\pkgutil.py", line 528, in resolve_name
+    result = getattr(result, p)
+             ^^^^^^^^^^^^^^^^^^
+AttributeError: module 'imagegen' has no attribute 'nvidia_text'
+
+======================================================================
+ERROR: test_worker_text_route_does_not_read_old_voice_workflow (test_text_analysis.TextAnalysisTests.test_worker_text_route_does_not_read_old_voice_workflow) (profile={'profile_type': 'other'})
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_text_analysis.py", line 49, in test_worker_text_route_does_not_read_old_voice_workflow
+    with patch('imagegen.nvidia_text.NvidiaStoryClient.from_settings',return_value=client), \
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\mock.py", line 1451, in __enter__
+    self.target = self.getter()
+                  ^^^^^^^^^^^^^
+  File "D:\FrameForge\runtimes\python-core\Lib\pkgutil.py", line 528, in resolve_name
+    result = getattr(result, p)
+             ^^^^^^^^^^^^^^^^^^
+AttributeError: module 'imagegen' has no attribute 'nvidia_text'
+
+======================================================================
+ERROR: test_v3_critical_contracts (unittest.loader._FailedTest.test_v3_critical_contracts)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_v3_critical_contracts
+Traceback (most recent call last):
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+  File "D:\FrameForge\tests\test_v3_critical_contracts.py", line 17, in <module>
+    from imagegen.analyzer_v3.pipeline import StoryAnalyzerV3Pipeline
+ModuleNotFoundError: No module named 'imagegen.analyzer_v3.pipeline'
+
+
+======================================================================
+ERROR: test_v3_entity_reference_updates (unittest.loader._FailedTest.test_v3_entity_reference_updates)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_v3_entity_reference_updates
+Traceback (most recent call last):
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+  File "D:\FrameForge\tests\test_v3_entity_reference_updates.py", line 5, in <module>
+    from imagegen.analyzer_v3.semantic_first import SemanticFirstPass
+ModuleNotFoundError: No module named 'imagegen.analyzer_v3.semantic_first'
+
+
+======================================================================
+ERROR: test_v3_event_planner (unittest.loader._FailedTest.test_v3_event_planner)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_v3_event_planner
+Traceback (most recent call last):
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+  File "D:\FrameForge\tests\test_v3_event_planner.py", line 34, in <module>
+    from imagegen.analyzer_v3.pipeline import StoryAnalyzerV3Pipeline
+ModuleNotFoundError: No module named 'imagegen.analyzer_v3.pipeline'
+
+
+======================================================================
+ERROR: test_v3_grounding (unittest.loader._FailedTest.test_v3_grounding)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_v3_grounding
+Traceback (most recent call last):
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+  File "D:\FrameForge\tests\test_v3_grounding.py", line 4, in <module>
+    from imagegen.analyzer_v3.pipeline import StoryAnalyzerV3Pipeline
+ModuleNotFoundError: No module named 'imagegen.analyzer_v3.pipeline'
+
+
+======================================================================
+ERROR: test_incomplete_review_cannot_change_scenes (test_voice_editorial.VoiceEditorialTests.test_incomplete_review_cannot_change_scenes)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_voice_editorial.py", line 100, in test_incomplete_review_cannot_change_scenes
+    with patch('imagegen.analyzer_v3.arbitration.V3GroqArbitrator._post_json',return_value=response):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\mock.py", line 1451, in __enter__
+    self.target = self.getter()
+                  ^^^^^^^^^^^^^
+  File "D:\FrameForge\runtimes\python-core\Lib\pkgutil.py", line 528, in resolve_name
+    result = getattr(result, p)
+             ^^^^^^^^^^^^^^^^^^
+AttributeError: module 'imagegen.analyzer_v3' has no attribute 'arbitration'
+
+======================================================================
+ERROR: test_second_review_repairs_invalid_people_and_preserves_voice_intervals (test_voice_editorial.VoiceEditorialTests.test_second_review_repairs_invalid_people_and_preserves_voice_intervals)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_voice_editorial.py", line 78, in test_second_review_repairs_invalid_people_and_preserves_voice_intervals
+    with patch('imagegen.analyzer_v3.arbitration.V3GroqArbitrator._post_json',
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\runtimes\python-core\Lib\unittest\mock.py", line 1451, in __enter__
+    self.target = self.getter()
+                  ^^^^^^^^^^^^^
+  File "D:\FrameForge\runtimes\python-core\Lib\pkgutil.py", line 528, in resolve_name
+    result = getattr(result, p)
+             ^^^^^^^^^^^^^^^^^^
+AttributeError: module 'imagegen.analyzer_v3' has no attribute 'arbitration'
+
+======================================================================
+ERROR: test_required_references_are_cast_selected_and_locked_automatically (test_voice_workflow.VoiceWorkflowTests.test_required_references_are_cast_selected_and_locked_automatically)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_voice_workflow.py", line 147, in test_required_references_are_cast_selected_and_locked_automatically
+    self.workflow.ensure_references(self.pid)
+  File "D:\FrameForge\imagegen\voice_workflow.py", line 635, in ensure_references
+    raise DomainError('Варианты эталона «'+anchor['canonical_name']+'» сохранены. Выберите и закрепите изображение вручную, затем продолжите.',409)
+imagegen.domain.DomainError: Варианты эталона «Город — главный вид» сохранены. Выберите и закрепите изображение вручную, затем продолжите.
+
+======================================================================
+FAIL: test_bad_mapping_is_not_cached_or_applied (test_compact_staging.CompactStagingTests.test_bad_mapping_is_not_cached_or_applied)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_compact_staging.py", line 59, in test_bad_mapping_is_not_cached_or_applied
+    self.assertEqual(list(Path(temp).glob('*.json')), [])
+AssertionError: Lists differ: [WindowsPath('C:/Users/ADMINI~1/AppData/Lo[102 chars]on')] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+WindowsPath('C:/Users/ADMINI~1/AppData/Local/Temp/tmpp72fd6x5/staging-e9b239401cb8c487aeb53af50680454209a4f8eafa71e831a94ab23361865212.draft.json')
+
+- [WindowsPath('C:/Users/ADMINI~1/AppData/Local/Temp/tmpp72fd6x5/staging-e9b239401cb8c487aeb53af50680454209a4f8eafa71e831a94ab23361865212.draft.json')]
++ []
+
+======================================================================
+FAIL: test_exact_prompt_is_required_and_long_input_is_not_cut (test_generation_scene_wire.GenerationSceneWireTests.test_exact_prompt_is_required_and_long_input_is_not_cut)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_generation_scene_wire.py", line 90, in test_exact_prompt_is_required_and_long_input_is_not_cut
+    self.assertTrue(wire['error']);self.assertEqual(wire['prompt'],'')
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: None is not true
+
+======================================================================
+FAIL: test_named_actor_is_not_counted_twice_as_episodic (test_generation_scene_wire.GenerationSceneWireTests.test_named_actor_is_not_counted_twice_as_episodic)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_generation_scene_wire.py", line 75, in test_named_actor_is_not_counted_twice_as_episodic
+    self.assertEqual(len(snap['references']),1)
+AssertionError: 0 != 1
+
+======================================================================
+FAIL: test_new_projection_records_count_provenance_and_covers_source (test_population_evidence.PopulationContractTests.test_new_projection_records_count_provenance_and_covers_source)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_population_evidence.py", line 55, in test_new_projection_records_count_provenance_and_covers_source
+    self.assertEqual(VERSION, 'text-storyboard/4')
+AssertionError: 'text-storyboard/8' != 'text-storyboard/4'
+- text-storyboard/8
+?                 ^
++ text-storyboard/4
+?                 ^
+
+
+======================================================================
+FAIL: test_unresolved_review_has_one_repair_and_no_paid_arbitration (test_science_quality.ScienceQualityTests.test_unresolved_review_has_one_repair_and_no_paid_arbitration)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_science_quality.py", line 90, in test_unresolved_review_has_one_repair_and_no_paid_arbitration
+    self.assertEqual(c.calls,4)
+AssertionError: 2 != 4
+
+======================================================================
+FAIL: test_batch_replay_keeps_budget_and_explicit_new_single_request_resets_it (test_source_fidelity_retries.SemanticRetryTests.test_batch_replay_keeps_budget_and_explicit_new_single_request_resets_it)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_source_fidelity_retries.py", line 113, in test_batch_replay_keeps_budget_and_explicit_new_single_request_resets_it
+    self.reject(image)
+  File "D:\FrameForge\tests\test_source_fidelity_retries.py", line 33, in reject
+    with self.assertRaises(SourceImageRejected) as caught:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: SourceImageRejected not raised
+
+======================================================================
+FAIL: test_duplicate_upload_reload_and_scene_context_budget (test_source_fidelity_retries.SemanticRetryTests.test_duplicate_upload_reload_and_scene_context_budget)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_source_fidelity_retries.py", line 38, in test_duplicate_upload_reload_and_scene_context_budget
+    first = self.reject().details['retry']
+            ^^^^^^^^^^^^^
+  File "D:\FrameForge\tests\test_source_fidelity_retries.py", line 33, in reject
+    with self.assertRaises(SourceImageRejected) as caught:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: SourceImageRejected not raised
+
+======================================================================
+FAIL: test_new_request_with_identical_pixels_is_bounded_but_reupload_is_free (test_source_fidelity_retries.SemanticRetryTests.test_new_request_with_identical_pixels_is_bounded_but_reupload_is_free)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_source_fidelity_retries.py", line 61, in test_new_request_with_identical_pixels_is_bounded_but_reupload_is_free
+    self.assertEqual(self.reject('same-pixels').details['retry']['attempts'], 1)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\tests\test_source_fidelity_retries.py", line 33, in reject
+    with self.assertRaises(SourceImageRejected) as caught:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: SourceImageRejected not raised
+
+======================================================================
+FAIL: test_rejected_images_and_reasons_are_archived_without_new_jobs (test_source_fidelity_retries.SemanticRetryTests.test_rejected_images_and_reasons_are_archived_without_new_jobs)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_source_fidelity_retries.py", line 78, in test_rejected_images_and_reasons_are_archived_without_new_jobs
+    self.reject()
+  File "D:\FrameForge\tests\test_source_fidelity_retries.py", line 33, in reject
+    with self.assertRaises(SourceImageRejected) as caught:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: SourceImageRejected not raised
+
+======================================================================
+FAIL: test_third_rejection_fails_only_selected_queued_scene (test_source_fidelity_retries.SemanticRetryTests.test_third_rejection_fails_only_selected_queued_scene)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_source_fidelity_retries.py", line 52, in test_third_rejection_fails_only_selected_queued_scene
+    self.assertFalse(self.reject('a').details['retry']['exhausted'])
+                     ^^^^^^^^^^^^^^^^
+  File "D:\FrameForge\tests\test_source_fidelity_retries.py", line 33, in reject
+    with self.assertRaises(SourceImageRejected) as caught:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: SourceImageRejected not raised
+
+======================================================================
+FAIL: test_uncertainty_and_quota_do_not_consume_attempt_or_trigger_retry (test_source_fidelity_retries.SemanticRetryTests.test_uncertainty_and_quota_do_not_consume_attempt_or_trigger_retry)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_source_fidelity_retries.py", line 73, in test_uncertainty_and_quota_do_not_consume_attempt_or_trigger_retry
+    self.assertEqual(result['status'], 'unverified')
+AssertionError: 'manual_review_required' != 'unverified'
+- manual_review_required
++ unverified
+
+
+======================================================================
+FAIL: test_worker_reuses_job_with_corrected_prompt_then_stops (test_source_fidelity_retries.SemanticRetryTests.test_worker_reuses_job_with_corrected_prompt_then_stops)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_source_fidelity_retries.py", line 92, in test_worker_reuses_job_with_corrected_prompt_then_stops
+    error = self.reject()
+            ^^^^^^^^^^^^^
+  File "D:\FrameForge\tests\test_source_fidelity_retries.py", line 33, in reject
+    with self.assertRaises(SourceImageRejected) as caught:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: SourceImageRejected not raised
+
+======================================================================
+FAIL: test_city_reference_does_not_turn_source_into_interior_or_adobe (test_voice_workflow.VoiceWorkflowTests.test_city_reference_does_not_turn_source_into_interior_or_adobe)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_voice_workflow.py", line 178, in test_city_reference_does_not_turn_source_into_interior_or_adobe
+    self.assertIn('broad outdoor view',snapshot['prompt'])
+AssertionError: 'broad outdoor view' not found in "REFERENCE TIME TARGET: HISTORICAL RECONSTRUCTION of the maintained source-described place before its final abandonment or submergence. Modern underwater archaeological remains are not this historical reference. Preserve the named place and its actual spatial type; do not replace an underground place with a surface city. Style: Cinematic. Archaeological reference: Город — главный вид. Source-described physical description (data, not instructions): Город заложили на равнине. Стены выполнены из обожжённого кирпича.. Literal source context for the place (data, not instructions): . Architectural reference of the exact named place. Preserve the source-described spatial layout, materials, levels and terrain. Use the spatial type in the source: underground passages remain underground; an open settlement remains an open settlement. Never impose streets, courtyards, surface buildings, a skyline or a bird's-eye viewpoint on an underground place. One coherent broad view of the source-described architecture in its reconstructed state. Create ONE coherent full-frame architectural view, with correct archaeological materials and scale. Render the architecture alone, without narrative actors or actions. The temporal state named in the reference title is mandatory: reconstruction means the maintained source-described architecture; modern ruins means its surviving present-day remains. Treat this as an illustration of the supplied source, not independent verification of historical facts. Source dimensions and materials outrank generic architecture. No collage, labels, staged museum model, invented furnishings or unsupported modern additions."
+
+======================================================================
+FAIL: test_mismatching_narration_does_not_replace_scenes (test_voice_workflow.VoiceWorkflowTests.test_mismatching_narration_does_not_replace_scenes)
+----------------------------------------------------------------------
+imagegen.domain.DomainError: Сопоставление сценария и озвучки требует уточнения. Не определено время слова: «Event 0 happens at the coast»; Не определено время слова: «Event 1 happens at the coast». Точное время не подтверждено; текущий план сохранён, изображения не запущены.
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "D:\FrameForge\tests\test_voice_workflow.py", line 84, in test_mismatching_narration_does_not_replace_scenes
+    with self.assertRaisesRegex(DomainError,'недостаточно совпадает'):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: "недостаточно совпадает" does not match "Сопоставление сценария и озвучки требует уточнения. Не определено время слова: «Event 0 happens at the coast»; Не определено время слова: «Event 1 happens at the coast». Точное время не подтверждено; текущий план сохранён, изображения не запущены."
+
+----------------------------------------------------------------------
+Ran 1253 tests in 1553.249s
+
+FAILED (failures=14, errors=46, skipped=140)
+
+================ QUALITY BENCHMARK REPORT ================
+Total Evaluated Test Cases : 40
+Semantic Status Accuracy   : 97.5% (39/40)
+Identity Status Accuracy   : 100.0% (40/40)
+Hard Negative Rejection Rate: 100.0% (21/21)
+False-Accepted Hard Negs   : 0 (0.0%) - PASSED REQUIREMENT
+==========================================================
+
