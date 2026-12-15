@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name FrameForge Flow Bridge (new)
 // @namespace frameforge.local.bridge
-// @version 0.1.155
+// @version 0.1.156
 // @match https://flow.google.com/project/*
 // @match https://flow.google.com/u/*/project/*
 // @grant GM_xmlhttpRequest
@@ -17,7 +17,7 @@
  'use strict';
  const CHANNEL='frameforge.bridge.v1';
  const STORE='ff-flow-v1-state';
- const BUILD='frameforge-userscript/0.1.155';
+ const BUILD='frameforge-userscript/0.1.156';
  // Flow adds /u/N when a Google account is selected. Resolve the project by
  // its route, never by a fixed segment (which would bind every account to N).
  const getFlowProjectId=(pathname=location.pathname)=>
@@ -3289,6 +3289,7 @@
  let forceClaim=false;
  async function claimFlowBridge(isCancelled=()=>false) {
   const deadline=Date.now()+300000;
+  let askedTakeover=false;
   while(!isCancelled()){
    const response=await heartbeat(true,isCancelled);
    if(isCancelled())return false;
@@ -3313,6 +3314,16 @@
     return false;
    }
    tell('Прежний мост сохраняет активные кадры. После этого подключится этот проект Flow.');
+   // The previous tab may be gone or stuck; after a short wait let the user
+   // stop it and bind this tab instead of waiting up to five minutes.
+   if(response?.takeover_available&&Date.now()>deadline-290000&&!askedTakeover){
+    askedTakeover=true;
+    if(confirm('Прежняя вкладка Flow ещё числится в работе с этим проектом.\n\nОстановить её и привязать мост к этой вкладке? Незавершённые запросы прежней вкладки будут прерваны, уже сохранённые кадры останутся.')){
+     forceClaim=true;
+     try{const taken=await heartbeat(true,isCancelled);if(taken?.owns_adapter){tell('Мост перепривязан к этой вкладке.');return true;}}
+     finally{forceClaim=false;}
+    }
+   }
    await queueDelay(2500);
   }
   return false;

@@ -1110,6 +1110,20 @@ class GoogleFlowIntegrationTests(unittest.TestCase):
             app = Application(temp_dir)
             self.assertEqual(expected, app.dispatch('GET', '/api/bridge/v1/status', {})['latest_script_version'])
 
+    def test_bridge_takeover_from_a_busy_tab_of_the_same_project(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            app = Application(temp_dir)
+            project = app.dispatch('POST', '/api/projects', {'title': 'One', 'story': 'Event one. Event two.', 'style': 'realism'})
+            app.service.active_project_id = project['id']
+            busy = {'project_id': project['id'], 'flow_project_id': 'flow-a', 'adapter_connected': True,
+                    'adapter_instance_id': 'old-tab', 'claim_adapter': True, 'running': True, 'status': 'busy'}
+            app.dispatch('POST', '/api/bridge/v1/heartbeat', busy)
+            claim = {**busy, 'adapter_instance_id': 'new-tab', 'running': False, 'status': 'ready'}
+            waiting = app.dispatch('POST', '/api/bridge/v1/heartbeat', claim)
+            self.assertTrue(waiting['handoff_pending'])
+            self.assertTrue(waiting['takeover_available'])
+            self.assertTrue(app.dispatch('POST', '/api/bridge/v1/heartbeat', {**claim, 'force_claim': True})['owns_adapter'])
+
     def test_bridge_takeover_from_a_busy_other_project_needs_confirmation(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             app = Application(temp_dir)

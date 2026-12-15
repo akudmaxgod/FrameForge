@@ -507,11 +507,17 @@ class Application:
                             elif other_project:
                                 return {'command': None, 'owns_adapter': False, 'takeover_available': True,
                                         'reason': 'Другой проект FrameForge ещё работает в Flow.'}
+                        if draining and data.get('force_claim'):
+                            # Same project, but the user chose not to wait for the
+                            # previous tab to drain: take the bridge over now.
+                            bridge.update(running=False, active_image_requests=0, command=None)
+                            draining = False
                         if draining:
                             if command is None:
                                 bridge['command'] = {'id': secrets.token_urlsafe(12), 'action': 'pause',
                                                      'project_id': project_id}
-                            return {'command': None, 'owns_adapter': False, 'handoff_pending': True}
+                            return {'command': None, 'owns_adapter': False, 'handoff_pending': True,
+                                    'takeover_available': True}
                     bridge['adapter_instance_id'] = adapter_instance_id
                 elif (bridge['adapter_instance_id'] is None or time.time() - bridge['last_seen'] >= BRIDGE_ADAPTER_TTL) and adapter_connected:
                     bridge['adapter_instance_id'] = adapter_instance_id or f'legacy:{flow_project_id}'
