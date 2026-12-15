@@ -554,7 +554,7 @@ function flowBridgeConnectionLabel(bridge,status=bridge.status){
   const slots=bridge.image_concurrency||1;
   return `● Flow · кадров одновременно ${slots}${bridge.running?' · генерирует':''}${status?' · '+status:''}`;
 }
-const SHARED_FLOW_TOOL='https://flow.google.com/shared/tool/409a88a8-7fb0-4882-b41e-37d3f894cddb';
+const SHARED_FLOW_TOOL='https://flow.google.com/shared/tool/76a29090-0bc7-4368-b1dc-245876fb2617';
 const FLOW_TOOL_HINT='Добавьте инструмент в свой аккаунт, затем откройте его в своём проекте Google Flow.';
 function openFlowBridge(){
   // Open synchronously so an asynchronous state read never triggers the popup blocker.
