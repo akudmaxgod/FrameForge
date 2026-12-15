@@ -1034,6 +1034,16 @@ class Worker:
         if selected_root is None:
             raise DetectorUnavailableError('Локальная модель InsightFace недоступна.')
 
+        # Make the pip-installed CUDA libraries (nvidia/*/bin) visible to
+        # onnxruntime first, the same way the voice runtime does.
+        from .gpu_runtime import prepare_dlls
+        prepare_dlls()
+        try:
+            import onnxruntime
+            if hasattr(onnxruntime, 'preload_dlls'):
+                onnxruntime.preload_dlls()
+        except Exception as error:
+            log.debug('onnxruntime preload skipped: %s', error)
         self._identity_analyser = FaceAnalysis(
             name='buffalo_l', root=selected_root,
             providers=['CUDAExecutionProvider'])

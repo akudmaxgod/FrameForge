@@ -583,8 +583,11 @@ class Application:
                 old_hold = bridge.get('provider_hold') and bridge['script_version'] in ('0.1.107', '0.1.108')
                 if owns_adapter and old_hold:
                     bridge['status'] = 'Для продолжения после проверки Flow обновите мост до 0.1.109.'
+                pace = service.settings()
                 return {'command': command, 'owns_adapter': owns_adapter and not old_hold,
-                        'image_concurrency_limit': MAX_FLOW_IMAGE_CONCURRENCY}
+                        'image_concurrency_limit': min(MAX_FLOW_IMAGE_CONCURRENCY,
+                                                       int(pace.get('flow_image_concurrency') or MAX_FLOW_IMAGE_CONCURRENCY)),
+                        'batch_pause_seconds': int(pace.get('flow_batch_pause_seconds') or 0)}
         if path == '/api/bridge/v1/command' and method == 'POST':
             action = (data or {}).get('action')
             project_id = (data or {}).get('project_id')

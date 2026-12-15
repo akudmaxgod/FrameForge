@@ -724,6 +724,26 @@ function renderControls(){controls.replaceChildren();const locked=Boolean(projec
       showNotice(`Для новых кадров в Flow выбрана модель: ${selected}.`);
     });
     flowModelLabel.append(flowModelSelect);
+    // Pacing for accounts that Flow flags when many frames run at once.
+    const pace=el('div','','flow-pace');
+    const paceField=(label,input)=>{const box=el('label',undefined,'flow-pace-field');box.append(el('span',label),input);return box;};
+    const concurrency=el('select',undefined,'flow-model-select');
+    concurrency.dataset.testid='flow-image-concurrency';
+    for(let n=1;n<=12;n++){const o=el('option',String(n));o.value=String(n);o.selected=n===(currentSettings?.flow_image_concurrency||12);concurrency.append(o);}
+    const pause=el('input',undefined,'flow-pace-seconds');
+    pause.type='number';pause.min='0';pause.max='3600';pause.step='5';
+    pause.value=String(currentSettings?.flow_batch_pause_seconds||0);
+    pause.dataset.testid='flow-batch-pause';
+    const savePace=async()=>{
+      const seconds=Math.max(0,Math.min(3600,Math.round(Number(pause.value)||0)));
+      pause.value=String(seconds);
+      currentSettings=await api('/settings',{flow_image_concurrency:Number(concurrency.value),flow_batch_pause_seconds:seconds});
+      showNotice(seconds?`Flow: по ${concurrency.value} кадров, затем пауза ${seconds} сек.`:`Flow: до ${concurrency.value} кадров одновременно, без пауз.`);
+    };
+    concurrency.addEventListener('change',()=>savePace().catch(error=>showNotice(error.message,true)));
+    pause.addEventListener('change',()=>savePace().catch(error=>showNotice(error.message,true)));
+    pace.append(paceField('Кадров одновременно',concurrency),paceField('Пауза после пачки, сек',pause));
+    pace.title='Если Flow пишет о подозрительной активности, уменьшите число кадров и добавьте паузу.';
 
     const bridgeStatus=el('div','○ Проверка связи с Flow...','muted');
     bridgeStatus.id='flow-bridge-status';
@@ -777,7 +797,7 @@ function renderControls(){controls.replaceChildren();const locked=Boolean(projec
     },'small-button','flow-bridge-update');
     bridgeUpdate.id='flow-bridge-update';bridgeUpdate.hidden=true;
     bridgeUpdate.classList.add('bridge-update-button');
-    flowBtnWrap.append(flowModelLabel,bridgeStatus,bridgeUpdate,...flowButtons);
+    flowBtnWrap.append(flowModelLabel,pace,bridgeStatus,bridgeUpdate,...flowButtons);
     syncBridgeUpdateButton();
     void refreshFlowBridgeStatus();
     backendBox.append(flowBtnWrap);

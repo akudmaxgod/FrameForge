@@ -1101,6 +1101,22 @@ class GoogleFlowIntegrationTests(unittest.TestCase):
             self.assertIn('Room', str(ctx.exception))
 
 
+    def test_flow_pacing_settings_reach_the_bridge(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            app = Application(temp_dir)
+            hello = {'project_id': 'p', 'flow_project_id': 'f', 'adapter_connected': True,
+                     'adapter_instance_id': 'tab', 'claim_adapter': True, 'running': False, 'status': 'ready'}
+            first = app.dispatch('POST', '/api/bridge/v1/heartbeat', hello)
+            self.assertEqual((12, 0), (first['image_concurrency_limit'], first['batch_pause_seconds']))
+            app.dispatch('POST', '/api/settings', {'flow_image_concurrency': 4, 'flow_batch_pause_seconds': 60})
+            paced = app.dispatch('POST', '/api/bridge/v1/heartbeat', hello)
+            self.assertEqual((4, 60), (paced['image_concurrency_limit'], paced['batch_pause_seconds']))
+            for bad in ({'flow_image_concurrency': 0}, {'flow_image_concurrency': 13},
+                        {'flow_image_concurrency': True}, {'flow_batch_pause_seconds': -1},
+                        {'flow_batch_pause_seconds': 4000}, {'flow_batch_pause_seconds': 1.5}):
+                with self.assertRaises(DomainError):
+                    app.dispatch('POST', '/api/settings', bad)
+
     def test_bridge_status_reports_the_served_userscript_version(self):
         from imagegen.server import STATIC, served_bridge_version
         header = (STATIC / 'frameforge-flow-v1.user.js').read_text(encoding='utf-8')[:2000]
