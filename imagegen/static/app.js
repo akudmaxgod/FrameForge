@@ -819,7 +819,13 @@ function renderControls(){controls.replaceChildren();const locked=Boolean(projec
     flowBtnWrap.append(flowModelLabel,pace,bridgeStatus,bridgeUpdateRow,...flowButtons);
     syncBridgeUpdateButton();
     void refreshFlowBridgeStatus();
-    backendBox.append(flowBtnWrap);
+    // The Flow panel can be folded away; the choice is kept in this browser.
+    const flowFold=el('details');flowFold.className='flow-fold';
+    flowFold.open=localStorage.getItem('ff-flow-panel-folded')!=='1';
+    const flowFoldTitle=el('summary','Настройки Google Flow');flowFoldTitle.dataset.testid='flow-panel-toggle';
+    flowFold.addEventListener('toggle',()=>localStorage.setItem('ff-flow-panel-folded',flowFold.open?'0':'1'));
+    flowFold.append(flowFoldTitle,flowBtnWrap);
+    backendBox.append(flowFold);
   }
   controls.append(backendBox);
   if(project){const animationBox=el('section',undefined,'control-section');animationBox.append(renderAnimationModelPicker('sidebar'),el('small','Отметьте кадры и запустите анимацию в появившейся панели.','muted'));controls.append(animationBox);}

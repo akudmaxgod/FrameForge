@@ -1329,3 +1329,7 @@ body:has(.animation-completion) .animation-budget{display:flex}
 .bridge-update-row .bridge-update-button{flex:1}
 .bridge-update-hide{flex:0 0 auto;min-width:32px;padding:0 8px;font-size:16px;line-height:1}
 .bridge-update-hide[hidden]{display:none}
+
+.flow-fold{margin-top:8px}
+.flow-fold>summary{cursor:pointer;user-select:none;font-weight:600;padding:6px 4px;color:#cfd6ea}
+.flow-fold>summary:hover{color:#fff}
