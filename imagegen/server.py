@@ -17,6 +17,15 @@ from .runtime import RuntimeManager
 from .service import Service
 from .worker import Worker
 
+# On Windows mimetypes reads HKEY_CLASSES_ROOT, where other software sometimes
+# maps .js/.mjs to text/plain; browsers then refuse every module script and the
+# page stays blank. Pin the types the interface depends on.
+for _type, _ext in (('text/javascript', '.js'), ('text/javascript', '.mjs'), ('text/css', '.css'),
+                    ('text/html', '.html'), ('application/json', '.json'), ('image/svg+xml', '.svg'),
+                    ('image/png', '.png'), ('image/jpeg', '.jpg'), ('image/webp', '.webp'),
+                    ('video/mp4', '.mp4'), ('audio/mpeg', '.mp3'), ('audio/wav', '.wav')):
+    mimetypes.add_type(_type, _ext)
+
 log = logging.getLogger(__name__)
 
 
