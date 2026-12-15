@@ -95,16 +95,21 @@ def file_digest(path):
         return hashlib.file_digest(file, 'sha256').hexdigest()
 
 
-def download(spec, target, *, opener=urlopen, attempts=3):
+SLOW_WINDOW_S = 60
+SLOW_BYTES_PER_S = 256 << 10  # below this for a whole minute, reconnect and resume
+
+
+def download(spec, target, *, opener=urlopen, attempts=8, clock=time.monotonic):
     target.parent.mkdir(parents=True, exist_ok=True)
     if target.is_file() and file_digest(target) == spec['sha256']:
         return
     part = target.with_suffix(target.suffix + '.part')
     if part.exists() or part.is_symlink():
         reject_link(part)
-    for attempt in range(attempts):
+    failures = 0
+    while True:
+        offset = part.stat().st_size if part.exists() else 0
         try:
-            offset = part.stat().st_size if part.exists() else 0
             if offset == spec['bytes'] and file_digest(part) == spec['sha256']:
                 part.replace(target)
                 return
@@ -117,16 +122,26 @@ def download(spec, target, *, opener=urlopen, attempts=3):
                 if resumed and not response.headers.get('Content-Range', '').startswith(f'bytes {offset}-'):
                     raise OSError('Сервер вернул неправильный диапазон.')
                 received = offset if resumed else 0
-                next_notice = received
+                total_mb = spec['bytes'] / (1 << 20)
+                window_start, window_bytes, last_notice = clock(), received, 0.0
                 with part.open('ab' if resumed else 'wb') as file:
-                    while chunk := response.read(1 << 20):
+                    while chunk := response.read(256 << 10):
                         received += len(chunk)
                         if received > spec['bytes']:
                             raise OSError('Скачанный файл превышает ожидаемый размер.')
                         file.write(chunk)
-                        if received >= next_notice:
-                            print(f'{target.name}: {received * 100 // spec["bytes"]}%', flush=True)
-                            next_notice = received + (32 << 20)
+                        moment = clock()
+                        elapsed = moment - window_start
+                        if moment - last_notice >= 5 or received == spec['bytes']:
+                            speed = (received - window_bytes) / max(elapsed, 0.001) / (1 << 20)
+                            print(f'{target.name}: {received * 100 // spec["bytes"]}% '
+                                  f'({received / (1 << 20):.0f} / {total_mb:.0f} MB, {speed:.1f} MB/s)', flush=True)
+                            last_notice = moment
+                        if elapsed >= SLOW_WINDOW_S:
+                            if (received - window_bytes) / elapsed < SLOW_BYTES_PER_S:
+                                print(f'{target.name}: download is too slow, reconnecting...', flush=True)
+                                raise TimeoutError('slow download')
+                            window_start, window_bytes = moment, received
             if part.stat().st_size != spec['bytes']:
                 raise OSError('Загрузка прервалась.')
             if file_digest(part) != spec['sha256']:
@@ -134,10 +149,14 @@ def download(spec, target, *, opener=urlopen, attempts=3):
                 raise OSError('Контрольная сумма модели не совпадает.')
             part.replace(target)
             return
-        except OSError:
-            if attempt + 1 == attempts:
+        except OSError as error:
+            grew = part.exists() and part.stat().st_size > offset
+            if isinstance(error, TimeoutError) and str(error) == 'slow download' and grew:
+                continue  # still moving: reconnect and resume without using up an attempt
+            failures += 1
+            if failures >= attempts:
                 raise
-            time.sleep(attempt + 1)
+            time.sleep(min(failures, 5))
 
 
 def filesystem_path(root, relative):

@@ -44,6 +44,25 @@ class ComponentsTests(TestCase):
                 download(spec,path,opener=lambda *_a,**_k:Corrupt(b'x'*len(data)),attempts=1)
             self.assertFalse(path.exists())
 
+    def test_slow_download_reconnects_and_resumes(self):
+        data=bytes(range(200))*1000  # 200 KB, read in 256 KB chunks -> one chunk per connection
+        ticks=iter(range(0,10**6,61))
+        ranges=[]
+        def opener(request, timeout):
+            start=int((request.get_header('Range') or 'bytes=0-')[6:-1])
+            ranges.append(start)
+            end=min(start+50000,len(data))
+            class Response(BytesIO):
+                status=206 if start else 200
+                headers={'Content-Range':f'bytes {start}-{len(data)-1}/{len(data)}'}
+            return Response(data[start:end])
+        with TemporaryDirectory() as temp, patch('builtins.print'):
+            path=Path(temp)/'model.bin'
+            spec={'url':'https://example.invalid/model','sha256':hashlib.sha256(data).hexdigest(),'bytes':len(data)}
+            download(spec,path,opener=opener,attempts=2,clock=lambda:next(ticks))
+            self.assertEqual(path.read_bytes(),data)
+            self.assertEqual([0,50000,100000,150000],ranges)
+
     def test_deletion_cannot_escape_allowlist(self):
         with TemporaryDirectory() as temp:
             root=Path(temp)
