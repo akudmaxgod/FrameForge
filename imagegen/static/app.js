@@ -546,7 +546,11 @@ function syncBridgeUpdateButton(){
   if(!update)return;
   const outdated=bridgeOutdated(flowBridgeStatus);
   update.hidden=!outdated;
-  if(outdated)update.textContent=`⬆ Обновить мост ${flowBridgeStatus.script_version} → ${flowBridgeStatus.latest_script_version}`;
+  // Tampermonkey updates the script file only; the open Flow tab keeps the old
+  // code until it is reloaded, so after the click say that instead.
+  if(outdated)update.textContent=update.dataset.opened===flowBridgeStatus.latest_script_version
+    ?`↻ Обновите вкладку Flow (F5): там ещё мост ${flowBridgeStatus.script_version}`
+    :`⬆ Обновить мост ${flowBridgeStatus.script_version} → ${flowBridgeStatus.latest_script_version}`;
 }
 function flowBridgeConnectionLabel(bridge,status=bridge.status){
   if(!bridge.connected)return '○ Мост не подключён. Откройте инструмент Flow.';
@@ -793,7 +797,9 @@ function renderControls(){controls.replaceChildren();const locked=Boolean(projec
     // bridge right away when the connected one is older than this server's.
     const bridgeUpdate=button('⬆ Обновить мост',()=>{
       window.open('/frameforge-flow-v1.user.js','_blank','noopener');
-      showNotice('В Tampermonkey нажмите «Обновить», затем обновите вкладку Flow.');
+      bridgeUpdate.dataset.opened=flowBridgeStatus?.latest_script_version||'';
+      syncBridgeUpdateButton();
+      showNotice('В Tampermonkey нажмите «Обновить», затем обновите вкладку Flow (F5).');
     },'small-button','flow-bridge-update');
     bridgeUpdate.id='flow-bridge-update';bridgeUpdate.hidden=true;
     bridgeUpdate.classList.add('bridge-update-button');

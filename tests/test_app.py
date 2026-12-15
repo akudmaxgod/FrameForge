@@ -1101,6 +1101,15 @@ class GoogleFlowIntegrationTests(unittest.TestCase):
             self.assertIn('Room', str(ctx.exception))
 
 
+    def test_waiting_queue_does_not_block_an_update(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            app = Application(temp_dir)
+            seen = []
+            app.service.db.one = lambda sql, *args: seen.append(sql) or (
+                {'id': 'g'} if 'generations' in sql and "'queued'" in sql else None)
+            self.assertIsNone(app.update_busy())
+            self.assertTrue(any('generations' in sql for sql in seen))
+
     def test_flow_pacing_settings_reach_the_bridge(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             app = Application(temp_dir)

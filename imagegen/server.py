@@ -181,8 +181,10 @@ class Application:
         process = getattr(self, 'component_install', None)
         if process is not None and process.poll() is None:
             return 'установка компонентов'
+        # Queued rows only wait in the database and survive a restart; a paused
+        # or stopped queue must not block an update.
         if self.service.db.one("SELECT id FROM generations WHERE state IN "
-                               "('queued','preparing','submitted','running','saving','reconciling') LIMIT 1"):
+                               "('preparing','submitted','running','saving','reconciling') LIMIT 1"):
             return 'генерация или анализ'
         if self.service.db.one("SELECT id FROM edit_exports WHERE status IN ('queued','running') LIMIT 1"):
             return 'экспорт видео'
