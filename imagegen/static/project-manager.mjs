@@ -44,7 +44,7 @@ export function openProjectManager({api,currentId,prepareDelete,onChange,onOpen,
   }else if(job.status==='completed'&&job.url){
    const download=node('a','Скачать MP4');
    download.href=job.url;
-   download.download='frameforge.mp4';
+   download.download='';
    target.append(download);
   }else if(['failed','interrupted','cancelled'].includes(job.status)){
    const status=job.status==='cancelled'?'отменён':job.status==='interrupted'?'прерван':'ошибка';

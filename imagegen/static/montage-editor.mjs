@@ -768,7 +768,7 @@ export async function mountMontage(host,{project,api,downloadZip,notice}){
     if(!job)return;
     if(['queued','running'].includes(job.status)){const progress=node('progress');progress.max=100;progress.value=job.progress;exports.append(node('p',`${job.stage} · ${Math.round(job.progress)}%`),progress);}
     if(job.error){exports.append(node('p',job.error,'montage-warning'));localStorage.removeItem(scienceBuildKey);}
-    if(job.url){const link=node('a',job.edit_revision===s.revision?'Скачать готовое видео':'Скачать предыдущий экспорт');link.href=job.url;link.download='frameforge.mp4';exports.append(link);}
+    if(job.url){const link=node('a',job.edit_revision===s.revision?'Скачать готовое видео':'Скачать предыдущий экспорт');link.href=job.url;link.download='';exports.append(link);}
     if(['queued','running'].includes(job.status))exports.append(button('Отменить экспорт',async()=>{job=await api(`/projects/${id}/edit/exports/${job.id}/cancel`,{});showJob();}));
   }
   async function buildFullScienceVideo(){

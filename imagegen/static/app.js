@@ -1,6 +1,6 @@
 import {createStyleSelectorCard, openStyleGallery} from './style-gallery.mjs?v=20261031_v1';
 import {STYLE_PRESETS, MODES, titleFromStory, clampSceneCount, presetForStyle, MAX_SCENES, SECONDS_PER_FRAME, recommendedSceneCount, storyboardTiming, countStoryWords, readingDurationSeconds} from './ui-config.mjs?v=title-20261215';
-import {mountMontage} from './montage-editor.mjs?v=title-drag-20261215';
+import {mountMontage} from './montage-editor.mjs?v=export-name-20261215';
 import {smartMotion} from './smart-motion.mjs';
 import {beginAnimationRun,animationRunProgress} from './animation-completion.mjs';
 import {pendingCloudAnimation,animationLaunchPlan} from './animation-launch.mjs';
@@ -10,7 +10,7 @@ import {editorialControls} from './editorial-controls.mjs';
 import {analysisError,analysisReviewState} from './analysis-error.mjs';
 import {openPromptImport,editImportedPrompt,formatImportTime} from './prompt-import.mjs';
 import {makeProjectActivation} from './project-selection.mjs';
-import {openProjectManager} from './project-manager.mjs?v=project-export-status-1';
+import {openProjectManager} from './project-manager.mjs?v=export-name-20261215';
 import {watchPaidPassApprovals} from './deepseek-approval.mjs';
 const activateProject=makeProjectActivation(api);
 let montageView=null,montageProjectId=null,montageRenderId=0,montageReady=null;

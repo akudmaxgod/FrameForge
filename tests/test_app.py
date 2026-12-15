@@ -1101,6 +1101,13 @@ class GoogleFlowIntegrationTests(unittest.TestCase):
             self.assertIn('Room', str(ctx.exception))
 
 
+    def test_exported_video_is_named_after_the_project(self):
+        from imagegen.server import download_disposition
+        header = download_disposition({'title': 'Тайна: города/руины?'})
+        self.assertIn("filename*=UTF-8''%D0%A2%D0%B0%D0%B9%D0%BD%D0%B0%20", header)
+        self.assertTrue(header.endswith('.mp4'))
+        self.assertIn('filename="frameforge.mp4"', download_disposition({'title': '  '}))
+
     def test_waiting_queue_does_not_block_an_update(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             app = Application(temp_dir)

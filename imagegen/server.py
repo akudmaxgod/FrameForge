@@ -75,6 +75,18 @@ def served_bridge_version():
 BRIDGE_ADAPTER_TTL = 90
 
 
+def download_disposition(project, suffix='.mp4'):
+    """Name a downloaded file after its project title, safe on Windows."""
+    import re
+    from urllib.parse import quote
+    title = str((project or {}).get('title') or '').strip()
+    title = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', ' ', title)
+    title = re.sub(r'\s+', ' ', title).strip(' .')[:100] or 'frameforge'
+    name = title + suffix
+    ascii_name = re.sub(r'[^A-Za-z0-9._ -]+', '_', name).strip() or 'frameforge' + suffix
+    return f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(name)}"
+
+
 import base64
 
 def local_animation_request(service, path, data):
@@ -1949,7 +1961,9 @@ def make_server(app, port=8765):
                             self.send_header('Content-Range', f'bytes {start}-{end}/{size}')
                         self.send_header('X-Content-Type-Options', 'nosniff')
                         if query_params.get('download') == ['1']:
-                            self.send_header('Content-Disposition', 'attachment; filename="frameforge.mp4"')
+                            self.send_header('Content-Disposition', download_disposition(
+                                app.service.db.one('SELECT title FROM projects WHERE id=?', (asset['project_id'],)),
+                                file.suffix or '.mp4'))
                         self.end_headers()
                         with file.open('rb') as source:
                             source.seek(start)
