@@ -1324,3 +1324,8 @@ body:has(.animation-completion) .animation-budget{display:flex}
 .flow-pace-field{display:grid;gap:5px;margin:0}
 .flow-pace-field>span{color:#dbe0ef;font-size:12px;font-weight:700}
 .flow-pace-seconds{width:100%;background:#171b29;border:1px solid #59618a;color:#fff;font-size:12px;border-radius:8px;padding:8px}
+
+.bridge-update-row{display:flex;gap:6px;align-items:stretch}
+.bridge-update-row .bridge-update-button{flex:1}
+.bridge-update-hide{flex:0 0 auto;min-width:32px;padding:0 8px;font-size:16px;line-height:1}
+.bridge-update-hide[hidden]{display:none}

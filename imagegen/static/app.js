@@ -544,8 +544,12 @@ function bridgeOutdated(bridge){
 function syncBridgeUpdateButton(){
   const update=document.querySelector('#flow-bridge-update');
   if(!update)return;
-  const outdated=bridgeOutdated(flowBridgeStatus);
+  const hide=document.querySelector('#flow-bridge-update-hide');
+  // The user may close the warning; it returns only for a newer bridge release.
+  const dismissed=localStorage.getItem('ff-bridge-update-hidden')===flowBridgeStatus?.latest_script_version;
+  const outdated=bridgeOutdated(flowBridgeStatus)&&!dismissed;
   update.hidden=!outdated;
+  if(hide)hide.hidden=!outdated;
   // Tampermonkey updates the script file only; the open Flow tab keeps the old
   // code until it is reloaded, so after the click say that instead.
   if(outdated)update.textContent=update.dataset.opened===flowBridgeStatus.latest_script_version
@@ -803,7 +807,16 @@ function renderControls(){controls.replaceChildren();const locked=Boolean(projec
     },'small-button','flow-bridge-update');
     bridgeUpdate.id='flow-bridge-update';bridgeUpdate.hidden=true;
     bridgeUpdate.classList.add('bridge-update-button');
-    flowBtnWrap.append(flowModelLabel,pace,bridgeStatus,bridgeUpdate,...flowButtons);
+    const bridgeUpdateHide=button('×',()=>{
+      localStorage.setItem('ff-bridge-update-hidden',flowBridgeStatus?.latest_script_version||'');
+      syncBridgeUpdateButton();
+    },'small-button','flow-bridge-update-hide');
+    bridgeUpdateHide.id='flow-bridge-update-hide';bridgeUpdateHide.hidden=true;
+    bridgeUpdateHide.title='Скрыть: я уже обновил мост';bridgeUpdateHide.setAttribute('aria-label','Скрыть предупреждение об обновлении моста');
+    bridgeUpdateHide.classList.add('bridge-update-hide');
+    const bridgeUpdateRow=el('div');bridgeUpdateRow.className='bridge-update-row';
+    bridgeUpdateRow.append(bridgeUpdate,bridgeUpdateHide);
+    flowBtnWrap.append(flowModelLabel,pace,bridgeStatus,bridgeUpdateRow,...flowButtons);
     syncBridgeUpdateButton();
     void refreshFlowBridgeStatus();
     backendBox.append(flowBtnWrap);
