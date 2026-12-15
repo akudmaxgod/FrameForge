@@ -1318,3 +1318,5 @@ body:has(.animation-completion) .animation-budget{display:flex}
 .story-import-button{display:block;width:100%;margin-top:12px}
 .project-title-input:not([readonly]):placeholder-shown{border-color:#b33a4a;box-shadow:0 0 0 1px #b33a4a55,0 0 14px #ff3b5c44}
 .project-title-input:not([readonly]):placeholder-shown:focus{outline:none;border-color:#e0485e}
+.bridge-update-button{border-color:#b8862b;background:#2e2410;color:#ffd27a;font-weight:700}
+.bridge-update-button[hidden]{display:none}

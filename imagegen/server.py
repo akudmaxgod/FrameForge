@@ -51,6 +51,26 @@ def _resolve_static_dir():
 
 
 STATIC = _resolve_static_dir()
+_BRIDGE_VERSION_CACHE = {}
+
+
+def served_bridge_version():
+    """Version in the header of the userscript this server hands out."""
+    path = STATIC / 'frameforge-flow-v1.user.js'
+    try:
+        stamp = path.stat().st_mtime_ns
+    except OSError:
+        return None
+    if _BRIDGE_VERSION_CACHE.get('stamp') != stamp:
+        version = None
+        with path.open(encoding='utf-8') as file:
+            for _ in range(40):
+                line = file.readline()
+                if line.startswith('// @version'):
+                    version = line.split()[-1].strip()
+                    break
+        _BRIDGE_VERSION_CACHE.update(stamp=stamp, version=version)
+    return _BRIDGE_VERSION_CACHE['version']
 # Background Flow tabs may send their timer heartbeat only once a minute.
 BRIDGE_ADAPTER_TTL = 90
 
@@ -433,6 +453,7 @@ class Application:
                 'running': bridge['running'],
                 'adapter_instance_id': bridge['adapter_instance_id'],
                 'script_version': bridge['script_version'],
+                'latest_script_version': served_bridge_version(),
                 'scoped_scene_start': bridge['scoped_scene_start'],
                 'last_ack_command_id': bridge.get('last_ack_command_id'),
                 'pending_command': bridge['command']['action'] if bridge['command'] else None,

@@ -1101,6 +1101,15 @@ class GoogleFlowIntegrationTests(unittest.TestCase):
             self.assertIn('Room', str(ctx.exception))
 
 
+    def test_bridge_status_reports_the_served_userscript_version(self):
+        from imagegen.server import STATIC, served_bridge_version
+        header = (STATIC / 'frameforge-flow-v1.user.js').read_text(encoding='utf-8')[:2000]
+        expected = next(line.split()[-1] for line in header.splitlines() if line.startswith('// @version'))
+        self.assertEqual(expected, served_bridge_version())
+        with tempfile.TemporaryDirectory() as temp_dir:
+            app = Application(temp_dir)
+            self.assertEqual(expected, app.dispatch('GET', '/api/bridge/v1/status', {})['latest_script_version'])
+
     def test_bridge_takeover_from_a_busy_other_project_needs_confirmation(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             app = Application(temp_dir)

@@ -534,6 +534,20 @@ async function api(path,data,retried=false){
   }
   return result;
 }
+function versionParts(value){return String(value||'').split('.').map(part=>Number.parseInt(part,10)||0);}
+function bridgeOutdated(bridge){
+  if(!bridge?.connected||!bridge.script_version||!bridge.latest_script_version)return false;
+  const have=versionParts(bridge.script_version),want=versionParts(bridge.latest_script_version);
+  for(let i=0;i<Math.max(have.length,want.length);i++){if((have[i]||0)!==(want[i]||0))return (have[i]||0)<(want[i]||0);}
+  return false;
+}
+function syncBridgeUpdateButton(){
+  const update=document.querySelector('#flow-bridge-update');
+  if(!update)return;
+  const outdated=bridgeOutdated(flowBridgeStatus);
+  update.hidden=!outdated;
+  if(outdated)update.textContent=`⬆ Обновить мост ${flowBridgeStatus.script_version} → ${flowBridgeStatus.latest_script_version}`;
+}
 function flowBridgeConnectionLabel(bridge,status=bridge.status){
   if(!bridge.connected)return '○ Мост не подключён. Откройте инструмент Flow.';
   if(bridge.project_id!==current)return '● Мост открыт для другого проекта ФФ';
@@ -587,6 +601,7 @@ async function refreshFlowBridgeStatus(){
     const status=String(flowBridgeStatus.status||'').replace(/ФФ: Veo генерация кадра ([\w-]+) \(generating_veo\)\.\.\./g,(_,id)=>{const scene=project?.scenes.find(s=>s.id===id);return scene?`Генерируется ${animationModelName(scene.data.animation?.selected_engine)}: кадр ${scene.position}…`:'Генерируется видео…';});
     label.textContent=flowBridgeConnectionLabel(flowBridgeStatus,status);
   }
+  syncBridgeUpdateButton();
   if(flowBridgeStatus?.connected&&flowBridgeStatus.project_id===project?.id&&project?.id===montageView?.projectId
       &&String(flowBridgeStatus.status||'').startsWith('Слои Flow готовы')
       &&(previous?.running||previous?.status!==flowBridgeStatus.status))void montageView.updateProject(project);
@@ -754,7 +769,16 @@ function renderControls(){controls.replaceChildren();const locked=Boolean(projec
     },'small-button','flow-bridge-pause');
     const flowButtons=[checkBridgeBtn,openFlowBtn,...(backupFlowBtn?[backupFlowBtn]:[]),startFlowBtn,pauseFlowBtn,configureFlowBtn];
     for(const item of flowButtons)item.style.cssText='width:100%;padding:8px 10px;border-radius:7px;border:1px solid #465072;background:#232847;color:#fff;font-size:12px;cursor:pointer';
-    flowBtnWrap.append(flowModelLabel,bridgeStatus,...flowButtons);
+    // Tampermonkey checks for updates on its own schedule; offer the new
+    // bridge right away when the connected one is older than this server's.
+    const bridgeUpdate=button('⬆ Обновить мост',()=>{
+      window.open('/frameforge-flow-v1.user.js','_blank','noopener');
+      showNotice('В Tampermonkey нажмите «Обновить», затем обновите вкладку Flow.');
+    },'small-button','flow-bridge-update');
+    bridgeUpdate.id='flow-bridge-update';bridgeUpdate.hidden=true;
+    bridgeUpdate.classList.add('bridge-update-button');
+    flowBtnWrap.append(flowModelLabel,bridgeStatus,bridgeUpdate,...flowButtons);
+    syncBridgeUpdateButton();
     void refreshFlowBridgeStatus();
     backendBox.append(flowBtnWrap);
   }
