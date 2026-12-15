@@ -23,12 +23,25 @@ function Find-Python {
         (Join-Path $env:LOCALAPPDATA 'Programs/Python/Python312/python.exe'),
         (Join-Path $env:ProgramFiles 'Python312/python.exe'),
         (Join-Path $PSScriptRoot '.venv/Scripts/python.exe'), $shellPython)
+    # Every Python the official installer registered (user or machine wide),
+    # newest first, plus versioned folders: PATH is not refreshed after winget.
+    foreach($root in 'HKCU:\Software\Python\PythonCore','HKLM:\Software\Python\PythonCore','HKLM:\Software\WOW6432Node\Python\PythonCore') {
+        Get-ChildItem -LiteralPath $root -ErrorAction SilentlyContinue | Sort-Object PSChildName -Descending | ForEach-Object {
+            $installPath=Get-ItemProperty -LiteralPath (Join-Path $_.PSPath 'InstallPath') -ErrorAction SilentlyContinue
+            if($installPath.ExecutablePath){$candidates+=$installPath.ExecutablePath}
+            elseif($installPath.'(default)'){$candidates+=(Join-Path $installPath.'(default)' 'python.exe')}
+        }
+    }
+    foreach($folder in (Join-Path $env:LOCALAPPDATA 'Programs\Python'),$env:ProgramFiles) {
+        Get-ChildItem -LiteralPath $folder -Directory -Filter 'Python3*' -ErrorAction SilentlyContinue |
+            Sort-Object Name -Descending | ForEach-Object { $candidates+=(Join-Path $_.FullName 'python.exe') }
+    }
     foreach($candidate in $candidates) {
         if ($candidate -and (Test-Path -LiteralPath $candidate) -and $candidate -notmatch '\\WindowsApps\\') {
             # An old Python fails the assert and prints a traceback; that must
             # only skip the candidate, not abort the whole setup.
             $ErrorActionPreference='Continue'
-            try { & $candidate -c 'import sys,struct; assert sys.version_info >= (3,11) and struct.calcsize("P") == 8' 2>&1 | Out-Null; $ok=($LASTEXITCODE -eq 0) } catch { $ok=$false }
+            try { & $candidate -c 'import sys; assert (3,11) <= sys.version_info[:2] <= (3,13) and sys.maxsize > 2**32' 2>&1 | Out-Null; $ok=($LASTEXITCODE -eq 0) } catch { $ok=$false }
             $ErrorActionPreference='Stop'
             if ($ok) { return $candidate }
         }
@@ -40,9 +53,13 @@ try {
     $base=Find-Python
     if (!$base -and !$DryRun) {
         if (!$winget) { throw 'Windows App Installer (winget) is needed for automatic Python installation.' }
-        Invoke-Checked $winget.Source @('install','--id','Python.Python.3.12','-e','--source','winget','--scope','user','--accept-package-agreements','--accept-source-agreements')
+        # winget exits non-zero when Python 3.12 is already installed and has no
+        # newer version; that is fine, the search below decides.
+        $ErrorActionPreference='Continue'
+        & $winget.Source install --id Python.Python.3.12 -e --source winget --scope user --accept-package-agreements --accept-source-agreements
+        $ErrorActionPreference='Stop'
         $base=Find-Python
-        if (!$base) { throw 'Python was installed but could not be discovered. Restart Setup.cmd.' }
+        if (!$base) { throw 'Python 3.11+ (64-bit) was not found after installation. Close this window and run Setup.cmd again; if it repeats, install Python 3.12 from python.org and tick "Add python.exe to PATH".' }
     }
     if (!$base) { throw 'DryRun needs a test Python path (-Python).' }
 
