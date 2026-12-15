@@ -476,9 +476,17 @@ class Application:
                                     'reason': 'Сначала завершите проверку Google Flow в исходном проекте.'}
                         draining = bridge['running'] or bridge.get('active_image_requests') or command
                         if draining:
-                            if bridge['project_id'] != project_id or project_id != getattr(service, 'active_project_id', None):
-                                return {'command': None, 'owns_adapter': False,
+                            other_project = (bridge['project_id'] != project_id or
+                                             project_id != getattr(service, 'active_project_id', None))
+                            if other_project and data.get('force_claim'):
+                                # The user confirmed in this tab that the old one is gone:
+                                # drop its lease instead of waiting for it to drain.
+                                bridge.update(running=False, active_image_requests=0, command=None)
+                                draining = False
+                            elif other_project:
+                                return {'command': None, 'owns_adapter': False, 'takeover_available': True,
                                         'reason': 'Другой проект FrameForge ещё работает в Flow.'}
+                        if draining:
                             if command is None:
                                 bridge['command'] = {'id': secrets.token_urlsafe(12), 'action': 'pause',
                                                      'project_id': project_id}

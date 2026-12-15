@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name FrameForge Flow Bridge (new)
 // @namespace frameforge.local.bridge
-// @version 0.1.154
+// @version 0.1.155
 // @match https://flow.google.com/project/*
 // @match https://flow.google.com/u/*/project/*
 // @grant GM_xmlhttpRequest
@@ -17,7 +17,7 @@
  'use strict';
  const CHANNEL='frameforge.bridge.v1';
  const STORE='ff-flow-v1-state';
- const BUILD='frameforge-userscript/0.1.154';
+ const BUILD='frameforge-userscript/0.1.155';
  // Flow adds /u/N when a Google account is selected. Resolve the project by
  // its route, never by a fixed segment (which would bind every account to N).
  const getFlowProjectId=(pathname=location.pathname)=>
@@ -3286,6 +3286,7 @@
   pauseRequested=false;
   tell('Пауза снята. Нажмите «ФФ: старт / продолжить».');
  }
+ let forceClaim=false;
  async function claimFlowBridge(isCancelled=()=>false) {
   const deadline=Date.now()+300000;
   while(!isCancelled()){
@@ -3293,7 +3294,18 @@
    if(isCancelled())return false;
    if(response?.owns_adapter)return true;
    if(!response?.handoff_pending){
-    tell(response?.reason||'Не удалось подключить этот мост к FrameForge.');
+    // The old Flow tab may be closed while its lease still looks busy.
+    // Only the user can tell; ask before taking the bridge over.
+    if(response?.takeover_available&&confirm('В Flow ещё работает другой проект FrameForge.\n\nОстановить его и привязать мост к этой вкладке и открытому сейчас проекту? Незавершённые запросы прежнего проекта будут прерваны, уже сохранённые кадры останутся.')){
+     forceClaim=true;
+     try{const taken=await heartbeat(true,isCancelled);if(taken?.owns_adapter){tell('Мост перепривязан к этой вкладке.');return true;}}
+     finally{forceClaim=false;}
+    }
+    if(response?.takeover_available){
+     check.textContent='Остановить и привязать';
+     check.title='Остановить работу другого проекта и привязать мост к открытому проекту';
+    }
+    tell(response?.reason?response.reason+(response.takeover_available?' Нажмите «Остановить и привязать».':''):'Не удалось подключить этот мост к FrameForge.');
     return false;
    }
    if(Date.now()>=deadline){
@@ -3335,7 +3347,7 @@
     project_id,flow_project_id:flowProject,
     adapter_connected:Boolean(peer),running,status:status.textContent,ack_command_id:ackCommandId,
     provider_hold:Boolean(currentRestriction()),
-    adapter_instance_id:adapterInstanceId,script_version:BUILD.split('/')[1],reference_batches:true,foreground_parallax:true,foreground_direct:true,scoped_scene_start:true,reference_casting:true,character_casting:true,quota_admission:true,images_only:true,animations_only:true,animation_direction_refresh:true,animation_direction_contract:'image-motion/3',video_recovery:true,staged_image_batch:true,image_concurrency:adapterImageConcurrency,active_image_requests:activeImageRequests(),active_import_requests:activeImports(),adapter_build:hostedBuild,claim_adapter:claimAdapter
+    adapter_instance_id:adapterInstanceId,script_version:BUILD.split('/')[1],reference_batches:true,foreground_parallax:true,foreground_direct:true,scoped_scene_start:true,reference_casting:true,character_casting:true,quota_admission:true,images_only:true,animations_only:true,animation_direction_refresh:true,animation_direction_contract:'image-motion/3',video_recovery:true,staged_image_batch:true,image_concurrency:adapterImageConcurrency,active_image_requests:activeImageRequests(),active_import_requests:activeImports(),adapter_build:hostedBuild,claim_adapter:claimAdapter,force_claim:Boolean(claimAdapter&&forceClaim)
    });
    if(Number.isInteger(response.image_concurrency_limit))
     serverImageConcurrency=Math.max(1,Math.min(12,response.image_concurrency_limit));

@@ -1101,6 +1101,29 @@ class GoogleFlowIntegrationTests(unittest.TestCase):
             self.assertIn('Room', str(ctx.exception))
 
 
+    def test_bridge_takeover_from_a_busy_other_project_needs_confirmation(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            app = Application(temp_dir)
+            story = ' '.join(f'Event {i}.' for i in range(5))
+            old = app.dispatch('POST', '/api/projects', {'title': 'Old', 'story': story, 'style': 'realism'})
+            new = app.dispatch('POST', '/api/projects', {'title': 'New', 'story': story, 'style': 'realism'})
+            busy = {'project_id': old['id'], 'flow_project_id': 'flow-a', 'adapter_connected': True,
+                    'adapter_instance_id': 'old-tab', 'claim_adapter': True, 'running': True, 'status': 'busy'}
+            app.dispatch('POST', '/api/bridge/v1/heartbeat', busy)
+            app.service.active_project_id = new['id']
+            claim = {'project_id': new['id'], 'flow_project_id': 'flow-b', 'adapter_connected': True,
+                     'adapter_instance_id': 'new-tab', 'claim_adapter': True, 'running': False, 'status': 'ready'}
+            refused = app.dispatch('POST', '/api/bridge/v1/heartbeat', claim)
+            self.assertFalse(refused['owns_adapter'])
+            self.assertTrue(refused['takeover_available'])
+            taken = app.dispatch('POST', '/api/bridge/v1/heartbeat', {**claim, 'force_claim': True})
+            self.assertTrue(taken['owns_adapter'])
+            status = app.dispatch('GET', '/api/bridge/v1/status', {})
+            self.assertEqual(new['id'], status['project_id'])
+            # The old tab no longer owns the bridge.
+            self.assertFalse(app.dispatch('POST', '/api/bridge/v1/heartbeat',
+                                          {**busy, 'claim_adapter': False})['owns_adapter'])
+
     def test_bridge_v1_status_and_project_scoped_commands(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             app = Application(temp_dir)
