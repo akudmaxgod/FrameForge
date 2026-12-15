@@ -292,6 +292,9 @@ def face_status(root=ROOT, data_root=None, verify=False):
     return {'status':status,'bytes':sum(spec['bytes'] for spec in manifest['files'])}
 
 
+FACE_DEPENDENCIES = ('onnx', 'scikit-image', 'scipy', 'tqdm', 'requests')
+
+
 def install_faces(root=ROOT):
     import zipfile
     manifest = json.loads((root/'MODEL_MANIFEST.json').read_text(encoding='utf-8'))['face']
@@ -309,9 +312,21 @@ def install_faces(root=ROOT):
             if part.stat().st_size != item['bytes'] or file_digest(part) != item['sha256']:
                 raise ValueError('Контрольная сумма модели лиц не совпадает.')
             part.replace(target)
-    subprocess.run([str(runtime_python(root)),'-m','pip','install','insightface>=2.0','-r',
-                    'requirements-semantic-cuda.txt' if installed_profile(root)['voice']=='cuda'
-                    else 'requirements-semantic.txt'],check=True,cwd=root)
+    python = str(runtime_python(root))
+    requirements = ('requirements-semantic-cuda.txt' if installed_profile(root)['voice']=='cuda'
+                    else 'requirements-semantic.txt')
+    # insightface pulls opencv-python and CPU onnxruntime, which overwrite the
+    # cv2 / onnxruntime folders FrameForge already has (headless OpenCV, GPU
+    # runtime). Install it alone and add only the dependencies it lacks.
+    subprocess.run([python,'-m','pip','install','-r',requirements,*FACE_DEPENDENCIES],check=True,cwd=root)
+    subprocess.run([python,'-m','pip','install','--no-deps','insightface>=2.0'],check=True,cwd=root)
+    # Repair an earlier attempt that let opencv-python overwrite cv2.
+    probe = subprocess.run([python,'-c','import importlib.metadata as m; m.version("opencv-python")'],
+                           cwd=root,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    if probe.returncode == 0:
+        subprocess.run([python,'-m','pip','uninstall','-y','opencv-python'],check=True,cwd=root)
+        subprocess.run([python,'-m','pip','install','--force-reinstall','--no-deps',
+                        'opencv-python-headless>=4.10,<5'],check=True,cwd=root)
     archive.unlink()
 
 
