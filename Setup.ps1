@@ -1,4 +1,4 @@
-param([string]$Python, [switch]$Voice, [switch]$Faces, [switch]$Cpu, [switch]$Git,
+﻿param([string]$Python, [switch]$Voice, [switch]$Faces, [switch]$Cpu, [switch]$Git,
       [switch]$Shortcut, [switch]$NonInteractive, [switch]$DryRun)
 $ErrorActionPreference='Stop'
 Set-Location -LiteralPath $PSScriptRoot
@@ -10,6 +10,9 @@ $log=Join-Path $PSScriptRoot ('logs/setup-'+(Get-Date -Format 'yyyy-MM-dd-HHmmss
 Start-Transcript -LiteralPath $log | Out-Null
 function Choose($Caption) { (Read-Host "$Caption [y/N]") -match '^(y|yes|д|да)$' }
 function Invoke-Checked([string]$Exe,[string[]]$Arguments) {
+    # Windows PowerShell 5.1 turns any stderr line of a native tool into a
+    # terminating error under 'Stop' (pip and winget print warnings there).
+    $ErrorActionPreference='Continue'
     & $Exe @Arguments
     if ($LASTEXITCODE -ne 0) { throw ('Installation step failed: '+$Arguments[0]) }
 }
@@ -22,8 +25,12 @@ function Find-Python {
         (Join-Path $PSScriptRoot '.venv/Scripts/python.exe'), $shellPython)
     foreach($candidate in $candidates) {
         if ($candidate -and (Test-Path -LiteralPath $candidate) -and $candidate -notmatch '\\WindowsApps\\') {
-            & $candidate -c 'import sys,struct; assert sys.version_info >= (3,11) and struct.calcsize("P") == 8' 2>$null
-            if ($LASTEXITCODE -eq 0) { return $candidate }
+            # An old Python fails the assert and prints a traceback; that must
+            # only skip the candidate, not abort the whole setup.
+            $ErrorActionPreference='Continue'
+            try { & $candidate -c 'import sys,struct; assert sys.version_info >= (3,11) and struct.calcsize("P") == 8' 2>&1 | Out-Null; $ok=($LASTEXITCODE -eq 0) } catch { $ok=$false }
+            $ErrorActionPreference='Stop'
+            if ($ok) { return $candidate }
         }
     }
 }
@@ -41,7 +48,7 @@ try {
 
     $profileArgs=@('-m','imagegen.components','detect')
     if($Cpu){$profileArgs+='--cpu'}
-    $detected=(& $base @profileArgs | ConvertFrom-Json)
+    $ErrorActionPreference='Continue'; $detected=(& $base @profileArgs 2>$null | ConvertFrom-Json); $ErrorActionPreference='Stop'
     if($LASTEXITCODE -or !$detected){throw 'Hardware probe failed.'}
     Write-Host ('GPU: '+$detected.gpu+' | driver: '+$detected.driver+' | memory: '+$detected.memory_mib+' MiB')
     if($detected.driver_update){Write-Warning ('Update NVIDIA driver to '+$detected.min_driver+' or newer: https://www.nvidia.com/Download/index.aspx')}
