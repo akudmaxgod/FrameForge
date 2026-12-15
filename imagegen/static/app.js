@@ -3520,7 +3520,10 @@ async function refreshFlowLink(){
         (state.primary.match(/\/project\/([^/]+)/)?.[1]??state.primary)
       : 'Ещё не связан.'));
   if(state.candidate){
-    section.append(el('p','Обнаружен мост в другом проекте Flow: '+state.candidate));
+    const projectOf=url=>String(url||'').match(/\/project\/([^/]+)/)?.[1];
+    const sameProject=projectOf(state.candidate)&&projectOf(state.candidate)===projectOf(state.primary);
+    section.append(el('p',(sameProject?'Открыт другой инструмент в этом же проекте Flow: ':'Обнаружен мост в другом проекте Flow: ')+state.candidate));
+    section.append(el('p','Держите открытой одну вкладку Flow с мостом: две вкладки мешают друг другу.','muted'));
     for(const [role,label] of [['primary','Сделать основным'],['backup','Сделать резервным']]){
       section.append(button(label,async()=>{await api('/flow-link',{role,url:state.candidate});await refreshFlowLink();},'small-button'));
     }
