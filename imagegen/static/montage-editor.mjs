@@ -9,7 +9,7 @@ import {mountVoiceFit} from './montage-fit-controls.mjs?v=montage-tools-20261128
 import {mountTransitionControls} from './montage-transitions.mjs?v=montage-tools-20261128';
 import {mountMediaLibraryButton} from './media-library-panel.mjs?v=pixabay-in-material-search-20261204';
 import {mountMaterialSearchButton} from './material-search.mjs?v=places-review-20261213';
-import {MAX_TITLES, MontageTitlePreview, mountTitleControls, resolveTitles} from './montage-titles.mjs?v=montage-effects-20261214';
+import {MAX_TITLES, MontageTitlePreview, mountTitleControls, resolveTitles} from './montage-titles.mjs?v=title-drag-20261215';
 import {EFFECTS,effectLevel,effectThumbnails} from './montage-effects.mjs?v=montage-effects-20261214';
 const sessions=new Map();
 const loadingSessions=new Map();
@@ -79,8 +79,14 @@ export async function mountMontage(host,{project,api,downloadZip,notice}){
   stage.tabIndex=0;stage.setAttribute('role','region');stage.setAttribute('aria-label','Предпросмотр видео');
   const loadTitle=title=>api(`/projects/${id}/edit/titles/preview`,title);
   const titlePreview=new MontageTitlePreview(stage,loadTitle,
-    error=>{if(!disposed)notice(error.message,true);},()=>player.backdrop());
-  const player=new MontagePlayer(stage,(t,playing)=>{titlePreview.draw(t);seek.value=t;clock.textContent=`${timelineTime(t)} / ${timelineTime(player.duration||0)}`;play.textContent=playing?'Ⅱ Пауза':'▶ Воспроизвести';lanes?.setTime(t,playing);},e=>notice(e.message,true),(clip,changes)=>{
+    error=>{if(!disposed)notice(error.message,true);},()=>player.backdrop(),
+    (titleId,position)=>edit(doc=>{
+      const title=(doc.titles||[]).find(item=>item.id===titleId);
+      if(!title)return;
+      if(position)title.position={x:+position.x.toFixed(4),y:+position.y.toFixed(4)};
+      else delete title.position;
+    }));
+  const player=new MontagePlayer(stage,(t,playing)=>{titlePreview.setPlaying(playing);titlePreview.draw(t);seek.value=t;clock.textContent=`${timelineTime(t)} / ${timelineTime(player.duration||0)}`;play.textContent=playing?'Ⅱ Пауза':'▶ Воспроизвести';lanes?.setTime(t,playing);},e=>notice(e.message,true),(clip,changes)=>{
     const base=s.doc.clips.find(c=>c.edit_clip_id===clip.owner_clip_id);
     const layer=base?.footage_overlay;
     if(layer?.overlay_mode!=='card'||layer.source_image_asset_id!==clip.source_image_asset_id)return;

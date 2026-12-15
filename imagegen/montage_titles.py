@@ -80,6 +80,29 @@ def milliseconds(value, minimum=0, maximum=86_400_000):
     return round(value, 3)
 
 
+def plaque_position(value):
+    """A dragged plaque: shares of the free space, the same rule the preview uses."""
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise DomainError('Некорректная позиция подписи.')
+    result = {}
+    for axis in ('x', 'y'):
+        number = value.get(axis)
+        if isinstance(number, bool) or not isinstance(number, (int, float)) or not math.isfinite(number):
+            raise DomainError('Некорректная позиция подписи.')
+        result[axis] = round(min(1.0, max(0.0, float(number))), 4)
+    return result
+
+
+def plaque_origin(title, x, y, width, height, size):
+    position = title.get('position')
+    if not position:
+        return x, y
+    return (round(position['x'] * max(0, size[0] - width)),
+            round(position['y'] * max(0, size[1] - height)))
+
+
 def validate_titles(rows):
     if not isinstance(rows, list) or len(rows) > MAX_TITLES:
         raise DomainError(f'Допускается до {MAX_TITLES} подписей в одном монтаже.')
@@ -95,6 +118,8 @@ def validate_titles(rows):
                  'duration_ms': milliseconds(value.get('duration_ms'), 500, 12_000)}
         if (style := title_style(value)) != 'classic':
             title['style'] = style
+        if (position := plaque_position(value.get('position'))) is not None:
+            title['position'] = position
         clip_id = value.get('clip_id')
         if clip_id is not None:
             if not isinstance(clip_id, str) or not LABEL_ID.fullmatch(clip_id):
@@ -663,6 +688,7 @@ class TitleOverlay:
         art, ink, x, y = self.cached[index]
         scale = unit(self.size)
         height, width = art.shape[:2]
+        x, y = plaque_origin(title, x, y, width, height, self.size)
         x += math.floor(pose.x * scale + pose.frame_x * self.size[0] + .5)
         y = min(y + math.floor(pose.y * scale + .5), self.size[1] - height)
         result = (np.array(frame) if cpu_render.get() else

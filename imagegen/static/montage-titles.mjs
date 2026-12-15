@@ -78,12 +78,23 @@ function paintCrop(ctx,image,x,y,opacity,width=1,height=1) {
   }
 }
 
-export function paintTitle(canvas,art,title,time,backdrop) {
+// A dragged plaque stores its place as a share of the free space, so it stays
+// in the same spot at any export size (same rule as montage_titles.py).
+export function titleOrigin(art,title,width,height,position=title.position) {
+  const valid=position&&Number.isFinite(position.x)&&Number.isFinite(position.y);
+  if(!valid)return {x:art.x,y:art.y};
+  const clamp=value=>Math.max(0,Math.min(1,value));
+  return {x:Math.round(clamp(position.x)*Math.max(0,width-art.image.width)),
+    y:Math.round(clamp(position.y)*Math.max(0,height-art.image.height))};
+}
+
+export function paintTitle(canvas,art,title,time,backdrop,position) {
   const {width,height}=canvas;
   const scale=Math.min(width/1280,height/720);
   const pose=titleMotion(title,time,art.animation);
-  const x=art.x+Math.round(pose.x*scale+pose.frame_x*width);
-  const y=Math.min(art.y+Math.round(pose.y*scale),height-art.image.height);
+  const origin=titleOrigin(art,title,width,height,position??title.position);
+  const x=origin.x+Math.round(pose.x*scale+pose.frame_x*width);
+  const y=Math.min(origin.y+Math.round(pose.y*scale),height-art.image.height);
   const ctx=canvas.getContext('2d');
   ctx.clearRect(0,0,width,height);
   if (pose.opacity && title.style==='glass' && title.kind!=='documentary' && backdrop) {
@@ -104,8 +115,10 @@ export function paintTitle(canvas,art,title,time,backdrop) {
 }
 
 export class MontageTitlePreview {
-  constructor(stage, load, onError, backdrop) {
+  constructor(stage, load, onError, backdrop, onMove) {
     this.load = load;
+    this.onMove = onMove;
+    this.playing = false;
     this.onError = onError;
     this.backdrop = backdrop;
     this.sprites = new Map();
@@ -117,6 +130,95 @@ export class MontageTitlePreview {
     this.canvas.style.visibility = 'hidden';
     this.canvas.dataset.testid = 'montage-title-preview';
     stage.append(this.canvas);
+    if (onMove) this.mountHandle(stage);
+  }
+  mountHandle(stage) {
+    const handle=document.createElement('button');
+    handle.type='button';
+    handle.className='montage-title-position';
+    handle.setAttribute('aria-label','Переместить текстовую плашку');
+    handle.title='Перетащите текстовую плашку. Home — вернуть на место по умолчанию';
+    handle.hidden=true;
+    stage.append(handle);
+    this.handle=handle;
+    const frame=()=>{
+      const {canvas}=this;
+      const scale=Math.min(canvas.clientWidth/canvas.width,canvas.clientHeight/canvas.height);
+      return {scale,left:canvas.offsetLeft+(canvas.clientWidth-canvas.width*scale)/2,
+        top:canvas.offsetTop+(canvas.clientHeight-canvas.height*scale)/2};
+    };
+    this.frame=frame;
+    const toPosition=(x,y,art)=>{
+      const {width,height}=this.canvas,clamp=v=>Math.max(0,Math.min(1,v));
+      return {x:clamp(x/Math.max(1,width-art.image.width)),y:clamp(y/Math.max(1,height-art.image.height))};
+    };
+    handle.onpointerdown=event=>{
+      const shown=this.shown;
+      if(!shown||this.playing||event.button!==0)return;
+      event.preventDefault();
+      handle.setPointerCapture(event.pointerId);
+      const origin=titleOrigin(shown.art,shown.title,this.canvas.width,this.canvas.height);
+      this.drag={id:event.pointerId,clientX:event.clientX,clientY:event.clientY,origin,shown};
+    };
+    handle.onpointermove=event=>{
+      const drag=this.drag;
+      if(!drag||drag.id!==event.pointerId)return;
+      const dx=event.clientX-drag.clientX,dy=event.clientY-drag.clientY;
+      if(!drag.position&&Math.hypot(dx,dy)<3)return;
+      const {scale}=frame();
+      drag.position=toPosition(drag.origin.x+dx/scale,drag.origin.y+dy/scale,drag.shown.art);
+      this.draw(this.time);
+    };
+    handle.onpointerup=event=>{
+      const drag=this.drag;
+      if(!drag||drag.id!==event.pointerId)return;
+      this.drag=null;
+      if(drag.position){
+        drag.shown.title.position=drag.position;
+        this.onMove(drag.shown.title.id,drag.position);
+      }
+      this.draw(this.time);
+    };
+    handle.onlostpointercapture=()=>{if(this.drag){this.drag=null;this.draw(this.time);}};
+    handle.onkeydown=event=>{
+      const shown=this.shown;
+      if(!shown||this.playing||this.drag)return;
+      const vectors={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
+      if(event.key==='Home'&&shown.title.position){
+        event.preventDefault();
+        delete shown.title.position;
+        this.onMove(shown.title.id,null);
+        this.draw(this.time);
+        return;
+      }
+      const vector=vectors[event.key];
+      if(!vector)return;
+      event.preventDefault();
+      const step=event.shiftKey?40:10;
+      const origin=titleOrigin(shown.art,shown.title,this.canvas.width,this.canvas.height);
+      const position=toPosition(origin.x+step*vector[0],origin.y+step*vector[1],shown.art);
+      shown.title.position=position;
+      this.onMove(shown.title.id,position);
+      this.draw(this.time);
+    };
+    new ResizeObserver(()=>this.placeHandle()).observe(stage);
+  }
+  setPlaying(playing) {
+    if(this.playing===playing)return;
+    this.playing=playing;
+    this.placeHandle();
+  }
+  placeHandle() {
+    const handle=this.handle;
+    if(!handle)return;
+    const shown=this.shown;
+    // Only plaques the user placed can move; automatic chapter cards cannot.
+    handle.hidden=!shown||this.playing||this.override||String(shown.title.id||'').startsWith('documentary-');
+    if(handle.hidden)return;
+    const {scale,left,top}=this.frame();
+    const origin=titleOrigin(shown.art,shown.title,this.canvas.width,this.canvas.height,this.drag?.position);
+    Object.assign(handle.style,{left:`${left+origin.x*scale}px`,top:`${top+origin.y*scale}px`,
+      width:`${shown.art.image.width*scale}px`,height:`${shown.art.image.height*scale}px`});
   }
   setSize(width,height) {
     if (width===this.canvas.width && height===this.canvas.height) return;
@@ -171,7 +273,9 @@ export class MontageTitlePreview {
     const title = this.override?.title ?? titleAt(this.titles,time);
     if (this.override) time = title.start_ms +
       (this.override.startedAt === null ? 0 : Math.max(0,performance.now()-this.override.startedAt));
+    this.shown = null;
     if (!title) {
+      this.placeHandle();
       this.canvas.style.visibility = 'hidden';
       const next = this.titles.find(item => item.start_ms > time && item.start_ms-time < 1500);
       if (next) this.getSprite(next);
@@ -179,10 +283,15 @@ export class MontageTitlePreview {
     }
     const art = this.getSprite(title);
     if (!art || art.failed) {
+      this.placeHandle();
       this.canvas.style.visibility = 'hidden';
       return;
     }
-    this.canvas.style.visibility=paintTitle(this.canvas,art,title,time,this.backdrop)?'visible':'hidden';
+    const dragged=this.drag&&this.drag.shown.title.id===title.id?this.drag.position:undefined;
+    const visible=paintTitle(this.canvas,art,title,time,this.backdrop,dragged);
+    this.canvas.style.visibility=visible?'visible':'hidden';
+    this.shown=visible?{title,art}:null;
+    this.placeHandle();
   }
 }
 

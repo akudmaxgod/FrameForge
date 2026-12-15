@@ -65,6 +65,25 @@ class MontageTitleTests(unittest.TestCase):
         pose = motion(resolve([title()],timeline)[0],1000)
         self.assertEqual((pose.opacity,pose.x,pose.y),(1,0,0))
 
+    def test_dragged_plaque_position_is_kept_and_moves_the_pixels(self):
+        kept = validate_titles([title(position={'x': 1, 'y': 0})])[0]
+        self.assertEqual({'x': 1.0, 'y': 0.0}, kept['position'])
+        self.assertNotIn('position', validate_titles([title()])[0])
+        for bad in ({'x': 'left', 'y': 0}, {'x': 0}, [0, 0], {'x': float('nan'), 'y': 0}):
+            with self.assertRaises(DomainError):
+                validate_titles([title(position=bad)])
+        self.assertEqual({'x': 1.0, 'y': 0.0}, validate_titles([title(position={'x': 3, 'y': -2})])[0]['position'])
+        timeline = normalize({'clips':[clip('first', 3800)]})
+        background = np.full((720,1280,3),70,dtype=np.uint8)
+        with patch('imagegen.gpu_pixels.cuda',return_value=np):
+            default = TitleOverlay([title()],timeline,(1280,720)).paint(background,1000)
+            moved = TitleOverlay(validate_titles([title(position={'x': 1, 'y': 0})]),
+                                 timeline,(1280,720)).paint(background,1000)
+        # Default plaque sits low on the left; the dragged one goes to the top-right corner.
+        self.assertTrue(np.array_equal(default[:300],background[:300]))
+        self.assertTrue(np.any(moved[:300,-200:] != background[:300,-200:]))
+        self.assertTrue(np.array_equal(moved[430:],background[430:]))
+
     def test_motion_style_persists_and_reveals_pixels_from_left(self):
         caps = validate_titles([title(style='motion')])
         self.assertEqual(caps[0]['style'], 'motion')

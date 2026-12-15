@@ -1650,3 +1650,24 @@ body.montage-resizing video {
 .montage-progress-bar{height:10px;border-radius:999px;background:#262a3d;overflow:hidden}
 .montage-progress-fill{width:0;height:100%;border-radius:inherit;background:linear-gradient(90deg,#7c3aed,#a78bfa);transition:width .25s ease}
 .montage-progress-percent{display:block;margin-top:10px;font-size:13px;color:#c4b5fd}
+
+/* Text plaque drag handle: same behaviour as the photo card handle. */
+.montage button.montage-title-position {
+  position: absolute;
+  z-index: 59;
+  padding: 0;
+  border: 1px dashed transparent;
+  border-radius: 6px;
+  appearance: none;
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+  transition: none;
+}
+.montage-title-position[hidden] { display: none; }
+.montage button.montage-title-position:active { cursor: grabbing; }
+.montage button.montage-title-position:is(:hover, :focus-visible) {
+  background: transparent;
+  border-color: rgba(255, 255, 255, .55);
+  outline: none;
+}

@@ -1,6 +1,6 @@
 import {createStyleSelectorCard, openStyleGallery} from './style-gallery.mjs?v=20261031_v1';
 import {STYLE_PRESETS, MODES, titleFromStory, clampSceneCount, presetForStyle, MAX_SCENES, SECONDS_PER_FRAME, recommendedSceneCount, storyboardTiming, countStoryWords, readingDurationSeconds} from './ui-config.mjs?v=title-20261215';
-import {mountMontage} from './montage-editor.mjs?v=montage-effects-20261214';
+import {mountMontage} from './montage-editor.mjs?v=title-drag-20261215';
 import {smartMotion} from './smart-motion.mjs';
 import {beginAnimationRun,animationRunProgress} from './animation-completion.mjs';
 import {pendingCloudAnimation,animationLaunchPlan} from './animation-launch.mjs';
