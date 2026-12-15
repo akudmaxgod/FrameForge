@@ -171,7 +171,8 @@ class Fast:
     """Per-export switchboard. The first failure turns the fast path off for the rest of this export."""
 
     def __init__(self):
-        self.enabled = ENABLED
+        from .components import cpu_render
+        self.enabled = ENABLED and not cpu_render.get()
         self.reason = ''
         self._pinned_yuv = None
         self._pin_available = True

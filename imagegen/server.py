@@ -112,6 +112,14 @@ class Application:
         self.worker = Worker(self.service, runtime=self.runtime)
         self.token = secrets.token_urlsafe(32)
         self.mutation_lock = threading.Lock()
+        self.update_gate = threading.Lock()
+        self.pending_mutations = 0
+        self.updating = False
+        self.updates = None
+        self.app_root = app_root
+        self.flow_link_lock = threading.Lock()
+        self.flow_link_candidate = None
+        self.flow_link_auto = None
         self.flow_bridge_v1_lock = threading.Lock()
         self.flow_bridge_v1 = {'last_seen': 0, 'project_id': None, 'flow_project_id': None, 'status': '', 'running': False, 'adapter_connected': False, 'adapter_instance_id': None, 'script_version': None, 'scoped_scene_start': False, 'command': None, 'last_ack_command_id': None, 'last_ack_at': 0}
         self.flow_bridge = {
@@ -133,7 +141,149 @@ class Application:
                     log.warning('Could not persist explicit project selection')
             self.service.active_project_id = project_id
 
+    def update_manager(self):
+        from .updates import Updates
+        with self.update_gate:
+            if self.updates is None:
+                self.updates = Updates(self.app_root)
+            return self.updates
+
+    def update_busy(self):
+        process = getattr(self, 'component_install', None)
+        if process is not None and process.poll() is None:
+            return 'установка компонентов'
+        if self.service.db.one("SELECT id FROM generations WHERE state IN "
+                               "('queued','preparing','submitted','running','saving','reconciling') LIMIT 1"):
+            return 'генерация или анализ'
+        if self.service.db.one("SELECT id FROM edit_exports WHERE status IN ('queued','running') LIMIT 1"):
+            return 'экспорт видео'
+        if self.montage_voice_fit.running:
+            return 'подгонка озвучки'
+        with self.flow_bridge_v1_lock:
+            bridge = self.flow_bridge_v1
+            if bridge['command'] or (
+                time.time() - bridge['last_seen'] < BRIDGE_ADAPTER_TTL and
+                (bridge['running'] or bridge.get('active_image_requests') or bridge.get('active_import_requests'))
+            ):
+                return 'очередь Google Flow'
+        return None
+
     def dispatch(self, method, path, data, query_params=None, client=None):
+        applying = method == 'POST' and path == '/api/updates/apply'
+        if method not in ('POST', 'DELETE'):
+            return self._dispatch(method, path, data, query_params, client)
+        with self.update_gate:
+            if self.updating or (applying and self.pending_mutations):
+                raise DomainError('Дождитесь окончания текущей операции и повторите.', 409)
+            if applying:
+                self.updating = True
+            else:
+                self.pending_mutations += 1
+        try:
+            return self._dispatch(method, path, data, query_params, client)
+        finally:
+            with self.update_gate:
+                if applying:
+                    self.updating = False
+                else:
+                    self.pending_mutations -= 1
+
+    def _dispatch(self, method, path, data, query_params=None, client=None):
+        if path.startswith('/api/components/') or path == '/api/setup/deepseek':
+            from .components import (ROOT, detect, face_status, installed_profile, legacy_inventory,
+                                     remove_faces, remove_legacy, remove_voice, runtime_python, voice_status)
+            import subprocess
+            if path == '/api/setup/deepseek' and method == 'POST':
+                from urllib.request import Request, urlopen
+                key = (data or {}).get('key')
+                if not isinstance(key, str) or not key.strip() or len(key) > 256 or any(c.isspace() for c in key.strip()):
+                    raise DomainError('Введите действительный ключ DeepSeek.', 400)
+                try:
+                    request = Request('https://api.deepseek.com/models', headers={'Authorization':'Bearer '+key.strip()})
+                    with urlopen(request,timeout=10) as response:
+                        if response.status != 200:
+                            raise OSError()
+                except OSError:
+                    raise DomainError('DeepSeek не подтвердил ключ. Проверьте ключ и соединение.', 400) from None
+                self.service.save_settings({'deepseek_api_key':key.strip()})
+                return {'ok':True}
+            process = getattr(self, 'component_install', None)
+            running = process is not None and process.poll() is None
+            if method == 'GET' and path == '/api/components/status':
+                profile = installed_profile(ROOT)
+                hardware = getattr(self, 'component_hardware', None)
+                if hardware is None:
+                    hardware = self.component_hardware = detect()
+                checked = (query_params or {}).get('verify') == ['1'] and not running
+                return {'profile':{**hardware,**profile}, 'setup_configured':(ROOT/'backends/frameforge-components.json').is_file(),
+                        'gemini_visual_review':self.service.settings().get('gemini_visual_review') is True,
+                        'voice':voice_status(ROOT,checked),
+                        'faces':face_status(ROOT,self.service.root,checked), 'legacy':legacy_inventory(ROOT),
+                        'install': 'running' if running else 'failed' if process and process.returncode else
+                                   'completed' if process else None}
+            if method == 'POST' and not running:
+                payload = data or {}
+                if reason := self.update_busy():
+                    raise DomainError('Дождитесь окончания работы: '+reason,409)
+                names = {'voice':'install-voice','faces':'install-faces'}
+                name = payload.get('component')
+                try:
+                    if path == '/api/components/install' and name in names:
+                        if name == 'faces' and payload.get('confirm') is not True:
+                            raise ValueError('Подтвердите условия использования моделей InsightFace.')
+                        logs = ROOT/'logs'
+                        logs.mkdir(exist_ok=True)
+                        filename = logs/('setup-component-'+time.strftime('%Y%m%d-%H%M%S')+'.log')
+                        with filename.open('wb') as output:
+                            self.component_install = subprocess.Popen(
+                                [str(runtime_python(ROOT)), '-m', 'imagegen.components', names[name]],
+                                cwd=ROOT, stdout=output, stderr=subprocess.STDOUT)
+                        return {'started':True}
+                    if path == '/api/components/remove' and payload.get('confirm') is True:
+                        if name == 'voice':
+                            remove_voice(ROOT)
+                        elif name == 'faces':
+                            remove_faces(ROOT)
+                        elif name == 'legacy':
+                            remove_legacy(ROOT,payload.get('paths'))
+                        else:
+                            raise ValueError('Неизвестный компонент.')
+                        return {'removed':True}
+                except (OSError, ValueError) as error:
+                    raise DomainError(str(error) if isinstance(error, ValueError) else
+                                      'Операция с компонентом не удалась. Проверьте журнал установки.',409) from None
+            raise DomainError('Операция с компонентом сейчас недоступна.',409)
+        if path == '/api/version' or path.startswith('/api/updates/'):
+            import subprocess
+            try:
+                self.update_manager()
+                if method == 'GET' and path == '/api/version':
+                    return {'version': self.updates.local}
+                if method == 'GET' and path == '/api/updates/status':
+                    return self.updates.state()
+                if method == 'POST' and path == '/api/updates/check':
+                    return self.updates.state(force=True)
+                if method == 'POST' and path == '/api/updates/install-git':
+                    self.updates.install_git()
+                    return {'started': True}
+                if method == 'POST' and path == '/api/updates/apply':
+                    return self.updates.apply(self.update_busy)
+            except ValueError as error:
+                raise DomainError(str(error), 409) from None
+            except (OSError, subprocess.SubprocessError):
+                raise DomainError('Операция не удалась. Проверьте Git и сеть.', 409) from None
+            raise DomainError('Не найдено.', 404)
+        if path in ('/api/flow-link', '/api/bridge/v1/discover-tool'):
+            from .flow_link import discover, flow_link_state, select_link
+            with self.flow_link_lock:
+                if method == 'POST' and path.endswith('/discover-tool'):
+                    discover(self, data or {})
+                    return {'ok': True}
+                if method == 'GET' and path == '/api/flow-link':
+                    return flow_link_state(self)
+                if method == 'POST' and path == '/api/flow-link':
+                    return select_link(self, data or {})
+            raise DomainError('Не найдено.', 404)
         if path == '/api/voice/capability' and method == 'GET':
             from .voice_history import VOICE_FIRST_DISABLED
             return {'ready': False, 'message': VOICE_FIRST_DISABLED}
@@ -1515,8 +1665,11 @@ def make_server(app, port=8765):
                         path.startswith('/api/flow/') or
                         path.startswith('/api/bridge/')
                     )
-                    if '/edit' in path:
+                    if '/edit' in path or path.startswith(('/api/updates/','/api/components/','/api/setup/')) or path == '/api/flow-link':
                         is_flow = False
+                    if path.startswith(('/api/updates/','/api/components/','/api/setup/')) or path == '/api/flow-link':
+                        if origin and origin not in {'http://' + value for value in allowed}:
+                            raise DomainError('Операция доступна только в FrameForge.', 403)
                     if self.headers.get('X-Session-Token') != app.token and not is_flow:
                         raise DomainError('Недействительная сессия. Перезагрузите страницу.', 403)
                     length = int(self.headers.get('Content-Length', '0'))

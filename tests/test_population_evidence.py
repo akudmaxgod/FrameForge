@@ -12,6 +12,13 @@ from imagegen.worker import Worker, ContentRejectedError, DetectorUnavailableErr
 from tests import test_veo_animation as fixtures
 
 
+
+# These tests cover the optional people/hand counter, which is off by default.
+from unittest import mock as _people_mock
+_people_counts = _people_mock.patch('imagegen.worker.PEOPLE_COUNT_CHECKS', True)
+def setUpModule(): _people_counts.start()
+def tearDownModule(): _people_counts.stop()
+
 class PopulationContractTests(unittest.TestCase):
     def draft(self, quote):
         return {'source_quote': quote, 'beat': quote, 'characters': ['Arin'],

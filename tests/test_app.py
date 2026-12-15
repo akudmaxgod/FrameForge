@@ -3,6 +3,7 @@ import json
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 import urllib.error
 import urllib.request
 import zipfile
@@ -632,6 +633,7 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual('Прервано аварийным выключением', recovered['progress']['stage'])
         self.assertEqual('paused', self.service.db.one('SELECT state FROM batches WHERE id=?', (batch['id'],))['state'])
 
+    @patch('imagegen.worker.PEOPLE_COUNT_CHECKS', True)  # YOLO counting is off in the product
     def test_uninhabited_scene_with_detected_face_is_saved_for_review(self):
         project = self.import_story(characters=False)
         self.service.batch(project['id'], 'face-check', [project['scenes'][0]['id']])
@@ -643,6 +645,7 @@ class ServiceTests(unittest.TestCase):
         worker.save_image(generation, png())
         self.assert_saved_review(generation['id'], 'composition_review', 'possible_extra_people')
 
+    @patch('imagegen.worker.PEOPLE_COUNT_CHECKS', True)  # YOLO counting is off in the product
     def test_casting_reference_rejects_extra_people(self):
         project = self.import_story(1)
         generation_id = self.service.cast(project['characters'][0]['id'], 1)['generation_ids'][0]
@@ -654,6 +657,7 @@ class ServiceTests(unittest.TestCase):
             worker.save_image(generation, png(profile['width'], profile['height']))
         self.assertEqual([], self.service.db.all('SELECT * FROM assets'))
 
+    @patch('imagegen.worker.PEOPLE_COUNT_CHECKS', True)  # YOLO counting is off in the product
     def test_extra_whole_person_is_saved_for_review_even_when_faces_are_hidden(self):
         project = self.import_story(1)
         self.lock_characters(project)
@@ -796,6 +800,7 @@ class ServiceTests(unittest.TestCase):
         draw.rectangle((0, 260, 1023, 340), fill='#101010')
         self.assertFalse(Worker._has_panel_grid(image))
 
+    @patch('imagegen.worker.PEOPLE_COUNT_CHECKS', True)  # YOLO counting is off in the product
     def test_extra_visible_faces_or_hands_are_saved_for_review(self):
         project = self.import_story(1)
         self.lock_characters(project)

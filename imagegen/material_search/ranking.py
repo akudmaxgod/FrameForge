@@ -321,7 +321,7 @@ def evaluate_candidate_candidate(
         qwen_reason = qwen_analysis.get("reason") or qwen_analysis.get("analysis_summary")
 
         if qwen_sem == "rejected" or qwen_action is False or qwen_identity is False:
-            reasons.append(f"Визуальная проверка Qwen отклонила: {qwen_reason or 'Несоответствие действия или субъекта'}.")
+            reasons.append(f"Визуальная проверка отклонила: {qwen_reason or 'Несоответствие действия или субъекта'}.")
             return (
                 "rejected",
                 "contradicted" if (subject_entities and qwen_identity is False) else identity_status,
@@ -331,10 +331,10 @@ def evaluate_candidate_candidate(
             )
         elif qwen_sem == "needs_review":
             qwen_needs_review = True
-            reasons.append(f"Визуальная проверка Qwen требует подтверждения: {qwen_reason or 'Действие или субъект не подтверждены полностью'}.")
+            reasons.append(f"Визуальная проверка требует подтверждения: {qwen_reason or 'Действие или субъект не подтверждены полностью'}.")
         elif qwen_sem == "matched" and qwen_action is not False and qwen_identity is not False:
             qwen_verified = True
-            reasons.append("Визуальная проверка Qwen подтвердила ключевой субъект и действие.")
+            reasons.append("Визуальная проверка подтвердила ключевой субъект и действие.")
 
     # 6. Semantic & Action/Location Evaluation
     action_terms, setting_terms = extract_scene_context_terms(quote, subject_entities)
@@ -363,7 +363,7 @@ def evaluate_candidate_candidate(
             # If Qwen visually verified -> matched
             elif qwen_verified:
                 semantic_status = "matched"
-                reasons.append("Визуальная проверка Qwen подтвердила сцену и действие.")
+                reasons.append("Визуальная проверка подтвердила сцену и действие.")
                 score = max(score, 0.9)
             # If quote requires an action, but candidate does not match action -> needs_review!
             elif action_terms and not action_matches:
@@ -396,6 +396,8 @@ def evaluate_candidate_candidate(
         reasons.append("Требуется визуальная проверка.")
         score = min(score, 0.4)
 
+    if qwen_needs_review and semantic_status == "matched":
+        semantic_status = "needs_review"
     return (semantic_status, identity_status, rights_status, reasons, score)
 
 

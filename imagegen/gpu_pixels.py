@@ -109,6 +109,10 @@ def crop_yuv420_kernel():
 
 class CudaImage:
     def __init__(self,image):
+        from .components import cpu_render
+        if cpu_render.get():
+            self.cpu_source = image.copy()
+            return
         cp=cuda();image=image if image.mode in ('RGB','RGBA','L') else image.convert('RGB');self.mode=image.mode;self.data=cp.asarray(np.asarray(image));self.height,self.width=self.data.shape[:2];self.channels=1 if self.data.ndim==2 else self.data.shape[2]
         if self.channels==1:self.data=self.data[:,:,None]
         if self.channels==4:self.data[:,:,:3]=cp.rint(self.data[:,:,:3].astype(cp.float32)*self.data[:,:,3:4]/255).astype(cp.uint8)
@@ -122,6 +126,8 @@ class CudaImage:
         crop_yuv420_kernel()(((n+255)//256,),(256,),(self.data,out,np.int32(self.width),np.int32(self.height),np.int32(w),np.int32(h),np.float32(x),np.float32(y),np.float32(bw),np.float32(bh)))
         return cp.asnumpy(out).reshape(h*3//2,w)
     def resize(self,size,box=None):
+        if hasattr(self, 'cpu_source'):
+            return self.cpu_source.resize(size, Image.Resampling.BICUBIC, box=box)
         cp=cuda();w,h=size;x,y,bw,bh=(0,0,self.width,self.height) if box is None else (box[0],box[1],box[2]-box[0],box[3]-box[1])
         out=cp.empty((h,w,self.channels),dtype=cp.uint8);n=h*w*self.channels
         crop_kernel()(((n+255)//256,),(256,),(self.data,out,np.int32(self.width),np.int32(self.height),np.int32(w),np.int32(h),np.int32(self.channels),np.float32(x),np.float32(y),np.float32(bw),np.float32(bh)))
@@ -129,12 +135,20 @@ class CudaImage:
         return Image.fromarray(cp.asnumpy(out[:,:,0] if self.channels==1 else out))
 
 def blend(left,right,alpha):
+    from .components import cpu_render
+    if cpu_render.get():
+        return Image.blend(left, right, alpha)
     cp=cuda();gpu=isinstance(left,cp.ndarray) or isinstance(right,cp.ndarray)
     a=cp.asarray(left if isinstance(left,cp.ndarray) else np.asarray(left),dtype=cp.float32);b=cp.asarray(right if isinstance(right,cp.ndarray) else np.asarray(right),dtype=cp.float32)
     out=cp.clip(a*(1-alpha)+b*alpha,0,255).astype(cp.uint8)
     return out if gpu else Image.fromarray(cp.asnumpy(out))
 
 def fit(image,size,fill=False):
+    from .components import cpu_render
+    if cpu_render.get():
+        from PIL import ImageOps
+        return (ImageOps.fit(image,size,Image.Resampling.BICUBIC) if fill else
+                ImageOps.pad(image,size,Image.Resampling.BICUBIC,color='black'))
     src=CudaImage(image);w,h=image.size;ratio=size[0]/size[1]
     if fill:
         cw,ch=(h*ratio,h) if w/h>ratio else (w,w/ratio)
@@ -147,6 +161,10 @@ def fit(image,size,fill=False):
     return Image.fromarray(cp.asnumpy(out))
 
 def effects(frame, settings, index, cut=0.):
+    from .components import cpu_render
+    if cpu_render.get():
+        from .montage_effects import apply_effects
+        return apply_effects(frame, settings, index, cut)
     from .finished_video_gpu import apply_device
     from .montage_effects import strengths
 
@@ -163,6 +181,9 @@ def effects(frame, settings, index, cut=0.):
 def resize(image,size):return CudaImage(image).resize(size)
 
 def affine(image,size,data):
+    from .components import cpu_render
+    if cpu_render.get():
+        return image.transform(size, Image.Transform.AFFINE, tuple(data), Image.Resampling.BICUBIC)
     cp=cuda()
     from cupyx.scipy.ndimage import map_coordinates
     a=cp.asarray(np.asarray(image));y,x=cp.ogrid[:size[1],:size[0]]
@@ -182,6 +203,10 @@ def rotate(image,angle,center):
     return affine(image,image.size,(a,-b,x-a*x+b*y,b,a,y-b*x-a*y))
 
 def paste(image,layer,box,mask=None):
+    from .components import cpu_render
+    if cpu_render.get():
+        image.paste(layer, box, mask)
+        return
     cp=cuda();x,y=box[:2]
     if isinstance(layer,tuple):
         width,height=box[2]-x,box[3]-y;src=cp.empty((height,width,len(layer)),dtype=cp.uint8);src[:]=cp.asarray(layer)
@@ -200,6 +225,10 @@ def paste(image,layer,box,mask=None):
 
 def video_frame(image):
     import av
+    from .components import cpu_render
+    if cpu_render.get():
+        from av import VideoFrame
+        return VideoFrame.from_image(image if isinstance(image, Image.Image) else Image.fromarray(image)).reformat(format='yuv420p')
     cp=cuda();a=cp.asarray(image if isinstance(image,cp.ndarray) else np.asarray(image.convert('RGB')),dtype=cp.float32);h,w=a.shape[:2]
     if h%2 or w%2:raise ValueError('GPU H.264 требует чётные размеры кадра.')
     red,green,blue=a[:,:,0],a[:,:,1],a[:,:,2]
@@ -211,6 +240,9 @@ def video_frame(image):
     return av.VideoFrame.from_ndarray(cp.asnumpy(flat),format='yuv420p')
 
 def image_from_video(frame):
+    from .components import cpu_render
+    if cpu_render.get():
+        return frame.to_image()
     cp=cuda();h,w=frame.height,frame.width;name=frame.format.name
     if name in ('yuv420p','nv12'):
         raw=cp.asarray(frame.to_ndarray());flat=raw.ravel();y=flat[:h*w].reshape(h,w).astype(cp.float32)

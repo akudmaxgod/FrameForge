@@ -45,8 +45,8 @@ def _create_wav(duration_s: float = 1.0) -> bytes:
 
 class TestMaterialSearchRealE2E(unittest.TestCase):
     def setUp(self):
-        verifier = patch('imagegen.media_matching.verify_candidate_with_qwen',
-                         return_value={'status': 'needs_review', 'reason': 'Temporary test fixture'})
+        verifier = patch('imagegen.material_search.visual_review.check_candidate',
+                         return_value={'semantic_status': 'needs_review', 'reason': 'Temporary test fixture'})
         verifier.start()
         self.addCleanup(verifier.stop)
         self.temp_dir = tempfile.TemporaryDirectory()

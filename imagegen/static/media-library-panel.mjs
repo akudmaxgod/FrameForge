@@ -64,7 +64,7 @@ export async function openMediaLibraryModal({ projectId, api, notice, onManualAd
   fileInput.style.display = 'none';
 
   const uploadBtn = button('+ Загрузить файлы', () => fileInput.click(), 'montage-btn montage-btn-primary');
-  const analyzeBtn = button('⚡ Анализировать материалы (Qwen3-VL)', () => runAnalysis(), 'montage-btn montage-btn-accent');
+  const analyzeBtn = button('Собрать метаданные материалов', () => runAnalysis(), 'montage-btn montage-btn-accent');
   const openMatchBtn = button('✨ Перейти к подбору вставок', () => {
     overlay.remove();
     openMediaMatchModal({ projectId, api, notice, onDocumentChanged });
@@ -327,7 +327,7 @@ export async function openMediaLibraryModal({ projectId, api, notice, onManualAd
     analyzeBtn.disabled = true;
     progressBox.style.display = 'flex';
     progressBar.style.width = '0%';
-    progressText.textContent = 'Запуск Qwen3-VL...';
+    progressText.textContent = 'Собираю метаданные…';
 
     try {
       await api(`/api/projects/${projectId}/edit/media-analysis`, { method: 'POST' });

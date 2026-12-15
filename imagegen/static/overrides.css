@@ -1289,3 +1289,32 @@ body:has(.animation-completion) .animation-budget{display:flex}
 .close-studio-button:focus-visible{outline:2px solid #ff8c9f;outline-offset:2px}
 .studio-closed{max-width:520px;margin:10vh auto;text-align:center}
 @media(max-width:760px){.topbar:has(.close-studio-button){flex-wrap:wrap}.topbar .project-tools:has(.close-studio-button){min-width:0;flex-wrap:wrap;justify-content:flex-end}}
+
+/* Settings: updates and Flow bridge cards, update banner */
+.ff-settings-card{margin:12px 0;padding:12px 14px;background:#17162b;border-radius:10px;border:1px solid #493b70}
+.ff-settings-card p{margin:6px 0;color:#d6d9ea}
+.ff-settings-card .small-button{margin:4px 8px 4px 0}
+.ff-settings-card .primary{width:auto;padding:9px 18px;margin:6px 8px 4px 0}
+.ff-settings-card a{color:#c4b5fd;margin-right:12px}
+.ff-settings-card code{display:inline-block;margin:6px 8px 6px 0;padding:6px 8px;border-radius:7px;background:#0f1020;border:1px solid #30374c;color:#c9cde0;font-size:12px;white-space:normal;word-break:break-word}
+.frameforge-update{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:8px 16px;padding:10px 14px;border-radius:10px;background:#211b35;border:1px solid #5a438c;color:#eee7ff}
+.frameforge-update[hidden]{display:none}
+.frameforge-update span{flex:1 1 240px;color:#cfc6ee}
+.frameforge-update .primary{width:auto;padding:8px 18px}
+
+/* Components card and first-run wizard */
+.ff-settings-card h3{margin:0 0 8px}
+.ff-settings-card h4{margin:12px 0 2px;color:#e8e9f3}
+.ff-settings-card ul{margin:8px 0;padding-left:18px;color:#c9cde0}
+.ff-check{display:flex;align-items:center;gap:8px;margin:8px 0;color:#d6d9ea}
+.ff-check input{width:auto;margin:0}
+.ff-setup a{display:inline-block;margin:4px 14px 6px 0;color:#c4b5fd}
+.ff-setup h3{margin:16px 0 6px}
+.ff-setup .small-button{margin:6px 8px 4px 0}
+
+/* Project title above the script, prompt import under it */
+.project-title-input{width:100%;background:#171922;color:#f6f3ff;border:1px solid #303548;border-radius:11px;padding:11px 14px}
+.project-title-input::placeholder{color:#6f7790}
+.story-import-button{display:block;width:100%;margin-top:12px}
+.project-title-input:not([readonly]):placeholder-shown{border-color:#b33a4a;box-shadow:0 0 0 1px #b33a4a55,0 0 14px #ff3b5c44}
+.project-title-input:not([readonly]):placeholder-shown:focus{outline:none;border-color:#e0485e}

@@ -57,7 +57,9 @@ def white_fade(c,time_ms):
 class VideoReader:
     def __init__(self, path, seconds):
         from av.codec.hwaccel import HWAccel
-        self.container = av.open(str(path),hwaccel=HWAccel('cuda',allow_software_fallback=False))
+        from .components import cpu_render
+        self.container = av.open(str(path)) if cpu_render.get() else av.open(
+            str(path), hwaccel=HWAccel('cuda', allow_software_fallback=False))
         stream = self.container.streams.video[0]
         self.origin = float((stream.start_time or 0) * stream.time_base)
         self.container.seek(int((seconds+self.origin)/stream.time_base), stream=stream, backward=True)
@@ -151,8 +153,10 @@ def paint_insert_card(canvas, reader, size, seconds, alpha):
         plate.paste(reader.image(seconds,(w,h),fill=True),(pad,pad))
         if not reader.clip.get('camera_motion'):
             reader.insert_plate = plate
-    cp = cuda()
-    if isinstance(canvas,cp.ndarray):
+    from .components import cpu_render
+    if not cpu_render.get():
+        cp = cuda()
+    if not cpu_render.get() and isinstance(canvas,cp.ndarray):
         result = canvas.copy()
         region = result[y:y+plate.height,x:x+plate.width]
         pixels = cp.asarray(np.asarray(plate))
@@ -166,6 +170,18 @@ def paint_insert_card(canvas, reader, size, seconds, alpha):
 
 
 def render(service, document, output, progress, cancelled, size=(1280,720)):
+    from .components import cpu_render, installed_profile
+    from pathlib import Path
+    token = cpu_render.set(installed_profile(Path(__file__).resolve().parents[1])['export'] == 'cpu')
+    try:
+        return _render(service, document, output, progress, cancelled, size)
+    finally:
+        cpu_render.reset(token)
+
+
+def _render(service, document, output, progress, cancelled, size):
+    from .components import cpu_render
+    on_cpu = cpu_render.get()
     from .gpu_pixels import effects as apply_effects
     from .montage_pacing import freeze_scale
     from .gpu_pixels import cuda
@@ -173,7 +189,7 @@ def render(service, document, output, progress, cancelled, size=(1280,720)):
     from .montage_layers import card_alpha
     timeline = normalize(document)
     effects = {key: value for key, value in normalize_effects(document.get('visual_effects') or {}).items() if value}
-    device = cuda() if effects else None
+    device = cuda() if effects and not on_cpu else None
     title_overlay = None
     if document.get('titles') or any(c.get('documentary_title') for c in timeline['clips']):
         from .montage_titles import TitleOverlay
@@ -193,10 +209,10 @@ def render(service, document, output, progress, cancelled, size=(1280,720)):
         # The writer thread encodes and muxes in queue order while the GPU prepares the next frame;
         # it is closed (or aborted on error/cancel) before the container, because it is entered after it.
         with av.open(str(output),'w',format='mp4',options={'movflags':'+faststart'}) as out, Sink(out) as sink:
-            video = out.add_stream('h264_nvenc',rate=24)
+            video = out.add_stream('libx264' if on_cpu else 'h264_nvenc',rate=24)
             video.width,video.height=size
             video.pix_fmt='yuv420p'
-            video.options={'preset':'p4','cq':'20','rc':'vbr'}
+            video.options=({'preset':'veryfast','crf':'20'} if on_cpu else {'preset':'p4','cq':'20','rc':'vbr'})
             audio = out.add_stream('aac',rate=RATE) if use_audio else None
             if audio:
                 audio.layout='stereo'
@@ -276,7 +292,7 @@ def render(service, document, output, progress, cancelled, size=(1280,720)):
                     if fade:image=gpu_blend(image,white,fade)
                     if c.get('illustrative'):
                         from .gpu_pixels import cuda
-                        if isinstance(image,cuda().ndarray):image=Image.fromarray(cuda().asnumpy(image))
+                        if not on_cpu and isinstance(image,cuda().ndarray):image=Image.fromarray(cuda().asnumpy(image))
                         image=illustrative_label(image.copy())
                     alpha = opacity(c, time_ms)
                     if alpha >= 1:
@@ -287,7 +303,7 @@ def render(service, document, output, progress, cancelled, size=(1280,720)):
                     cuts = [clip['start_ms'] for clip in active]
                     if next_clip < len(clips):
                         cuts.append(clips[next_clip]['start_ms'])
-                    if not isinstance(canvas, device.ndarray):
+                    if device is not None and not isinstance(canvas, device.ndarray):
                         canvas = device.asarray(np.asarray(canvas))
                     canvas = apply_effects(canvas, effects, index, cut_pulse(time_ms, *cuts))
                 if title_overlay:
@@ -395,7 +411,10 @@ class ExportWorker:
                 raise DomainError(f"Обновите источник сцены {(scene or {}).get('position','?')}: медиа отсутствует или устарело.",409)
         # Capability check does not install anything on export.
         try:
-            av.Codec('h264_nvenc','w');av.Codec('aac','w')
+            from .components import installed_profile
+            profile = installed_profile(Path(__file__).resolve().parents[1])
+            av.Codec('libx264' if profile['export'] == 'cpu' else 'h264_nvenc', 'w')
+            av.Codec('aac','w')
         except Exception as error:
             raise DomainError('Установите зависимости FrameForge (PyAV с FFmpeg H.264/AAC).',503) from error
         with self.lock, self.db.transaction() as conn:

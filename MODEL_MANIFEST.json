@@ -1,160 +1,140 @@
 {
-  "schema_version": 1,
-  "verified_at": "2026-09-16",
-  "models": [
-    {
-      "component": "FLUX.2 klein 4B distilled diffusion model",
-      "repository": "unsloth/FLUX.2-klein-4B-GGUF",
-      "source_revision": "8342a6a",
-      "filename": "backends/models/diffusion_models/flux-2-klein-4b-Q4_K_M.gguf",
-      "sha256": "0b25d143c8469b342bc5af3bce92b783bf6b0636d285f7b2f75e38af63af9a15",
-      "bytes": 2604311104,
-      "precision": "GGUF Q4_K_M",
-      "quantization_method": "llama.cpp Q4_K_M",
-      "quantization_author": "shimmyshimmer / Unsloth AI",
-      "license": "Apache-2.0",
-      "commercial_use_decision": "approved for this profile"
+  "schema": 1,
+  "models": {
+    "whisper": [
+      {
+        "path": "models/voice/turbo/model.bin",
+        "bytes": 1617884929,
+        "sha256": "e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da",
+        "url": "https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/model.bin"
+      },
+      {
+        "path": "models/voice/turbo/config.json",
+        "bytes": 2263,
+        "sha256": "b0253ea6c0d3bea6b1e19e91a02acfd3b53f4467362efcb5a3e6b16c9b3a9b7e",
+        "url": "https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/config.json"
+      },
+      {
+        "path": "models/voice/turbo/preprocessor_config.json",
+        "bytes": 340,
+        "sha256": "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711",
+        "url": "https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/preprocessor_config.json"
+      },
+      {
+        "path": "models/voice/turbo/tokenizer.json",
+        "bytes": 2710337,
+        "sha256": "297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd",
+        "url": "https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/tokenizer.json"
+      },
+      {
+        "path": "models/voice/turbo/vocabulary.json",
+        "bytes": 1068114,
+        "sha256": "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1",
+        "url": "https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/vocabulary.json"
+      }
+    ],
+    "semantic_cpu": [
+      {
+        "path": "models/semantic-mini/tokenizer.json",
+        "bytes": 9081518,
+        "sha256": "2c3387be76557bd40970cec13153b3bbf80407865484b209e655e5e4729076b8",
+        "url": "https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2/resolve/e8f8c211226b894fcb81acc59f3b34ba3efd5f42/tokenizer.json"
+      },
+      {
+        "path": "models/semantic-mini/tokenizer_config.json",
+        "bytes": 526,
+        "sha256": "5036ea374ffedd706e3bef33e2e0d6953cb868ef8a490e76e32ba0faa37a6b9b",
+        "url": "https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2/resolve/e8f8c211226b894fcb81acc59f3b34ba3efd5f42/tokenizer_config.json"
+      },
+      {
+        "path": "models/semantic-mini/sentence_bert_config.json",
+        "bytes": 53,
+        "sha256": "70f4448f31320443fe3557cacea5abf2dcc4915dda8c80646bec9f3bb0aa5a1f",
+        "url": "https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2/resolve/e8f8c211226b894fcb81acc59f3b34ba3efd5f42/sentence_bert_config.json"
+      },
+      {
+        "path": "models/semantic-mini/config.json",
+        "bytes": 645,
+        "sha256": "6300193cb75e01cf80c96decef7187dfb33094d97cc1490b7ead6ff134476e4e",
+        "url": "https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2/resolve/e8f8c211226b894fcb81acc59f3b34ba3efd5f42/config.json"
+      },
+      {
+        "path": "models/semantic-mini/onnx/model_quint8_avx2.onnx",
+        "bytes": 118453870,
+        "sha256": "98a01d88b7de996cdea58c32ca71208c09968d143798814b2ea09d3439dc334f",
+        "url": "https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2/resolve/e8f8c211226b894fcb81acc59f3b34ba3efd5f42/onnx/model_quint8_avx2.onnx"
+      }
+    ],
+    "semantic_cuda": [
+      {
+        "path": "models/semantic-mini/tokenizer.json",
+        "bytes": 9081518,
+        "sha256": "2c3387be76557bd40970cec13153b3bbf80407865484b209e655e5e4729076b8",
+        "url": "https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2/resolve/e8f8c211226b894fcb81acc59f3b34ba3efd5f42/tokenizer.json"
+      },
+      {
+        "path": "models/semantic-mini/tokenizer_config.json",
+        "bytes": 526,
+        "sha256": "5036ea374ffedd706e3bef33e2e0d6953cb868ef8a490e76e32ba0faa37a6b9b",
+        "url": "https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2/resolve/e8f8c211226b894fcb81acc59f3b34ba3efd5f42/tokenizer_config.json"
+      },
+      {
+        "path": "models/semantic-mini/sentence_bert_config.json",
+        "bytes": 53,
+        "sha256": "70f4448f31320443fe3557cacea5abf2dcc4915dda8c80646bec9f3bb0aa5a1f",
+        "url": "https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2/resolve/e8f8c211226b894fcb81acc59f3b34ba3efd5f42/sentence_bert_config.json"
+      },
+      {
+        "path": "models/semantic-mini/config.json",
+        "bytes": 645,
+        "sha256": "6300193cb75e01cf80c96decef7187dfb33094d97cc1490b7ead6ff134476e4e",
+        "url": "https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2/resolve/e8f8c211226b894fcb81acc59f3b34ba3efd5f42/config.json"
+      },
+      {
+        "path": "models/semantic-mini/onnx/model-cuda.onnx",
+        "bytes": 470301610,
+        "sha256": "10f7a088420252b26caf819236ca2c9d2987afd0fc06fec7553b542a5655a05a",
+        "url": "https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2/resolve/e8f8c211226b894fcb81acc59f3b34ba3efd5f42/onnx/model.onnx"
+      }
+    ]
+  },
+  "face": {
+    "archive": {
+      "bytes": 288621354,
+      "sha256": "80ffe37d8a5940d59a7384c201a2a38d4741f2f3c51eef46ebb28218a7b0ca2f",
+      "url": "https://github.com/deepinsight/insightface/releases/download/v0.7/buffalo_l.zip"
     },
-    {
-      "component": "Qwen3-4B text encoder and story analyzer",
-      "repository": "unsloth/Qwen3-4B-GGUF",
-      "source_revision": "9b5c4f3506ac99d74e59ecd9aa9abb05537b7f59",
-      "filename": "backends/models/text_encoders/Qwen3-4B-Q4_K_M.gguf",
-      "sha256": "f6f851777709861056efcdad3af01da38b31223a3ba26e61a4f8bf3a2195813a",
-      "bytes": 2497281312,
-      "precision": "GGUF Q4_K_M",
-      "quantization_method": "llama.cpp Q4_K_M",
-      "quantization_author": "danielhanchen / Unsloth AI",
-      "license": "Apache-2.0",
-      "commercial_use_decision": "approved for this profile"
-    },
-    {
-      "component": "FLUX.2 klein VAE",
-      "repository": "black-forest-labs/FLUX.2-klein-4B",
-      "source_revision": "5e67da9",
-      "filename": "backends/models/vae/flux2-klein-vae.safetensors",
-      "sha256": "ca70d2202afe6415bdbcb8793ba8cd99fd159cfe6192381504d6c4d3036e0f04",
-      "bytes": 168120878,
-      "precision": "safetensors BF16",
-      "quantization_method": "none",
-      "quantization_author": null,
-      "license": "Apache-2.0",
-      "commercial_use_decision": "approved for this profile"
-    },
-    {
-      "component": "YOLOv8 medium face detector",
-      "repository": "Bingsu/adetailer",
-      "source_revision": "53cc19de382014514d9d4038601d261a7faa9b7b",
-      "filename": "backends/ComfyUI/Comfy-Org-ComfyUI-ee71d5c/models/ultralytics/bbox/face_yolov8m.pt",
-      "sha256": "717923c19b3f4bbf5250b728f1fa6b2cb72a33aed1d236ea9caf0e21ad943e5f",
-      "bytes": 52026019,
-      "precision": "PyTorch weights",
-      "quantization_method": "none",
-      "quantization_author": null,
-      "license": "Apache-2.0",
-      "commercial_use_decision": "approved for local face detection"
-    },
-    {
-      "component": "YOLOv8 small hand detector",
-      "repository": "Bingsu/adetailer",
-      "source_revision": "53cc19de382014514d9d4038601d261a7faa9b7b",
-      "filename": "backends/ComfyUI/Comfy-Org-ComfyUI-ee71d5c/models/ultralytics/bbox/hand_yolov8s.pt",
-      "sha256": "70b540063fbc385736d8258970744a4afbc4cbf7932134bae3b24cdadeadec06",
-      "bytes": 22507643,
-      "precision": "PyTorch weights",
-      "quantization_method": "none",
-      "quantization_author": null,
-      "license": "Apache-2.0",
-      "commercial_use_decision": "approved for local hand detection"
-    },
-    {
-      "component": "YOLOv8 medium person segmentation detector",
-      "repository": "Bingsu/adetailer",
-      "source_revision": "53cc19de382014514d9d4038601d261a7faa9b7b",
-      "filename": "backends/ComfyUI/Comfy-Org-ComfyUI-ee71d5c/models/ultralytics/segm/person_yolov8m-seg.pt",
-      "sha256": "c8ab26f517173b1fe8342d336a09f443eb61cb08dcbfc78d53fff4c2547ae81e",
-      "bytes": 54827683,
-      "precision": "PyTorch weights",
-      "quantization_method": "none",
-      "quantization_author": null,
-      "license": "Apache-2.0",
-      "commercial_use_decision": "approved for local person segmentation"
-    },
-    {
-      "component": "ArcFace w600k_r50 face embedding model",
-      "repository": "deepinsight/insightface",
-      "source_revision": "buffalo_l",
-      "filename": "data/models/insightface/models/buffalo_l/w600k_r50.onnx",
-      "sha256": "4c06341c33c2ca1f86781dab0e829f88ad5b64be9fba56e56bc9ebdefc619e43",
-      "bytes": 174383860,
-      "precision": "ONNX FP32",
-      "quantization_method": "none",
-      "quantization_author": "deepinsight",
-      "license": "MIT",
-      "commercial_use_decision": "approved for local character identity verification"
-    },
-    {
-      "component": "SCRFD det_10g face detector",
-      "repository": "deepinsight/insightface",
-      "source_revision": "buffalo_l",
-      "filename": "data/models/insightface/models/buffalo_l/det_10g.onnx",
-      "sha256": "5838f7fe053675b1c7a08b633df49e7af5495cee0493c7dcf6697200b85b5b91",
-      "bytes": 16923827,
-      "precision": "ONNX FP32",
-      "quantization_method": "none",
-      "quantization_author": "deepinsight",
-      "license": "MIT",
-      "commercial_use_decision": "approved for local face detection"
-    },
-    {
-      "component": "2d106det landmark detector",
-      "repository": "deepinsight/insightface",
-      "source_revision": "buffalo_l",
-      "filename": "data/models/insightface/models/buffalo_l/2d106det.onnx",
-      "sha256": "f001b856447c413801ef5c42091ed0cd516fcd21f2d6b79635b1e733a7109dbf",
-      "bytes": 5030888,
-      "precision": "ONNX FP32",
-      "quantization_method": "none",
-      "quantization_author": "deepinsight",
-      "license": "MIT",
-      "commercial_use_decision": "approved for local facial alignment"
-    },
-    {
-      "component": "1k3d68 3D landmark detector",
-      "repository": "deepinsight/insightface",
-      "source_revision": "buffalo_l",
-      "filename": "data/models/insightface/models/buffalo_l/1k3d68.onnx",
-      "sha256": "df5c06b8a0c12e422b2ed8947b8869faa4105387f199c477af038aa01f9a45cc",
-      "bytes": 143607619,
-      "precision": "ONNX FP32",
-      "quantization_method": "none",
-      "quantization_author": "deepinsight",
-      "license": "MIT",
-      "commercial_use_decision": "approved for local facial pose estimation"
-    },
-    {
-      "component": "genderage attribute estimator",
-      "repository": "deepinsight/insightface",
-      "source_revision": "buffalo_l",
-      "filename": "data/models/insightface/models/buffalo_l/genderage.onnx",
-      "sha256": "4fde69b1c810857b88c64a335084f1c3fe8f01246c9a191b48c7bb756d6652fb",
-      "bytes": 1322532,
-      "precision": "ONNX FP32",
-      "quantization_method": "none",
-      "quantization_author": "deepinsight",
-      "license": "MIT",
-      "commercial_use_decision": "approved for local character age estimation"
-    }
-  ],
-  "runtime": {
-    "comfyui": "0.36.0",
-    "comfyui_gguf_commit": "6ea2651e7df66d7585f6ffee804b20e92fb38b8a",
-    "comfyui_impact_pack_commit": "429d0159ad429e64d2b3916e6e7be9c22d025c3c",
-    "comfyui_impact_subpack_commit": "50c7b71a6a224734cc9b21963c6d1926816a97f1",
-    "ultralytics": "8.4.154",
-    "llama_cpp_bundle": "Ollama portable 0.34.1",
-    "pytorch": "2.14.0+cu130",
-    "insightface": "2.0",
-    "onnxruntime": "1.30.0"
+    "files": [
+      {
+        "member": "genderage.onnx",
+        "path": "models/insightface/models/buffalo_l/genderage.onnx",
+        "bytes": 1322532,
+        "sha256": "4fde69b1c810857b88c64a335084f1c3fe8f01246c9a191b48c7bb756d6652fb"
+      },
+      {
+        "member": "2d106det.onnx",
+        "path": "models/insightface/models/buffalo_l/2d106det.onnx",
+        "bytes": 5030888,
+        "sha256": "f001b856447c413801ef5c42091ed0cd516fcd21f2d6b79635b1e733a7109dbf"
+      },
+      {
+        "member": "det_10g.onnx",
+        "path": "models/insightface/models/buffalo_l/det_10g.onnx",
+        "bytes": 16923827,
+        "sha256": "5838f7fe053675b1c7a08b633df49e7af5495cee0493c7dcf6697200b85b5b91"
+      },
+      {
+        "member": "1k3d68.onnx",
+        "path": "models/insightface/models/buffalo_l/1k3d68.onnx",
+        "bytes": 143607619,
+        "sha256": "df5c06b8a0c12e422b2ed8947b8869faa4105387f199c477af038aa01f9a45cc"
+      },
+      {
+        "member": "w600k_r50.onnx",
+        "path": "models/insightface/models/buffalo_l/w600k_r50.onnx",
+        "bytes": 174383860,
+        "sha256": "4c06341c33c2ca1f86781dab0e829f88ad5b64be9fba56e56bc9ebdefc619e43"
+      }
+    ]
   }
 }

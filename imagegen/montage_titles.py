@@ -589,13 +589,20 @@ def motion(title, time_ms):
 
 def _blur_glass(result, x, y, width, height, opacity, unit, cp):
     import numpy as np
-    from cupyx.scipy.ndimage import gaussian_filter
+    from .components import cpu_render
+    if cpu_render.get():
+        from PIL import ImageFilter
+    else:
+        from cupyx.scipy.ndimage import gaussian_filter
 
     sigma = 6.0 * unit
     border = round(3 * sigma)
     left, top = max(0, x-border), max(0, y-border)
     region = result[top:y+height+border, left:x+width+border].astype(cp.float32)
-    blurred = gaussian_filter(region, (sigma, sigma, 0), mode='nearest', truncate=3)
+    if cpu_render.get():
+        blurred = np.asarray(Image.fromarray(region.astype(np.uint8)).filter(ImageFilter.GaussianBlur(sigma)), dtype=np.float32)
+    else:
+        blurred = gaussian_filter(region, (sigma, sigma, 0), mode='nearest', truncate=3)
     mask = _glass_mask(width, height, round(23 * unit))
     alpha = cp.asarray(np.asarray(mask))[:, :, None] * (opacity / 255)
     section = result[y:y+height, x:x+width]
@@ -646,7 +653,8 @@ class TitleOverlay:
         from .gpu_pixels import cuda
         from .montage_title_styles import unit
 
-        cp = cuda()
+        from .components import cpu_render
+        cp = np if cpu_render.get() else cuda()
         style = title_style(title)
         if index not in self.cached:
             base, ink, x, y = _art(title['kind'], title['text'], title['subtitle'], style, self.size)
@@ -657,10 +665,11 @@ class TitleOverlay:
         height, width = art.shape[:2]
         x += math.floor(pose.x * scale + pose.frame_x * self.size[0] + .5)
         y = min(y + math.floor(pose.y * scale + .5), self.size[1] - height)
-        result = frame.copy() if isinstance(frame, cp.ndarray) else cp.asarray(np.asarray(frame))
+        result = (np.array(frame) if cpu_render.get() else
+                  frame.copy() if isinstance(frame, cp.ndarray) else cp.asarray(np.asarray(frame)))
         if style == 'glass' and title['kind'] != 'documentary':
             _blur_glass(result, x, y, width, height, pose.opacity, scale, cp)
         _blend_plate(result, art, x, y, pose.opacity, int(width * pose.width), int(height * pose.height), cp)
         if ink is not None:
             _blend_plate(result, ink, x, y, pose.opacity * pose.ink_opacity, int(width * pose.ink_width), height, cp)
-        return result
+        return Image.fromarray(result) if cpu_render.get() else result

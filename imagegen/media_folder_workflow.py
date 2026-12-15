@@ -99,7 +99,7 @@ class MediaFolderWorkflow:
             if not (imported+reused):
                 raise DomainError('Не удалось прочитать файлы из папки. Подробности приведены в списке ошибок.')
             job=self.service.media_analysis.start_job(pid)
-            self._update(jid,step='analyzing',analysis_job_id=job['id'],progress=.45,message='Анализирую материалы локальной Qwen3-VL…')
+            self._update(jid,step='analyzing',analysis_job_id=job['id'],progress=.45,message='Собираю метаданные. Визуальная проверка не выполняется…')
             while job['state'] in ('queued','running'):
                 time.sleep(.5)
                 job=self.service.media_analysis.get_job_status(pid,job['id'])

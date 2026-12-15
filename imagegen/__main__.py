@@ -31,6 +31,13 @@ def main():
         server = make_server(app, args.port)
         instance.record_port(server.server_port)
         app.worker.start(interrupted=interrupted)
+        update_shutdown = threading.Event()
+        try:
+            updates = app.update_manager()
+        except (OSError, ValueError):
+            logging.warning('Could not initialize FrameForge update checks')
+        else:
+            threading.Thread(target=updates.run_daily, args=(update_shutdown,), daemon=True).start()
         url = f'http://127.0.0.1:{server.server_port}'
         print(f'Image Generator: {url}', flush=True)
         if args.open:
@@ -45,6 +52,7 @@ def main():
         finally:
             from .studio_processes import stop_children
 
+            update_shutdown.set()
             stop_children()
             app.worker.stop()
             app.runtime.stop_all()

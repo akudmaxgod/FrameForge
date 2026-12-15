@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name FrameForge Flow Bridge (new)
 // @namespace frameforge.local.bridge
-// @version 0.1.153
+// @version 0.1.154
 // @match https://flow.google.com/project/*
 // @match https://flow.google.com/u/*/project/*
 // @grant GM_xmlhttpRequest
@@ -17,7 +17,7 @@
  'use strict';
  const CHANNEL='frameforge.bridge.v1';
  const STORE='ff-flow-v1-state';
- const BUILD='frameforge-userscript/0.1.151';
+ const BUILD='frameforge-userscript/0.1.154';
  // Flow adds /u/N when a Google account is selected. Resolve the project by
  // its route, never by a fixed segment (which would bind every account to N).
  const getFlowProjectId=(pathname=location.pathname)=>
@@ -3305,6 +3305,7 @@
   }
   return false;
  }
+ let announcedTool = null;
  async function heartbeat(claimAdapter=false,isCancelled=()=>false) {
   while(claimAdapter&&heartbeatBusy&&!isCancelled())await new Promise(resolve=>setTimeout(resolve,100));
   if(heartbeatBusy||isCancelled())return;
@@ -3313,6 +3314,11 @@
   try {
    const flowProject=getFlowProjectId();
    if(!flowProject)return {owns_adapter:false,reason:'Откройте проект Google Flow для подключения моста.'};
+   const toolPath=location.pathname.match(/(?:^|\/)project\/[A-Za-z0-9_-]+\/tool\/[A-Za-z0-9_-]+\/?$/)?.[0];
+   if(peer&&toolPath&&announcedTool!==toolPath){
+    await api('POST','/api/bridge/v1/discover-tool',{path:toolPath});
+    announcedTool=toolPath;
+   }
    const {project_id}=await api('GET','/api/projects/current');
    if(!project_id)return {owns_adapter:false,reason:'В FrameForge нет доступного проекта. Создайте или импортируйте проект, затем нажмите «Проверить связь».'};
    if(isCancelled())return;

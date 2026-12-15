@@ -486,7 +486,7 @@ class MontageVoiceFit:
         python=self.base/'backends/voice-venv'/('Scripts/python.exe' if os.name=='nt' else 'bin/python')
         model=self.base/'models/voice/turbo'
         if not python.is_file() or not all((model/p).is_file() for p in ('model.bin','config.json','tokenizer.json')):
-            raise DomainError('Локальное распознавание речи не установлено. Запустите InstallVoice.ps1.',503)
+            raise DomainError('Нужен компонент «Голос» (около 1,8 ГБ моделей). Установите его в «Настройки → Компоненты».', 503)
         story_path.write_text(story,encoding='utf-8')
         with (directory/'recognition.log').open('w',encoding='utf-8') as log:
             process=spawn([str(python),'-m','imagegen.voice_asr','--audio',str(self.service.root/asset['path']),

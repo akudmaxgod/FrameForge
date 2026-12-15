@@ -149,6 +149,7 @@ def public_settings(settings, root=None):
     deepseek_key_configured = bool(settings.get('deepseek_api_key') or os.environ.get('DEEPSEEK_API_KEY'))
     result = dict(settings)
     result['deepseek_api_key'] = ''
+    result['google_api_key'] = ''
     result['deepseek_key_configured'] = deepseek_key_configured
     if root:
         from .stock_secrets import is_pixabay_key_configured
@@ -440,8 +441,9 @@ class Service:
                     'unet': 'flux-2-klein-4b-Q4_K_M.gguf', 'clip': 'Qwen3-4B-Q4_K_M.gguf',
                     'vae': 'flux2-klein-vae.safetensors', 'width': 1024, 'height': 576,
                     'job_timeout_seconds': 1800,
-                    'image_backend': 'comfy',
-                    'local_image_generation_enabled': True,
+                    'image_backend': 'flow',
+                    'local_image_generation_enabled': False,
+                    'gemini_visual_review': False,
                     'flow_project_url': '',
                     'flow_backup_project_url': '',
                     'flow_image_model': '🍌 Nano Banana 2',
@@ -459,6 +461,9 @@ class Service:
             if 'ollama_url' in saved and 'text_url' not in saved:
                 saved['text_url'] = defaults['text_url']
             settings = {**defaults, **{key: value for key, value in saved.items() if key in defaults}}
+            settings['local_image_generation_enabled'] = False
+            if settings['image_backend'] == 'comfy':
+                settings['image_backend'] = 'flow'
             # Migrate old text-backend values to deepseek
             if settings.get('text_backend') in ('local', 'hybrid', 'groq', 'nvidia', 'flow', None):
                 settings['text_backend'] = 'deepseek'
@@ -491,6 +496,8 @@ class Service:
             if key in values:
                 settings[key] = values[key]
         JsonHTTP(settings['comfy_url'])
+        if 'gemini_visual_review' in values:
+            settings['gemini_visual_review'] = values['gemini_visual_review'] is True
         for key in ('unet', 'clip', 'vae', 'pollinations_model', 'google_api_key', 'google_extra_api_keys', 'google_model', 'google_text_model', 'flow_project_url', 'flow_backup_project_url', 'flow_image_model', 'deepseek_api_key', 'deepseek_model'):
             if key in settings and (not isinstance(settings[key], str) or len(settings[key]) > 2000):
                 raise DomainError(f'Неверное значение для {key}.')

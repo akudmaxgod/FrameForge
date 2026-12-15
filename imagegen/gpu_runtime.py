@@ -25,4 +25,5 @@ def prepare_dlls():
         if root.is_dir() and os.name=='nt':
             for path in root.glob('*/bin'):
                 _dll_handles.append(os.add_dll_directory(str(path)))
+                os.environ['PATH']=str(path)+os.pathsep+os.environ.get('PATH','')
 

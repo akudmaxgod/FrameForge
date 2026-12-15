@@ -416,8 +416,8 @@ def stage(analysis,story,*,api_key=None,client=None,cache=None,progress=None,loc
                         if can_generate_locally:
                             paid_messages=[{'role':'system','content':PROMPT+schema_text},{'role':'user','content':json.dumps(payload,ensure_ascii=False,separators=(',',':'))}]
                             permit=None
-                            if attempt==0 and not cached_recovery and hasattr(local_review,'authorize_extra_pass') and not getattr(local_review,'prefer_local',False):
-                                if progress:progress('Дополнительный платный проход ожидает подтверждения. Через 60 секунд продолжит Qwen.',72)
+                            if hasattr(local_review,'authorize_extra_pass'):
+                                if progress:progress('Дополнительный платный проход ожидает подтверждения. Черновик сохранится, если проход не подтверждён.',72)
                                 permit=local_review.authorize_extra_pass(paid_messages,Plan,key)
                             if permit is not None:
                                 paid_client=None
@@ -429,7 +429,7 @@ def stage(analysis,story,*,api_key=None,client=None,cache=None,progress=None,loc
                                 finally:
                                     if paid_client is not None:paid_client.close()
                             if candidate is None:
-                                if progress:progress(f'Локальная Qwen: постановка {remaining[0]["n"]}–{remaining[-1]["n"]}; без DeepSeek',72)
+                                if progress:progress(f'Постановка {remaining[0]["n"]}–{remaining[-1]["n"]}',72)
                                 try:candidate=local_review.generate_plan(payload,Plan)
                                 except AnalysisError as error:
                                     if hasattr(error,'science_review'):
@@ -438,7 +438,7 @@ def stage(analysis,story,*,api_key=None,client=None,cache=None,progress=None,loc
                                     raise
                         else:
                             if cached_recovery:raise AnalysisError('Восстановление остановлено без дополнительных запросов DeepSeek: для следующего фрагмента нет сохранённого плана. Проверенные сцены и локальные исправления сохранены.')
-                            if client is None:raise AnalysisError('Для научной постановки нужна локальная Qwen. DeepSeek ограничен двумя проходами разбора; дополнительный запрос заблокирован.')
+                            if client is None:raise AnalysisError('Для дополнительной научной постановки нужно подтвердить запрос DeepSeek.')
                             candidate=client.ask_json([{'role':'system','content':PROMPT+schema_text},{'role':'user','content':json.dumps(payload,ensure_ascii=False,separators=(',',':'))}],Plan,stats,phase='C',script_hash=key)
                     candidate=normalize_relations(candidate,registry,remaining,working)
                     proposed.update({a.key:a for a in candidate.assets if a.key not in working})
@@ -465,7 +465,7 @@ def stage(analysis,story,*,api_key=None,client=None,cache=None,progress=None,loc
                     if good_frames and not getattr(candidate,'_locally_reviewed',False):
                         review_client=client
                         if resume_candidate is not None or local_review is not None:
-                            if local_review is None:raise AnalysisError('Сохранённый план исправлен локально. Для повторной проверки подключите локальную Qwen. Дополнительные запросы DeepSeek заблокированы.')
+                            if local_review is None:raise AnalysisError('Сохранённый план исправлен локально. Для повторной проверки нужно подтвердить дополнительный проход DeepSeek.')
                             review_client=local_review
                         if progress:progress(f'Научпоп: проверка смысла {good_frames[0]["n"]}–{good_frames[-1]["n"]}',78)
                         review=review_client.ask_json([{'role':'system','content':REVIEW_PROMPT+review_schema},{'role':'user','content':json.dumps({'renderer_architecture':{'native_experiments':'Строка с настоящими читаемыми словами из elements, например ДОМ РЕКА ЛЕС МОСТ, является ПОЛНОЦЕННОЙ СТРОКОЙ опыта чтения. Это правильный локальный объект, НЕ дублирование narration. Не заменяй его Flow-asset с буквами: генерация букв в assets запрещена. Метки креста и точки также намеренно локальные. Изображать физическое закрытие глаза на экране необязательно, если зрителю даётся короткая команда выполнить это самому. Не требуй числовой шкалы реальных сантиметров на экране.','illustrative_scope':'Условная иллюстрация метода или типичного объекта допустима, если она не выдаётся за историческое фото, конкретную запись измерений или новый научный факт. Не требуй, чтобы narration буквально перечисляла чашку/прибор/позу, если это нейтральная иллюстративная обстановка. Не требуй доказать каждое озвученное слово на одном изображении: кадр может сопровождать часть мысли, если не противоречит остальному.','allowed_functions':['structure','mechanism','factors','comparison','instruction','analogy','observation','summary','transition'],'visual_first':'Визуал занимает кадр. headline/caption/focus — скрытые редакторские поля. Весь narration уже звучит: НЕ требуй повторить его текстом, в том числе в подписях сравнения.','comparison':'layout=comparison ГАРАНТИРУЕТ две картинки одновременно бок о бок; labels под каждой. Пустой elements корректен и не препятствует сравнению.','local_elements':'elements, nodes и edges рисуются КОДОМ локально. Flow получает ТОЛЬКО assets.subject/view/state. Текст, точки, стрелки и схемы в elements НЕ требуют от Flow ничего и являются правильным форматом.','process':'Схематичный process намеренно имеет 0 assets: nodes/edges уже являются его визуальным носителем. Не требуй буквальную фотографию для схемы.','capacity':'Максимум 2 иллюстрации. Не предлагай три изображения для одного кадра.','review_standard':'Ищи смысловые противоречия и невыполнимые задания. Не требуй показать измерение/доказательство каждого факта, если он уже дан исходным текстом: число можно написать в подписи, а орган показать без семи отдельных меток. Не отмечай допустимый синоним как изменение уверенности без конкретной разницы значения. Статичное пояснение и условная схема допустимы; выдуманные данные под видом измеренных — нет.'},'context':story[max(0,good_frames[0]['source_start']-900):min(len(story),good_frames[-1]['source_end']+900)],'frames':good_frames,'shots':[review_shot(s) for s in good_shots],'assets':[a.model_dump() for key,a in merged.items() if key in {k for shot in good_shots for k in shot.asset_keys+([shot.support_asset_key] if shot.support_asset_key else [])}]},ensure_ascii=False)}],Review,stats,phase='C',script_hash=key+'-review')

@@ -25,6 +25,11 @@ from .script_analysis.errors import AnalysisError
 log = logging.getLogger(__name__)
 
 
+
+# People/face/hand counting with YOLO is off: Flow rarely miscounts, and the
+# PyTorch detector is not installed any more. Counts are checked by eye.
+PEOPLE_COUNT_CHECKS = False
+
 class ContentRejectedError(DomainError):
     """A generated image violates a concrete project constraint."""
 
@@ -609,7 +614,6 @@ class Worker:
             if project.get('visual_format')=='science_atlas':
                 from .science_local_repair import LocalScienceReview
                 local_review = LocalScienceReview(self.service)
-                local_review.prefer_local = snapshot.get('science_resume') is True
                 stage_options['local_review'] = local_review
                 if project.get('science_profile') == 'documentary':
                     stage_options['science_profile'] = 'documentary'
@@ -1009,6 +1013,7 @@ class Worker:
         from insightface.app import FaceAnalysis
         from pathlib import Path
         candidates = [
+            Path(__file__).resolve().parent.parent / 'models' / 'insightface',
             self.service.root / 'models' / 'insightface',
             self.service.root / 'data' / 'models' / 'insightface',
             Path(__file__).resolve().parent.parent / 'data' / 'models' / 'insightface',
@@ -1493,6 +1498,8 @@ class Worker:
         return review
 
     def _review_scene_geometry(self, snapshot, image):
+        if not PEOPLE_COUNT_CHECKS:
+            return None
         from .composition_review import record_population_review
         counts, errors = {}, []
         for key, detector in (('faces', self._detected_face_count),
@@ -1537,8 +1544,9 @@ class Worker:
                 # run after the frame is saved. The UI shows warnings only for
                 # needs_review/unverified, so 'pending' stays silent until completion.
                 reason = 'Проверка выполняется в фоне после сохранения кадра.'
-                snapshot['composition_review'] = {'status': 'pending', 'enforcement': 'advisory',
-                                                  'method': 'yolo_geometry', 'reason': reason}
+                if PEOPLE_COUNT_CHECKS:
+                    snapshot['composition_review'] = {'status': 'pending', 'enforcement': 'advisory',
+                                                      'method': 'yolo_geometry', 'reason': reason}
                 snapshot['identity_review'] = {'status': 'pending', 'enforcement': 'advisory',
                                                'method': 'reference_face_similarity', 'reason': reason}
                 snapshot['advisory_review_pending'] = True
@@ -1574,11 +1582,12 @@ class Worker:
         except Exception as error:
             log.warning('Deferred advisory review failed (%s)', type(error).__name__)
             reason = 'Фоновая проверка не завершена. Кадр сохранён; проверьте состав и героев визуально.'
-            snapshot['composition_review'] = {'status': 'unverified', 'enforcement': 'advisory',
-                                              'method': 'yolo_geometry', 'reason': reason}
+            if PEOPLE_COUNT_CHECKS:
+                snapshot['composition_review'] = {'status': 'unverified', 'enforcement': 'advisory',
+                                                  'method': 'yolo_geometry', 'reason': reason}
             snapshot['identity_review'] = {'status': 'unverified', 'enforcement': 'advisory',
                                            'method': 'reference_face_similarity', 'reason': reason}
-        review = {key: snapshot.get(key) for key in ('composition_review', 'identity_review')}
+        review = {key: snapshot[key] for key in ('composition_review', 'identity_review') if key in snapshot}
         # Merge only the two review keys into every row that shares this asset, so
         # concurrent snapshot changes made meanwhile are not overwritten.
         with self.service.db.transaction() as connection:
@@ -1613,7 +1622,9 @@ class Worker:
             else:
                 marker_scene_review(snapshot,image)
             return
-        if generation['purpose'] == 'casting':
+        # People/hand counts run only with PEOPLE_COUNT_CHECKS; the reference
+        # identity check below always runs.
+        if PEOPLE_COUNT_CHECKS and generation['purpose'] == 'casting':
             faces = self._detected_face_count(image)
             if faces != 1:
                 raise ContentRejectedError('Референс персонажа должен содержать ровно одно лицо без посторонних людей. Кадр не принят.')
@@ -1625,7 +1636,7 @@ class Worker:
         # A profile, a person seen from behind, or a tight close-up may hide
         # one of those signals, therefore absence is not a failure. Any
         # detector finding *more* humans than declared is a concrete error.
-        if generation['purpose'] not in ('casting', 'scene') and (snapshot.get('uninhabited') or exact_people_count and expected_people):
+        if PEOPLE_COUNT_CHECKS and generation['purpose'] not in ('casting', 'scene') and (snapshot.get('uninhabited') or exact_people_count and expected_people):
             # Face detection is useful for story frames but produces false
             # positives on lamps, curtains and decor in empty interiors.
             # A location reference still rejects a detected full person;
@@ -1649,9 +1660,9 @@ class Worker:
             # blank landscape for a human scene.
             if exact_people_count and expected_people and max(faces, people) < expected_people:
                 raise ContentRejectedError('Не удалось подтвердить нужное число людей в сцене. Кадр не принят.')
-        if generation['purpose'] == 'location' and self._detected_hand_count(image):
+        if PEOPLE_COUNT_CHECKS and generation['purpose'] == 'location' and self._detected_hand_count(image):
             raise ContentRejectedError('В референсе локации найдены лишние руки или части тела. Кадр не принят.')
-        if generation['purpose'] != 'scene' and exact_people_count and expected_people and self._detected_hand_count(image) > expected_people * 2:
+        if PEOPLE_COUNT_CHECKS and generation['purpose'] != 'scene' and exact_people_count and expected_people and self._detected_hand_count(image) > expected_people * 2:
             raise ContentRejectedError('В кадре найдено больше рук, чем допускает состав персонажей. Кадр не принят.')
         if generation['purpose'] == 'scene':
             self._review_scene_identity(snapshot, image)

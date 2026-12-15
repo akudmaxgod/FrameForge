@@ -15,6 +15,13 @@ from imagegen.worker import Worker
 from tests.helpers import project_with_rendered_scene, png
 
 
+
+# These tests cover the optional people/hand counter, which is off by default.
+from unittest import mock as _people_mock
+_people_counts = _people_mock.patch('imagegen.worker.PEOPLE_COUNT_CHECKS', True)
+def setUpModule(): _people_counts.start()
+def tearDownModule(): _people_counts.stop()
+
 class DeferredAdvisoryReviewTests(unittest.TestCase):
     def setUp(self):
         self.temp_dir = tempfile.mkdtemp(prefix='ff_deferred_review_')

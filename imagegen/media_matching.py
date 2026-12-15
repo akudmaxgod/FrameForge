@@ -441,137 +441,6 @@ def extract_video_keyframes(
         cap.release()
 
 
-def verify_candidate_with_qwen(service, phrase, segment, keyframe_path=None):
-    from .media_analysis import LlamaServerManager
-    manager = LlamaServerManager.get_manager(service)
-    with manager.inference_lock:
-        return _verify_candidate_with_qwen(service, phrase, segment, keyframe_path)
-
-
-def _verify_candidate_with_qwen(
-    service,
-    phrase: str,
-    segment: Dict[str, Any],
-    keyframe_path: Optional[str] = None
-) -> Dict[str, Any]:
-    """
-    Performs critical contextual and visual verification of a candidate segment
-    against a script narration phrase using the local Qwen3-VL model.
-    """
-    system_prompt = (
-        "Ты профессиональный видеоредактор и супервайзер монтажа кино. "
-        "Твоя задача — строго и критически проверить, подходит ли видеоматериал в качестве вставки "
-        "под закадровую фразу сценария.\n"
-        "ПРАВИЛА ОЦЕНКИ:\n"
-        "1. Проверяй соответствие ДЕЙСТВИЯ, а не только субъекта: если сценарий требует, чтобы дракон ЛЕТЕЛ над лесом, "
-        "а в материале дракон СПИТ в пещере — это НЕ подходит ('rejected').\n"
-        "2. Проверяй ОБЯЗАТЕЛЬНЫЕ СИМПТОМЫ и детали: если сценарий требует сыпь на руках, а в материале просто температура/лихорадка "
-        "без видимой сыпи — это НЕ подходит ('rejected') или требует проверки ('needs_review').\n"
-        "3. Если материал в целом по теме, но ключевое действие или деталь не совпадают в точности — ставь 'needs_review'.\n"
-        "4. Ставь 'matched' ТОЛЬКО когда и субъект, и ключевое действие/состояние прямо соответствуют фразе.\n\n"
-        "Ответь строго JSON-объектом:\n"
-        "{\n"
-        '  "status": "matched" | "needs_review" | "rejected",\n'
-        '  "status_label": "подходит" | "нужна проверка" | "совпадение не найдено",\n'
-        '  "reason": "Краткая причина на русском, до 12 слов"\n'
-        "}"
-    )
-
-    dominant = segment.get("dominant_subject", "")
-    summary = segment.get("analysis_summary", "")
-    actions = segment.get("actions", [])
-    objects = segment.get("objects", [])
-    mandatory = segment.get("mandatory_details") or []
-    forbidden = segment.get("forbidden_substitutions") or []
-    role = segment.get("requested_role") or "exact"
-    entities = segment.get("subject_entities") or []
-
-    constraints_lines = []
-    if role:
-        constraints_lines.append(f"- Требуемая роль материала: {role}")
-    if entities:
-        ent_str = ", ".join(entities) if isinstance(entities, list) else str(entities)
-        constraints_lines.append(f"- Упомянутые сущности: {ent_str}")
-    if mandatory:
-        mand_str = ", ".join(mandatory) if isinstance(mandatory, list) else str(mandatory)
-        constraints_lines.append(f"- Обязательные детали/симптомы: {mand_str}")
-    if forbidden:
-        forb_str = ", ".join(forbidden) if isinstance(forbidden, list) else str(forbidden)
-        constraints_lines.append(f"- Запрещённые подмены: {forb_str}")
-
-    constraints_text = "\n".join(constraints_lines)
-    if constraints_text:
-        constraints_block = f"\nКритерии и ограничения:\n{constraints_text}\n"
-    else:
-        constraints_block = ""
-
-    user_text = (
-        f"Фраза сценария:\n«{phrase}»\n{constraints_block}\n"
-        f"Описание кандидата из библиотеки:\n"
-        f"- Главный объект: {dominant}\n"
-        f"- Действия в кадре: {actions}\n"
-        f"- Объекты: {objects}\n"
-        f"- Краткое описание: {summary}\n"
-    )
-
-    raw_paths = json.loads(segment.get('keyframe_paths_json') or '[]') or ([keyframe_path] if keyframe_path else [])
-    paths = []
-    for p in raw_paths:
-        plow = str(p).lower()
-        if plow.endswith(('.mp4', '.mov', '.avi', '.mkv', '.webm')):
-            ext_frames = extract_video_keyframes(p)
-            paths.extend(ext_frames)
-        else:
-            paths.append(p)
-
-    user_content = [{'type': 'text', 'text': user_text + '\nПроверь соответствие всей непрерывной вставки, а не одного удачного кадра. Ниже кадры в начале, середине и конце выбранного интервала.'}]
-    if not paths:
-        raise ValueError('Нет кадров выбранного интервала для визуальной проверки.')
-    for path in paths[:3]:
-        uri = service.media_analysis._prepare_image_payload(path)
-        user_content.append({'type': 'image_url', 'image_url': {'url': uri}})
-
-    payload = {
-        "model": "qwen3-vl",
-        "messages": [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_content}
-        ],
-        "temperature": 0.1,
-        "max_tokens": 512,
-        "response_format": {"type": "json_object"}
-    }
-
-    from .media_analysis import LlamaServerManager
-    mgr = LlamaServerManager.get_manager(service)
-    mgr.ensure_running()
-
-    data = json.dumps(payload).encode("utf-8")
-    req = urllib.request.Request(
-        f"http://127.0.0.1:{mgr.port}/v1/chat/completions",
-        data=data,
-        headers={"Content-Type": "application/json"}
-    )
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        res = json.loads(resp.read().decode("utf-8"))
-
-    raw = res["choices"][0]["message"]["content"]
-    content = json.loads(raw)
-    status = content.get("status", "needs_review")
-    if status not in ("matched", "needs_review", "rejected"):
-        status = "needs_review"
-    label_map = {
-        "matched": "подходит",
-        "needs_review": "нужна проверка",
-        "rejected": "совпадение не найдено"
-    }
-    return {
-        "status": status,
-        "status_label": content.get("status_label") or label_map[status],
-        "reason": content.get("reason", "Проверено локальной моделью Qwen3-VL.")
-    }
-
-
 class MediaMatching:
     def __init__(self, service):
         self.service = service
@@ -764,9 +633,9 @@ class MediaMatching:
 
             scored_candidates.sort(key=lambda x: x[0], reverse=True)
 
-            # 2. Deep contextual verification of top candidates using local Qwen3-VL
+            # 2. Text and metadata can suggest a clip for manual review.
             for candidate, (score, seg, pre_eval) in enumerate(scored_candidates[:3], 1):
-                stage = 'Сверяю сохранённое описание' if quick else 'Проверяю кандидата в Qwen3-VL'
+                stage = 'Сверяю описание и метаданные'
                 self._report(project_id, candidate=candidate, stage=stage)
                 if seg.get('media_type')=='video' and clip['duration_ms']<2500:continue
                 try:seg=source_window(self.service,seg,clip['duration_ms'])
@@ -774,46 +643,10 @@ class MediaMatching:
                     logger.warning('Cannot prepare full-segment source: %s',error)
                     continue
                 if seg is None:continue
-                if quick:
-                    best_candidate, best_eval = seg, pre_eval
-                    break
-                if self.service:
-                    try:
-                        keyframes = json.loads(seg.get("keyframe_paths_json") or "[]")
-                        kf_path = next(iter(keyframes), None) or seg.get("thumbnail_path")
-                        qwen_eval = verify_candidate_with_qwen(self.service, phrase, seg, kf_path)
-                        eval_res = qwen_eval
-                        if pre_eval["status"] == "needs_review" and "геро" in pre_eval.get("reason", "").lower() and eval_res["status"] == "matched":
-                            eval_res = copy.deepcopy(pre_eval)
-                    except Exception as e:
-                        verification_errors += 1
-                        self._report(project_id, verification_errors=verification_errors)
-                        logger.warning("Qwen verification fallback: %s", e)
-                        eval_res = copy.deepcopy(pre_eval)
-                        if eval_res.get("status") == "matched":
-                            eval_res["status"] = "needs_review"
-                            eval_res["status_label"] = "нужна проверка"
-                            eval_res["reason"] = (
-                                f"Тематическое совпадение: общая атмосфера «{seg.get('dominant_subject', '')[:50]}» перекликается со сценой, "
-                                f"но визуальная проверка моделью недоступна ({type(e).__name__}); требуется подтверждение оператора."
-                            )
-                else:
-                    eval_res = copy.deepcopy(pre_eval)
-                    if eval_res.get("status") == "matched":
-                        eval_res["status"] = "needs_review"
-                        eval_res["status_label"] = "нужна проверка"
-                        eval_res["reason"] = (
-                            f"Тематическое совпадение: материал «{seg.get('dominant_subject', '')[:50]}» перекликается со сценой, "
-                            "но визуальная верификация не выполнялась; требуется подтверждение оператора."
-                        )
-
-                if eval_res["status"] == "matched":
-                    best_candidate = seg
-                    best_eval = eval_res
-                    break
-                elif eval_res["status"] == "needs_review" and best_candidate is None:
-                    best_candidate = seg
-                    best_eval = eval_res
+                best_candidate = seg
+                best_eval = {**pre_eval, 'status': 'needs_review', 'status_label': 'не проверено визуально',
+                             'reason': pre_eval.get('reason', '') + ' Визуальная проверка не выполнялась.'}
+                break
 
             if best_candidate and best_eval and best_eval["status"] != "rejected":
                 clip_dur = clip["duration_ms"]

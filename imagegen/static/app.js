@@ -1,5 +1,5 @@
 import {createStyleSelectorCard, openStyleGallery} from './style-gallery.mjs?v=20261031_v1';
-import {STYLE_PRESETS, MODES, titleFromStory, clampSceneCount, presetForStyle, MAX_SCENES, SECONDS_PER_FRAME, recommendedSceneCount, storyboardTiming, countStoryWords, readingDurationSeconds} from './ui-config.mjs?v=soviet-film-20261213';
+import {STYLE_PRESETS, MODES, titleFromStory, clampSceneCount, presetForStyle, MAX_SCENES, SECONDS_PER_FRAME, recommendedSceneCount, storyboardTiming, countStoryWords, readingDurationSeconds} from './ui-config.mjs?v=title-20261215';
 import {mountMontage} from './montage-editor.mjs?v=montage-effects-20261214';
 import {smartMotion} from './smart-motion.mjs';
 import {beginAnimationRun,animationRunProgress} from './animation-completion.mjs';
@@ -84,6 +84,7 @@ let selectedCameraMode = getInitialCameraMode();
 let selectedCameraPacing = 'steady';
 let selectedAspectRatio = '16:9';
 let draftStory = '';
+let draftTitle = '';
 let draftTarget = 12;
 let draftTargetAuto = true;
 let fixedTiming = false;
@@ -492,7 +493,7 @@ function formatDuration(seconds){if(!Number.isFinite(seconds)||seconds<0)return'
 function progressInfo(generation){if(currentSettings?.image_backend==='flow'&&generation?.purpose==='scene'&&generation?.state==='queued')return{percent:0,stage:flowBridgeStatus?.running?'Генерация в Google Flow':'Ожидает запуска в Google Flow',indeterminate:true};const fallback={queued:5,preparing:10,submitted:28,running:38,saving:96,reconciling:22,succeeded:100,failed:0,cancelled:0,resource_degraded:0};const progress=generation?.progress||{};const completed=Number(progress.analysis_completed_jobs),total=Number(progress.analysis_total_jobs);let timing='';const startedAt=progress.analysis_started_at;const elapsed=typeof startedAt==='number'&&Number.isFinite(startedAt)&&startedAt>0?Math.max(0,Date.now()/1000-startedAt):Number(progress.elapsed_seconds)||0;if(Number.isFinite(total)&&total>0){timing=`Обработано ${Math.min(completed,total)} из ${total} · прошло ${formatDuration(elapsed)}`;}else if(generation?.purpose==='analysis'&&elapsed>0){timing=`Прошло ${formatDuration(elapsed)}`;}const remaining=progress.estimated_remaining_seconds;if(typeof remaining==='number'&&Number.isFinite(remaining)&&remaining>=0)timing+=`${timing?' · ':''}осталось примерно ${formatDuration(remaining)}`;else if(generation?.purpose==='analysis'&&!['succeeded','failed','cancelled'].includes(generation?.state))timing+=`${timing?' · ':''}время до завершения уточняется`;return{percent:Math.max(0,Math.min(100,Number(progress.percent??fallback[generation?.state]??0))),stage:progress.stage||labels[generation?.state]||'Подготовка',timing,indeterminate:Boolean(progress.indeterminate)};}
 function progressMeter(generation,compact=false){const info=progressInfo(generation),wrap=el('div',undefined,'progress-meter'+(compact?' compact':'')+(info.indeterminate?' indeterminate':''));wrap.style.margin=compact?'9px 0 3px':'10px 0';const copy=el('div',info.indeterminate?info.stage:`${info.stage} · ${info.percent}%`,'progress-copy');copy.style.cssText='color:#cbd1e0;font-size:12px;margin-bottom:4px';const track=el('div',undefined,'progress-track'),value=el('span');track.style.cssText='height:8px;overflow:hidden;border-radius:999px;background:#252b40;border:1px solid #343b52';value.style.cssText=`display:block;height:100%;min-width:5px;border-radius:inherit;background:linear-gradient(90deg,#6d3dd4,#af7bff);transition:width .5s ease;width:${info.indeterminate?45:info.percent}%`;if(info.indeterminate)value.style.opacity='.82';track.append(value);wrap.append(copy,track);if(info.timing){const timing=el('div',info.timing,'muted');timing.style.cssText='font-size:11px;margin-top:5px';wrap.append(timing);}return wrap;}
 function renderOperationProgress(){const active=project?.generations.filter(isActiveGeneration)||[];if(!active.length)return;const latest=active[active.length-1],box=el('section',undefined,'operation-progress');box.dataset.testid='operation-progress';box.style.cssText='margin:0 0 16px;padding:15px 17px;border:1px solid #5b438d;border-radius:14px;background:linear-gradient(120deg,#17142b,#101522);box-shadow:0 8px 28px #0004';const info=progressInfo(latest),hint=el('small',info.indeterminate?'Ожидается ответ внешней модели.':'Процент меняется после фактически завершённого этапа или пакета.');hint.style.cssText='display:block;margin-top:7px;color:#929bb3;font-size:12px';box.append(el('strong',active.length>1?`В работе задач: ${active.length}`:'Выполняется действие'),progressMeter(latest),hint);main.append(box);}
-function modal(title){const body=document.querySelector('#editor-body');body.replaceChildren(el('h2',title));if(!dialog.open)dialog.showModal();return body;}
+function modal(title){const body=document.querySelector('#editor-body');body.classList.remove('ff-setup');body.replaceChildren(el('h2',title));if(!dialog.open)dialog.showModal();return body;}
 function field(label,value='',type='input'){const box=el('label'),input=el(type);box.append(el('span',label),input);input.value=value;return{box,input};}
 function image(assetId,alt='Результат генерации'){const img=el('img');img.src='/api/assets/'+assetId;img.alt=alt;img.loading='lazy';return img;}
 async function refreshSessionToken(){
@@ -539,6 +540,18 @@ function flowBridgeConnectionLabel(bridge,status=bridge.status){
   const slots=bridge.image_concurrency||1;
   return `● Flow · кадров одновременно ${slots}${bridge.running?' · генерирует':''}${status?' · '+status:''}`;
 }
+const SHARED_FLOW_TOOL='https://flow.google.com/shared/tool/f277530d-0b32-4a1e-83ed-c8e2d684dab8';
+const FLOW_TOOL_HINT='Добавьте инструмент в свой аккаунт, затем откройте его в своём проекте Google Flow.';
+function openFlowBridge(){
+  // Open synchronously so an asynchronous state read never triggers the popup blocker.
+  const configured=currentSettings?.flow_project_url?.trim();
+  window.open(configured?flowToolURL(configured).href:SHARED_FLOW_TOOL,'_blank','noopener');
+  if(!configured)showNotice(FLOW_TOOL_HINT);
+}
+// Science/documentary formats and the two-layer foreground are paused: new
+// projects use the standard storyboard and the choices are not shown.
+const EXPERIMENTAL_FORMATS=false;
+function draftVisualFormat(){return EXPERIMENTAL_FORMATS?getSavedItem('frameforge-visual-format','standard'):'standard';}
 function flowToolURL(value){
   try{
     const url=new URL(value);
@@ -655,24 +668,22 @@ function attachDragAndDrop(element, uploadEndpoint, successMessage='Изобра
 
 async function refreshChannels(includeArchived=false){try{channelsList=await api('/channels'+(includeArchived?'?include_archived=true':''));}catch(e){channelsList=[];}return channelsList;}
 async function listProjects(){const list=await api('/projects');projectSelect.replaceChildren();const empty=el('option','Открыть проект');empty.value='';projectSelect.append(empty);for(const item of list){const option=el('option',item.title);option.value=item.id;option.selected=item.id===current;projectSelect.append(option);}}
-function resetDraft(){current=null;project=null;view='studio';selectedSubject=null;selectedLocation=null;selectedProp=null;selectedChannelId='';draftStory='';draftTarget=12;draftTargetAuto=true;selectedPreset=getInitialPreset();selectedMode=getInitialMode();selectedCameraMode=getInitialCameraMode();selectedCameraCustom=getInitialCameraCustom();selectedCameraPacing='steady';selectedAspectRatio='16:9';projectSelect.value='';render();}
+function resetDraft(){current=null;project=null;view='studio';selectedSubject=null;selectedLocation=null;selectedProp=null;selectedChannelId='';draftStory='';draftTitle='';draftTarget=12;draftTargetAuto=true;selectedPreset=getInitialPreset();selectedMode=getInitialMode();selectedCameraMode=getInitialCameraMode();selectedCameraCustom=getInitialCameraCustom();selectedCameraPacing='steady';selectedAspectRatio='16:9';projectSelect.value='';render();}
 
 function render(){rememberAnimationDisclosures();updateAnimationCompletion();renderAnimationBudget();document.querySelectorAll('.step').forEach(item=>item.classList.toggle('active',item.dataset.view===view));if(view==='export'&&project&&montageProjectId===project.id){montageView?.updateProject(project);return;}montageRenderId++;montageView?.dispose();montageView=null;montageProjectId=null;renderControls();stopScenePreviews();main.replaceChildren();if(!project){renderWelcome();return;}if(view==='queue')renderOperationProgress();if(view==='queue')renderQueue();else if(view==='export')renderExport();else renderStudio();}
 
 const flowComposition=pid=>{
   const saved=pid&&project?.id===pid?project.flow_composition:null;
+  if(!EXPERIMENTAL_FORMATS)return saved||'standard';
   return saved||(getSavedItem('frameforge-flow-composition:'+(pid||'draft'),'standard')==='foreground'?'foreground':'standard');
 };
 const draftLayerSource=()=>getSavedItem('frameforge-flow-layer-source','from_still')==='direct'?'direct':'from_still';
 function renderControls(){controls.replaceChildren();const locked=Boolean(project);const textBackendLabel='DeepSeek Flash';
  const backendBox=el('section',undefined,'control-section');backendBox.append(sectionLabel('Движок генерации'));
  const switcher=el('div',undefined,'mode-grid');
- const backend=currentSettings?.image_backend||'comfy';
- const btnComfy=button('',async()=>{currentSettings=await api('/settings',{image_backend:'comfy'});showNotice('Выбран локальный генератор (ComfyUI)');render();},'mode-card compact'+(backend==='comfy'?' selected':''),'backend-comfy');
- btnComfy.append(el('span','🖥️'),el('strong','Локальный'));
+ const backend=currentSettings?.image_backend||'flow';
  const btnFlow=button('',async()=>{currentSettings=await api('/settings',{image_backend:'flow'});showNotice('Выбран Google Flow');render();},'mode-card compact'+(backend==='flow'?' selected':''),'backend-flow');
  btnFlow.append(el('span','🌐'),el('strong','Google Flow'));
- if(currentSettings?.local_image_generation_enabled!==false)switcher.append(btnComfy);
  switcher.append(btnFlow);
  backendBox.append(switcher);
 
@@ -719,14 +730,7 @@ function renderControls(){controls.replaceChildren();const locked=Boolean(projec
       }
       showNotice(attached?'Мост проверен и подключён к выбранному проекту ФФ.':'Flow не подтвердил команду проверки. Откройте FrameForge Bridge и нажмите «Проверить связь» в инструменте Flow.',!attached);
     },'small-button','flow-bridge-check');
-    const openFlowBtn=button('↗ Открыть FrameForge Bridge',()=>{
-      const configured=currentSettings?.flow_project_url?.trim();
-      if(!configured){
-        window.open('https://flow.google.com/project/d72dddb5-c45a-4375-8026-d3e5db47d807/tool/5f63be1c-9e20-4da7-958e-f68b20edc979','_blank','noopener');
-        return;
-      }
-      window.open(flowToolURL(configured).href,'_blank','noopener');
-    },'small-button','flow-bridge-open');
+    const openFlowBtn=button('↗ Открыть FrameForge Bridge',openFlowBridge,'small-button','flow-bridge-open');
     const configureFlowBtn=button('Настроить аккаунты Flow',configureFlowBridges,'small-button','flow-bridge-configure');
     const backupFlowURL=currentSettings?.flow_backup_project_url?.trim();
     const backupFlowBtn=backupFlowURL?button('↗ Открыть резервный мост',()=>{
@@ -818,7 +822,7 @@ function renderControls(){controls.replaceChildren();const locked=Boolean(projec
   const cameraTabs=el('div',undefined,'camera-tabs');cameraTabs.setAttribute('role','radiogroup');cameraTabs.setAttribute('aria-label','Камера');
   for(const item of CAMERA_MODES){const choice=button('',()=>{if(!locked){selectedCameraMode=item.id;saveItem(STORAGE_KEYS.cameraMode,selectedCameraMode);render();}},'camera-tab'+(cameraId===item.id?' selected':''),`camera-${item.id}`);choice.disabled=locked;choice.setAttribute('role','radio');choice.setAttribute('aria-checked',String(cameraId===item.id));choice.append(el('span',item.icon),el('small',item.name));cameraTabs.append(choice);}
   cameraBox.append(cameraTabs);if(cameraId==='custom'){const field=el('textarea');field.maxLength=1000;field.placeholder='Опишите планы и ракурсы камеры…';field.value=locked?(project.camera_custom||''):selectedCameraCustom;field.readOnly=locked;field.setAttribute('aria-label','Своя камера');field.addEventListener('input',()=>{selectedCameraCustom=field.value;if(!locked){saveItem(STORAGE_KEYS.cameraCustom,selectedCameraCustom);}});cameraBox.append(field);}controls.append(cameraBox);
-  const visualFormat=project?.science_profile||project?.visual_format||getSavedItem('frameforge-visual-format','standard');
+  const visualFormat=project?.science_profile||project?.visual_format||draftVisualFormat();
   const illustrationLibrary=['science_atlas','documentary'].includes(visualFormat);
   if(illustrationLibrary){styleBox.hidden=true;modeBox.hidden=true;cameraBox.hidden=true;}
   const formatBox=el('section',undefined,'control-section');formatBox.append(sectionLabel('Визуальная подача'));
@@ -826,6 +830,8 @@ function renderControls(){controls.replaceChildren();const locked=Boolean(projec
   formatChoice.disabled=Boolean(project);formatChoice.style.width='100%';formatChoice.onchange=()=>{saveItem('frameforge-visual-format',formatChoice.value);render();};
   const formatHelp=visualFormat==='documentary'?'Разрезы, макеты и крупные планы по смыслу озвучки. Числа и подписи можно менять прямо в кадре.':visualFormat==='science_atlas'?'Flow создаёт библиотеку иллюстраций. FrameForge собирает подписи, сравнения и схемы. Раскрытия, крупные планы, детали и схемы автоматически чередуются по смыслу сцен.':'Выберите подачу до разбора сценария.';
   formatBox.append(formatChoice,el('p',formatHelp,'mode-description'));controls.append(formatBox);
+  // Hidden while experimental; a project already made in such a format keeps its panel.
+  formatBox.hidden=!EXPERIMENTAL_FORMATS&&visualFormat==='standard';
   if(project?.visual_format==='science_atlas')formatBox.append(button('Пересобрать готовые сцены',async()=>{const r=await api(`/projects/${project.id}/science-atlas/assemble`,{});await refresh(true);showNotice(`Собрано: ${r.assembled}; ждут иллюстраций: ${r.waiting}.`);},'secondary','science-assemble'));
   const composition=el('section',undefined,'control-section');
   composition.append(sectionLabel('Движение в сценах'));
@@ -853,6 +859,7 @@ function renderControls(){controls.replaceChildren();const locked=Boolean(projec
   };
   compositionChoice.onchange=()=>{saveItem('frameforge-flow-composition:'+(project?.id||'draft'),compositionChoice.value);updateComposition();const launch=document.querySelector('[data-testid="generate-scenes"]');if(launch&&['▶ Сгенерировать все сцены во Flow','▶ Сгенерировать сцены с параллаксом'].includes(launch.textContent))launch.textContent=compositionChoice.value==='foreground'?'▶ Сгенерировать сцены с параллаксом':'▶ Сгенерировать все сцены во Flow';};
   updateComposition();composition.append(compositionChoice,layerOptions,compositionHelp);controls.append(composition);
+  composition.hidden=!EXPERIMENTAL_FORMATS&&compositionChoice.value==='standard';
 
   if(project){
     const reviewBox=el('section',undefined,'control-section');
@@ -860,7 +867,7 @@ function renderControls(){controls.replaceChildren();const locked=Boolean(projec
     controls.append(reviewBox);
   }
   const catalogue=catalogControls({project,api,button,refresh,enabled:currentSettings?.source_contract_enabled});if(catalogue)controls.append(catalogue);
-  const storyBox=el('section',undefined,'control-section');storyBox.append(sectionLabel('Сценарий'));const textarea=el('textarea',undefined,'story-input');textarea.placeholder='Вставьте историю или сценарий…';textarea.maxLength=160000;textarea.value=locked?project.story:draftStory;textarea.readOnly=locked;textarea.dataset.testid='story-input';const counter=el('span',`${textarea.value.length.toLocaleString('ru-RU')} / 160 000`,'counter');if(!locked){const scriptFile=el('input');scriptFile.type='file';scriptFile.accept='.txt';scriptFile.setAttribute('aria-label','Загрузить сценарий TXT');scriptFile.onchange=async()=>{const file=scriptFile.files?.[0];if(!file)return;const text=await file.text();if(text.length>160000){showNotice('Сценарий должен быть не больше 160 000 символов.',true);return;}textarea.value=text;textarea.dispatchEvent(new Event('input'));};storyBox.append(scriptFile);}storyBox.append(textarea,counter);controls.append(storyBox);
+  const titleBox=el('section',undefined,'control-section');titleBox.append(sectionLabel('Название проекта'));const titleInput=el('input',undefined,'project-title-input');titleInput.type='text';titleInput.maxLength=100;titleInput.placeholder='Если пусто — первая строка сценария';titleInput.value=locked?(project.title||''):draftTitle;titleInput.readOnly=locked;titleInput.dataset.testid='project-title-input';titleInput.addEventListener('input',()=>{draftTitle=titleInput.value;});titleBox.append(titleInput);controls.append(titleBox);const storyBox=el('section',undefined,'control-section');storyBox.append(sectionLabel('Сценарий'));const textarea=el('textarea',undefined,'story-input');textarea.placeholder='Вставьте историю или сценарий…';textarea.maxLength=160000;textarea.value=locked?project.story:draftStory;textarea.readOnly=locked;textarea.dataset.testid='story-input';const counter=el('span',`${textarea.value.length.toLocaleString('ru-RU')} / 160 000`,'counter');if(!locked){const scriptFile=el('input');scriptFile.type='file';scriptFile.accept='.txt';scriptFile.setAttribute('aria-label','Загрузить сценарий TXT');scriptFile.onchange=async()=>{const file=scriptFile.files?.[0];if(!file)return;const text=await file.text();if(text.length>160000){showNotice('Сценарий должен быть не больше 160 000 символов.',true);return;}textarea.value=text;textarea.dispatchEvent(new Event('input'));};storyBox.append(scriptFile);}storyBox.append(textarea,counter);if(!locked){const importButton=button('↑ Загрузить промпты',startPromptImport,'small-button','import-prompts');importButton.title='Создать проект из готовых промптов TXT или JSON';importButton.classList.add('story-import-button');storyBox.append(importButton);}controls.append(storyBox);
   const previousAnalysis=locked?[...project.generations].reverse().find(g=>g.purpose==='analysis'):null;
   const shownTarget=locked?(project.scenes.length||clampSceneCount(previousAnalysis?.snapshot?.target??draftTarget)):draftTarget;const countBox=el('section',undefined,'control-section');countBox.append(sectionLabel('Количество кадров'));const rangeWrap=el('div',undefined,'range-wrap'),head=el('div',undefined,'range-head'),numInput=el('input');numInput.type='number';numInput.min='1';numInput.max=String(MAX_SCENES);numInput.value=String(shownTarget);numInput.disabled=locked;numInput.style.cssText='width:64px;background:#181c2b;border:1px solid #3d4560;border-radius:6px;color:#fff;text-align:center;font-weight:700;padding:2px 4px;font-size:14px;';numInput.dataset.testid='scene-count-number';head.append(el('span','Кадры (до '+MAX_SCENES+')'),numInput);const range=el('input');range.type='range';range.min='1';range.max=String(MAX_SCENES);range.value=String(shownTarget);range.disabled=locked;range.dataset.testid='scene-count';const auto=button('Авто',()=>{draftTargetAuto=true;draftTarget=recommendedSceneCount(draftStory);range.value=String(draftTarget);numInput.value=String(draftTarget);updateFrameInfo();},'small-button','auto-scene-count');auto.disabled=locked;const recommendation=el('small',undefined,'muted'),metrics=el('div',undefined,'timing-copy');metrics.style.cssText='margin-top:7px;font-size:12px;color:#aeb6cb';const updateFrameInfo=()=>{const story=locked?project.story:textarea.value;const timing=storyboardTiming(story,locked?shownTarget:draftTarget);counter.textContent=`${textarea.value.length.toLocaleString('ru-RU')} / 160 000`;recommendation.textContent=timing.sentences?`Предварительная оценка по тексту: ${recommendedSceneCount(story)} кадров. Количество можно изменить перед разбором.`:'Раскадровка появится после добавления сценария.';metrics.textContent=`Длительность чтения: ${timing.duration.toFixed(1)} сек · Предложений/кадр ~${(timing.sentences/(locked?shownTarget:draftTarget)).toFixed(1)} · Секунд/кадр ~${(timing.duration/(locked?shownTarget:draftTarget)).toFixed(2)}. В тексте: ${timing.sentences} предложений · ${timing.words.toLocaleString('ru-RU')} слов.`;if(locked&&project.scenes.length){recommendation.textContent=`Разбор по тексту: ${project.scenes.length} кадров.`;metrics.textContent='Основа каждого кадра — его фрагмент сценария и подтверждённый контекст.';}if(locked&&project.analysis_metadata?.prompt_import){const imported=project.analysis_metadata.prompt_import;recommendation.textContent=`Кадры из TXT: ${project.scenes.length}.`;metrics.textContent=`План: ${imported.seconds_per_scene} сек/кадр · ${formatImportTime(imported.duration_seconds)}. Синхронизация с озвучкой — на монтаже.`;}numInput.value=String(locked?shownTarget:draftTarget);};textarea.addEventListener('input',()=>{draftStory=textarea.value;if(draftTargetAuto){draftTarget=recommendedSceneCount(draftStory);range.value=String(draftTarget);numInput.value=String(draftTarget);}updateFrameInfo();});range.addEventListener('input',()=>{draftTargetAuto=false;draftTarget=clampSceneCount(range.value);numInput.value=String(draftTarget);updateFrameInfo();});numInput.addEventListener('input',()=>{draftTargetAuto=false;const val=clampSceneCount(numInput.value);draftTarget=val;range.value=String(val);updateFrameInfo();});numInput.addEventListener('change',()=>{numInput.value=String(draftTarget);});rangeWrap.append(head,range,auto,recommendation,metrics);countBox.append(rangeWrap);controls.append(countBox);updateFrameInfo();
   if(!locked){
@@ -874,7 +881,7 @@ function renderControls(){controls.replaceChildren();const locked=Boolean(projec
 function imagePath(src,alt){const img=el('img');img.src=src;img.alt=alt;return img;}
 function analysisActive(){return project?.generations.some(g=>g.purpose==='analysis'&&isActiveGeneration(g));}
 async function handleGenerateClick(){await createAndAnalyse();}
-async function createAndAnalyse(){if(!draftStory.trim())throw Error('Добавьте текст сценария.');const preset=STYLE_PRESETS.find(item=>item.id===selectedPreset);const composition=flowComposition(null);const created=await api('/projects',{title:titleFromStory(draftStory),idea:'',story:draftStory,visual_format:getSavedItem('frameforge-visual-format','standard'),style:preset.prompt,mode:selectedMode,camera_mode:selectedCameraMode,camera_pacing:selectedCameraPacing,camera_custom:selectedCameraCustom,aspect_ratio:selectedAspectRatio,flow_composition:composition,flow_layer_source:composition==='foreground'?draftLayerSource():'from_still',channel_profile_id:selectedChannelId||undefined});current=created.id;project=created;await api(`/projects/${current}/analyse`,{target:clampSceneCount(draftTarget)});await listProjects();await refresh(true);showNotice('Проект создан. Обработка выполняется в FrameForge.');}
+async function createAndAnalyse(){if(!draftStory.trim())throw Error('Добавьте текст сценария.');const preset=STYLE_PRESETS.find(item=>item.id===selectedPreset);const composition=flowComposition(null);const created=await api('/projects',{title:draftTitle.trim().slice(0,100)||titleFromStory(draftStory),idea:'',story:draftStory,visual_format:draftVisualFormat(),style:preset.prompt,mode:selectedMode,camera_mode:selectedCameraMode,camera_pacing:selectedCameraPacing,camera_custom:selectedCameraCustom,aspect_ratio:selectedAspectRatio,flow_composition:composition,flow_layer_source:composition==='foreground'?draftLayerSource():'from_still',channel_profile_id:selectedChannelId||undefined});current=created.id;project=created;await api(`/projects/${current}/analyse`,{target:clampSceneCount(draftTarget)});await listProjects();await refresh(true);showNotice('Проект создан. Обработка выполняется в FrameForge.');}
 
 function renderWelcome(){const empty=el('section',undefined,'empty-state'),inner=el('div');inner.append(el('div','✦','orb'),el('h1','Создайте раскадровку'),el('p','Разберите сценарий автоматически или загрузите готовые промпты для сцен.','muted'),button('Импортировать промпты TXT / JSON',()=>openPromptImport({dialog,api,notice:showNotice,onCreated:async created=>{current=created.id;project=created;view='studio';history.replaceState(null,'',`?project=${created.id}`);await listProjects();render();}}),'primary','import-prompts'));empty.append(inner);main.append(empty);}
 function renderHead(subtitle){
@@ -3469,8 +3476,208 @@ async function downloadExport(){const response=await fetch('/api/export/'+curren
 
 
 
+let flowLinkSection;
+let flowLinkSignature;
+async function refreshFlowLink(){
+  const state=await api('/flow-link');
+  if(currentSettings)Object.assign(currentSettings,{flow_project_url:state.primary,flow_backup_project_url:state.backup});
+  if(!flowLinkSection?.isConnected)return;
+  const signature=JSON.stringify(state);
+  if(signature===flowLinkSignature)return;
+  flowLinkSignature=signature;
+  const section=flowLinkSection;
+  section.replaceChildren(el('h3','Мост Google Flow','settings-subtitle'),
+    el('p','1. Откройте инструмент и добавьте его в свой аккаунт Flow.'),
+    button('↗ Открыть инструмент FrameForge Bridge',()=>window.open(SHARED_FLOW_TOOL,'_blank','noopener'),'small-button'),
+    el('p','2. Откройте добавленный инструмент в своём проекте Flow.'),
+    el('p','3. FrameForge запомнит этот проект.'),
+    el('p',state.primary
+      ? (state.automatic?'Мост связан автоматически: ':'Мост связан: ')+
+        (state.primary.match(/\/project\/([^/]+)/)?.[1]??state.primary)
+      : 'Ещё не связан.'));
+  if(state.candidate){
+    section.append(el('p','Обнаружен мост в другом проекте Flow: '+state.candidate));
+    for(const [role,label] of [['primary','Сделать основным'],['backup','Сделать резервным']]){
+      section.append(button(label,async()=>{await api('/flow-link',{role,url:state.candidate});await refreshFlowLink();},'small-button'));
+    }
+  }
+  section.append(button('Настроить аккаунты Flow',configureFlowBridges,'small-button'));
+}
+function mountFlowLinkSettings(body){
+  flowLinkSection=el('section',undefined,'text-settings ff-settings-card');
+  flowLinkSection.append(el('h3','Мост Google Flow'),el('p','Проверяется связь…'));
+  body.append(flowLinkSection);
+  flowLinkSignature=null;
+  refreshFlowLink().catch(error=>showNotice(error.message,true));
+}
+const gitInstallCommand='winget install --id Git.Git -e --source winget --accept-package-agreements --accept-source-agreements';
+const gitDownload='https://git-scm.com/download/win';
+const updateBanner=el('section',undefined,'notice frameforge-update');
+updateBanner.hidden=true;
+updateBanner.setAttribute('role','status');
+const updateAction=async control=>{
+  control.disabled=true;
+  try{
+    await montageView?.prepareMaintenance?.();
+    const result=await api('/updates/apply',{});
+    updateBanner.replaceChildren(el('span',result.message));
+    updateBanner.hidden=false;
+    showNotice(result.message);
+    return result;
+  }finally{control.disabled=false;}
+};
+function showUpdateBanner(state){
+  updateBanner.replaceChildren();
+  if(state.restart_required){
+    updateBanner.hidden=false;
+    updateBanner.append(el('span','Обновление установлено. Перезапустите FrameForge.'));
+    return;
+  }
+  updateBanner.hidden=!state.available||state.mode!=='clone'||localStorage.getItem('frameforge.update.later')===state.latest;
+  if(updateBanner.hidden)return;
+  const update=button('Обновить',()=>updateAction(update),'primary');
+  updateBanner.append(el('strong','Доступна версия '+state.latest+'. '),
+    el('span',state.notes?'Что нового: '+state.notes:''),
+    update,button('Позже',()=>{
+      localStorage.setItem('frameforge.update.later',state.latest);
+      updateBanner.hidden=true;
+    },'small-button'));
+}
+async function checkUpdateBanner(){
+  showUpdateBanner(await api('/updates/status'));
+}
+function mountUpdateSettings(body){
+  const section=el('section',undefined,'text-settings ff-settings-card');
+  section.append(el('h3','Обновления','settings-subtitle'),el('p','Проверка версии…'));
+  body.append(section);
+  function renderUpdate(state){
+    if(!section.isConnected||!dialog.open)return;
+    showUpdateBanner(state);
+    const changelog=el('a','Что нового');
+    Object.assign(changelog,{href:state.changelog,target:'_blank',rel:'noopener'});
+    const check=button('Проверить сейчас',async()=>{
+      check.disabled=true;
+      try{renderUpdate(await api('/updates/check',{}));}finally{check.disabled=false;}
+    },'small-button');
+    section.replaceChildren(el('h3','Обновления','settings-subtitle'),
+      el('p','Текущая версия: '+state.current),
+      el('p','Версия на GitHub: '+(state.latest||'не определена')),
+      el('p','Последняя проверка: '+(state.checked_at?new Date(state.checked_at).toLocaleString():'ещё не выполнялась')),
+      el('p',state.git?'Git установлен ('+state.git.replace('git version ','')+')':'Для обновлений нужен Git'),
+      check,changelog);
+    if(state.check_error)section.append(el('p',state.check_error));
+    if(state.mode==='zip')section.append(el('p','Обновления работают для установки через Git. Выполните git clone https://github.com/akudmaxgod/FrameForge.git и запустите Install.ps1.'));
+    if(state.mode==='developer')section.append(el('p','Режим разработчика: обновления выпускаются командой Publish.ps1.'));
+    if(state.restart_required)section.append(el('p','Обновление установлено. Перезапустите FrameForge.'));
+    else if(state.mode==='clone'&&state.available){
+      const update=button('Обновить',async()=>{await updateAction(update);renderUpdate(await api('/updates/status'));},'primary');
+      section.append(update);
+    }
+    if(!state.git){
+      const installer=el('a','Скачать установщик Git');
+      Object.assign(installer,{href:gitDownload,target:'_blank',rel:'noopener'});
+      const install=button('Установить Git',async()=>{await api('/updates/install-git',{});renderUpdate(await api('/updates/status'));},'small-button');
+      install.disabled=!state.winget||state.install_status==='running';
+      section.append(install,installer,el('p','Установите Git с настройками по умолчанию и перезапустите FrameForge.'),
+        el('code',gitInstallCommand),button('Скопировать',()=>navigator.clipboard.writeText(gitInstallCommand),'small-button'));
+      if(!state.winget)section.append(el('p','winget недоступен.'));
+    }
+    if(state.install_status==='running'){
+      section.append(el('p','Идёт установка Git…'));
+      setTimeout(()=>{if(section.isConnected&&dialog.open)api('/updates/status').then(renderUpdate).catch(error=>showNotice(error.message,true));},2000);
+    }
+    if(state.install_status==='failed')section.append(el('p','Установка завершилась с ошибкой. Проверьте окно winget или установите Git вручную.'));
+    if(state.install_status==='completed')section.append(el('p',state.git?'Git установлен.':'Установщик завершён. Перезапустите FrameForge, чтобы проверить Git.'));
+  }
+  api('/updates/status').then(renderUpdate).catch(error=>showNotice(error.message,true));
+}
+
+function mountComponents(body){
+  const section=el('section',undefined,'text-settings ff-settings-card');
+  section.append(el('h3','Компоненты'),el('p','Проверяю файлы…'));
+  body.append(section);
+  const format=bytes=>new Intl.NumberFormat('ru',{maximumFractionDigits:1}).format(bytes/1048576)+' МиБ';
+  async function draw(verify=false){
+    const state=await api('/components/status'+(verify?'?verify=1':''));
+    if(!section.isConnected)return;
+    const {profile}=state, running=state.install==='running';
+    const devices={cuda:'CUDA',cpu:'процессор'};
+    section.replaceChildren(el('h3','Компоненты'),
+      el('p',profile.gpu+(profile.memory_mib?' · '+profile.memory_mib+' МиБ':'')+
+        (profile.driver?' · драйвер '+profile.driver:'')),
+      el('p','Экспорт: '+devices[profile.export]+(profile.export==='cpu'?' (медленнее)':' / NVENC')+
+        '. Голос и смысловая подгонка: '+devices[profile.voice]+'.'));
+    const cloud=el('input');cloud.type='checkbox';cloud.checked=state.gemini_visual_review;
+    cloud.addEventListener('change',()=>api('/settings',{gemini_visual_review:cloud.checked})
+      .catch(error=>{cloud.checked=!cloud.checked;showNotice(error.message,true);}));
+    const optIn=el('label',undefined,'ff-check');optIn.append(cloud,el('span','Проверять сохранённые превью стока через Gemini (нужен ключ Google)'));
+    section.append(optIn);
+    if(profile.driver_update){
+      const link=el('a','Обновить драйвер NVIDIA до '+profile.min_driver+' или новее');
+      Object.assign(link,{href:'https://www.nvidia.com/Download/index.aspx',target:'_blank',rel:'noopener'});
+      section.append(link);
+    }
+    const labels={installed:'установлен',not_installed:'не установлен',broken:'нужна переустановка'};
+    for(const [id,name] of [['voice','Голос'],['faces','Проверка лиц персонажей']]){
+      const part=state[id];
+      const install=button(part.status==='not_installed'?'Установить':'Переустановить',async()=>{
+        const confirm=id!=='faces'||window.confirm('Веса InsightFace buffalo_l предназначены для некоммерческих исследований. Установить?');
+        if(confirm){await api('/components/install',{component:id,confirm});await draw();}
+      },'small-button');
+      const remove=button('Удалить',async()=>{
+        if(window.confirm('Удалить файлы компонента «'+name+'» из папки установки?')){
+          await api('/components/remove',{component:id,confirm:true});await draw();
+        }
+      },'small-button');
+      install.disabled=running;
+      remove.disabled=running||part.status==='not_installed';
+      section.append(el('h4',name),el('p',labels[part.status]+' · '+format(part.bytes)),install,remove);
+    }
+    if(state.legacy.length){
+      const list=el('ul');
+      for(const item of state.legacy)list.append(el('li',item.path+' · '+format(item.bytes)));
+      const remove=button('Удалить неиспользуемые модели',async()=>{
+        const summary=state.legacy.map(item=>item.path+' · '+format(item.bytes)).join('\n');
+        if(window.confirm('Удалить следующие каталоги?\n'+summary)){
+          await api('/components/remove',{component:'legacy',paths:state.legacy.map(item=>item.path),confirm:true});
+          await draw();
+        }
+      },'small-button');
+      remove.disabled=running;
+      section.append(list,remove);
+    }
+    section.append(button('Проверить контрольные суммы',()=>draw(true),'small-button'));
+    if(running){
+      section.append(el('p','Устанавливаю компонент… Ход установки записывается в logs.'));
+      setTimeout(()=>{if(dialog.open&&section.isConnected)draw().catch(error=>showNotice(error.message,true));},2500);
+    }else if(state.install==='failed')section.append(el('p','Установка завершилась с ошибкой. Журнал находится в logs.'));
+    else if(state.install==='completed')section.append(el('p','Установка завершена. Перезапустите FrameForge.'));
+  }
+  draw().catch(error=>showNotice(error.message,true));
+}
+function openSetup(){
+  const body=modal('Первый запуск FrameForge');body.classList.add('ff-setup');
+  const key=field('Ключ DeepSeek','');
+  key.input.type='password';
+  const link=(label,url)=>{const anchor=el('a',label);Object.assign(anchor,{href:url,target:'_blank',rel:'noopener'});return anchor;};
+  body.append(el('h3','1. Подключите DeepSeek'),link('Получить ключ DeepSeek','https://platform.deepseek.com/api_keys'),
+    key.box,button('Проверить и сохранить ключ',async()=>{
+      await api('/setup/deepseek',{key:key.input.value.trim()});key.input.value='';showNotice('Ключ DeepSeek проверен.');
+    },'small-button'),el('h3','2. Установите расширение и мост'),
+    link('Tampermonkey для Chrome и Edge','https://www.tampermonkey.net/'),link('Установить мост FrameForge','/frameforge-flow-v1.user.js'),
+    el('h3','3. Откройте инструмент Google Flow'),link('↗ Открыть инструмент FrameForge Bridge',SHARED_FLOW_TOOL),
+    el('p',FLOW_TOOL_HINT),el('h3','4. Проверьте компоненты'));
+  mountComponents(body);
+}
 async function settings(){
   const body=modal('Настройки FrameForge'),config=await api('/settings'),fields={};
+  mountUpdateSettings(body);
+  mountComponents(body);
+  mountFlowLinkSettings(body);
+  fields.google_api_key=field('Ключ Google для Gemini (необязательно)','');
+  fields.google_api_key.input.type='password';
+  body.append(fields.google_api_key.box);
+  body.append(button('Мастер первого запуска',openSetup,'small-button'));
   
   const textSection=el('div',undefined,'text-settings');
   textSection.style.cssText='margin:12px 0;padding:12px;background:#17162b;border-radius:10px;border:1px solid #493b70';
@@ -3501,14 +3708,7 @@ async function settings(){
   reviewSection.append(queueLabel,contractLabel,el('p','Очередь использует подтверждённые бесплатные квоты. Точные цитаты и задание сцены работают отдельно. Автоматическая оценка изображений, эталонов и конечных промптов отменена. Для анимации используется выбранное готовое изображение; отдельное утверждение не требуется.','muted'));
   body.append(reviewSection);
 
-  const comfySection=el('div',undefined,'comfy-settings');
-  comfySection.style.cssText='margin:12px 0;padding:12px;background:#141724;border-radius:10px;border:1px solid #282e44';
-  comfySection.append(el('h3','Параметры локального ComfyUI','settings-subtitle'));
-  for(const [key,label] of [['comfy_url','ComfyUI URL'],['unet','Модель изображений'],['clip','Текстовый энкодер'],['vae','VAE'],['job_timeout_seconds','Лимит времени, секунд']]){
-    fields[key]=field(label,config[key]);
-    comfySection.append(fields[key].box);
-  }
-  body.append(comfySection);
+
 
   const flowSection=el('div',undefined,'google-settings');
   flowSection.style.cssText='margin:12px 0;padding:12px;background:#181b2a;border-radius:10px;border:1px solid #3b4261';
@@ -3596,7 +3796,7 @@ async function settings(){
 
   body.append(button('Сохранить настройки',async()=>{
     const data={
-      image_backend: currentSettings?.image_backend || 'comfy',
+      image_backend: currentSettings?.image_backend || 'flow',
       text_backend: 'deepseek',
       google_queue_enabled:queueEnabled.checked,
       source_contract_enabled:contractEnabled.checked,
@@ -3605,7 +3805,7 @@ async function settings(){
     };
     for(const[key,item]of Object.entries(fields)){
       if(key==='job_timeout_seconds') data[key]=Number(item.input.value);
-      else if(key==='deepseek_api_key'){
+      else if(key==='deepseek_api_key'||key==='google_api_key'){
         if(item.input.value.trim()) data[key]=item.input.value.trim();
       }
       else if(key==='pixabay_api_key'){
@@ -4101,7 +4301,7 @@ window.addEventListener('paste', async (e) => {
 
 projectSelect.addEventListener('change',async()=>{notice.textContent='';document.querySelector('#animation-completion')?.remove();document.querySelector('#animation-interrupted')?.remove();document.title='FrameForge';window.scrollTo({top:0});if(!projectSelect.value){resetDraft();return;}const pid=projectSelect.value;current=pid;project=null;view='studio';try{await activateProject(pid);if(current===pid)await refresh(true);}catch(error){showNotice(error.message,true);}});
 document.querySelector('#new-button').addEventListener('click',resetDraft);
-document.querySelector('#import-prompts-button').addEventListener('click',()=>openPromptImport({dialog,api,notice:showNotice,onCreated:async created=>{current=created.id;project=created;view='studio';history.replaceState(null,'',`?project=${created.id}`);await listProjects();render();}}));
+function startPromptImport(){return openPromptImport({dialog,api,notice:showNotice,onCreated:async created=>{current=created.id;project=created;view='studio';history.replaceState(null,'',`?project=${created.id}`);await listProjects();render();}});}
 function manageProjects(initial='projects',confirmId=null){return openProjectManager({api,currentId:current,initial,confirmId,notice:showNotice,
  prepareDelete:async pid=>{if(montageView&&montageProjectId===pid)await montageView.prepareMaintenance();},
  onChange:async change=>{if(change.deleted_id===current){resetDraft();history.replaceState(null,'','/');}await listProjects();},
@@ -4116,6 +4316,13 @@ document.querySelector('#finished-video-button').addEventListener('click', async
     openFinishedVideo(modal('Очистка готового MP4'),api);
   } catch(error) {showNotice(error.message,true);}
 });
+Promise.all([api('/settings'),api('/components/status')]).then(([config,components])=>{
+  if(components.setup_configured&&!config.deepseek_key_configured&&!localStorage.getItem('frameforge.setup.shown')&&
+      !dialog.open){
+    localStorage.setItem('frameforge.setup.shown','1');
+    openSetup();
+  }
+}).catch(()=>{});
 document.querySelector('#settings-button').addEventListener('click',()=>settings().catch(error=>showNotice(error.message,true)));
 document.querySelectorAll('.step').forEach(item=>item.addEventListener('click',()=>{view=item.dataset.view;render();}));
 try{
@@ -4129,7 +4336,16 @@ try{
   }
   render();
 }catch(error){showNotice(error.message,true);}
-const flowStatusTimer=setInterval(()=>{if(currentSettings?.image_backend==='flow')void refreshFlowBridgeStatus();},3500);
+document.querySelector('header')?.after(updateBanner);
+checkUpdateBanner().catch(()=>{});
+setInterval(()=>checkUpdateBanner().catch(()=>{}),60*60*1000);
+let flowLinkPollRunning=false;
+const flowStatusTimer=setInterval(()=>{
+  if(currentSettings?.image_backend==='flow')void refreshFlowBridgeStatus();
+  if(flowLinkPollRunning)return;
+  flowLinkPollRunning=true;
+  refreshFlowLink().catch(()=>{}).finally(()=>{flowLinkPollRunning=false;});
+},3500);
 const stopPaidPassWatch=watchPaidPassApprovals(api);
 const projectRefreshTimer=setInterval(()=>{const watching=current&&animationRunFor(current)&&!animationRunFor(current).finished;if(current&&!dialog.open&&(watching||!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName)))refresh().catch(error=>{if(!studioClosing)showNotice('Не удалось обновить: '+error.message,true);});},2500);
 

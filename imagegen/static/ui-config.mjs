@@ -64,10 +64,8 @@ export const MODES = [
 ];
 
 export function titleFromStory(story) {
-  const clean = String(story || '').replace(/\s+/g, ' ').trim();
-  if (!clean) return 'Новый проект';
-  const sentence = clean.split(/[.!?…]/, 1)[0].trim();
-  return (sentence || clean).slice(0, 72);
+  const line = String(story || '').split(/\r?\n/).map(item => item.replace(/\s+/g, ' ').trim()).find(Boolean);
+  return line ? line.slice(0, 100) : 'Новый проект';
 }
 
 export const MAX_SCENES = 2000;
