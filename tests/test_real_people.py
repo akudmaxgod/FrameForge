@@ -175,10 +175,15 @@ class RealPeopleTest(unittest.TestCase):
                 if file_name == 'group.jpg':
                     raise DomainError('несколько персонажей', 422)
                 used.append((cid, file_name, label))
+                seen.append(dict(service.detail(pid)['real_photo_progress']))
+            seen = []
             with mock.patch.object(real_people, 'choose_person', choose), \
                  mock.patch.object(real_people, 'photo_candidates', lambda person, year: person['photos']), \
                  mock.patch.object(service, 'use_real_photo', use):
                 first = service.auto_real_photos(pid, pause=0)
+                self.assertEqual(seen, [{'running': True, 'done': 0, 'total': 2, 'name': 'Юрий Андропов'}])
+                self.assertEqual(service.detail(pid)['real_photo_progress'],
+                                 {'running': False, 'done': 2, 'total': 2, 'name': ''})
                 second = service.auto_real_photos(pid, pause=0)
             self.assertEqual(years, [[1970], [1970]])
             self.assertEqual(used, [('a', 'Andropov 1968.jpg', 'Юрий Андропов')])

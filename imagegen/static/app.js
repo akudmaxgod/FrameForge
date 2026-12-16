@@ -968,6 +968,15 @@ function renderHead(subtitle){
     }
   }
   copy.append(titleWrap,el('div',subtitle,'muted'));
+  const photos=project.real_photo_progress;
+  if(photos?.running&&photos.total>0){
+    // The Wikipedia photo search runs in the background after analysis.
+    const box=el('div',undefined,'real-photo-progress');box.dataset.testid='real-photo-progress';
+    const bar=el('progress');bar.max=photos.total;bar.value=photos.done;
+    bar.setAttribute('aria-label','Поиск фото реальных людей');
+    box.append(el('small',`Ищу фото реальных людей в Википедии: ${photos.done} из ${photos.total}${photos.name?' · '+photos.name:''}`),bar);
+    copy.append(box);
+  }
   head.append(copy);
   head.append(button('Удалить проект',()=>manageProjects('projects',project.id),'project-delete-link'));
   main.append(head);

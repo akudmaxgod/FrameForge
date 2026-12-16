@@ -1333,3 +1333,7 @@ body:has(.animation-completion) .animation-budget{display:flex}
 .flow-fold{margin-top:8px}
 .flow-fold>summary{cursor:pointer;user-select:none;font-weight:600;padding:6px 4px;color:#cfd6ea}
 .flow-fold>summary:hover{color:#fff}
+
+.real-photo-progress{display:flex;flex-direction:column;gap:4px;margin-top:8px;max-width:420px}
+.real-photo-progress small{color:#cfd6ea}
+.real-photo-progress progress{width:100%;height:8px;accent-color:#7c8cff}

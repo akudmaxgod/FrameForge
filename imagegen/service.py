@@ -162,6 +162,7 @@ def public_settings(settings, root=None):
 
 import threading as _threading
 _REAL_PHOTO_LOCK = _threading.Lock()
+_REAL_PHOTO_PROGRESS = {}  # project id -> live progress of the Wikipedia photo search
 
 
 class Service:
@@ -1201,6 +1202,7 @@ class Service:
         result['scene_continuity_supported'] = result.get('visual_format') != 'science_atlas'
         result['cast_bible'] = json.loads(result.get('cast_bible') or '{}')
         result['analysis_metadata'] = json.loads(result.get('analysis_metadata') or '{}')
+        result['real_photo_progress'] = dict(_REAL_PHOTO_PROGRESS.get(project_id) or {}) or None
         from .voice_history import public_voice_workflow
         result['voice_workflow'] = public_voice_workflow(self.db.one('SELECT * FROM voice_workflows WHERE project_id=?', (project_id,)))
         result['animation_settings'] = json.loads(result.get('animation_settings') or '{}') or dict(DEFAULT_ANIMATION_SETTINGS)
@@ -5018,12 +5020,25 @@ class Service:
             bible = json.loads(bible or '{}')
         rows = self.db.all('SELECT * FROM characters WHERE project_id=?', (project_id,))
         report = []
-        for character in enrich(rows, bible):
+        people = [c for c in enrich(rows, bible)
+                  if real_name(c) and not c.get('locked') and not self._real_photo_checked(bible, c)]
+        progress = _REAL_PHOTO_PROGRESS[project_id] = {'running': True, 'done': 0, 'total': len(people), 'name': ''}
+        try:
+            return self._auto_real_photo_rows(project_id, people, years, pause, progress, report)
+        finally:
+            progress.update(running=False, name='')
+            if not progress['total']:
+                _REAL_PHOTO_PROGRESS.pop(project_id, None)
+
+    def _auto_real_photo_rows(self, project_id, people, years, pause, progress, report):
+        import time
+        from .real_people import choose_person, photo_candidates, real_name
+        for character in people:
             name = real_name(character)
-            if not name or character.get('locked') or self._real_photo_checked(bible, character):
-                continue
+            progress['name'] = name
             if self.db.one("SELECT id FROM generations WHERE character_id=? AND purpose='casting' AND state IN "
                            "('queued','preparing','submitted','running','saving','reconciling')", (character['id'],)):
+                progress['done'] += 1
                 continue
             outcome = {'character_id': character['id'], 'name': name, 'photo': None}
             try:
@@ -5038,9 +5053,11 @@ class Service:
             except DomainError as error:
                 outcome['error'] = str(error)
                 report.append(outcome)
+                progress['done'] += 1
                 continue  # Wikipedia unreachable: try again next time
             self._mark_real_photo_checked(project_id, character, outcome['photo'])
             report.append(outcome)
+            progress['done'] += 1
             time.sleep(pause)
         return report
 
