@@ -61,3 +61,13 @@ class CharacterReferenceSelectionTests(unittest.TestCase):
             result=project_selection(self.project())
         self.assertEqual(result['character_reference_ids'],[])
         self.assertEqual(result['character_selection_issues'][0]['code'],'invalid_character_source')
+
+
+class SettledNameTests(unittest.TestCase):
+    def test_duplicate_or_shortened_registrations_do_not_block_generation(self):
+        from imagegen.character_selection import resolve_links
+        twice=[{'id':'a','name':'Сириус Блэк','aliases':['Сириус']},{'id':'b','name':'Сириус Блэк','aliases':['пёс']}]
+        self.assertEqual(resolve_links({'characters':['Сириус Блэк']},twice),({'characters':['Сириус Блэк'],'character_ids':['a']},[]))
+        short=[{'id':'a','name':'Сириус'},{'id':'c','name':'Регулус Блэк'},{'id':'d','name':'Орион Блэк'}]
+        self.assertEqual(resolve_links({'characters':['Сириус Блэк']},short)[0]['character_ids'],['a'])
+        self.assertEqual(resolve_links({'characters':['Блэк']},short)[1][0]['code'],'unknown_character_link')

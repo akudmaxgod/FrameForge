@@ -25,6 +25,8 @@ def resolve_links(scene, characters, *, names_only=False):
     tokens = ([] if names_only else list(scene.get('character_ids') or [])) + list(scene.get('characters') or [])
     for token in tokens:
         matches = identities.get(str(token)) or labels.get(str(token).strip().casefold(), set())
+        if len(matches) != 1:
+            matches = _settle(str(token), matches, characters, labels)
         if len(matches) == 1:
             index = next(iter(matches))
             if index not in selected:
@@ -38,6 +40,40 @@ def resolve_links(scene, characters, *, names_only=False):
     result['characters'] = [characters[i].get('name') or characters[i].get('canonical_name') for i in selected]
     result['character_ids'] = [characters[i].get('cast_id') or characters[i].get('id') for i in selected]
     return result, issues
+
+
+def _primary(character):
+    return str(character.get('canonical_name') or character.get('name') or '').strip().casefold()
+
+
+def _settle(token, matches, characters, labels):
+    """Pick one character for a label the registry does not match exactly once.
+
+    A blocked frame costs the whole run, so a name is settled whenever the
+    choice is clear: the one whose own name it is, duplicates of one person,
+    or the single person whose name holds all the words of the label.
+    """
+    key = token.strip().casefold()
+    if matches:
+        own = {i for i in matches if _primary(characters[i]) == key}
+        if len(own) == 1:
+            return own
+        pool = own or set(matches)
+        if len({_primary(characters[i]) for i in pool}) == 1:
+            return {min(pool)}  # the analysis listed one person twice
+        return set(matches)
+    words = set(key.replace('-', ' ').split())
+    if not words:
+        return set()
+    found = set()
+    for label, indexes in labels.items():
+        have = set(label.replace('-', ' ').split())
+        if words <= have or (len(have) > 1 and have <= words):
+            found |= indexes
+        elif have <= words:  # "Сириус Блэк" for a person registered just as "Сириус"
+            found |= {i for i in indexes if _primary(characters[i]) == label}
+    people = {_primary(characters[i]) for i in found}
+    return {min(found)} if found and len(people) == 1 else set()
 
 
 def project_selection(project, *, episode=None):
