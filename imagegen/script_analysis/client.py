@@ -140,7 +140,11 @@ class JsonClient:
             m['role'] == 'user' and m['content'].startswith("Сценарий:\n\n")
             and len(m['content'].removeprefix("Сценарий:\n\n")) > 70_000 for m in messages
         )
-        output_limit = CHUNK_OUTPUT_TOKENS if is_chunk else (LONG_SCRIPT_OUTPUT_TOKENS if long_script else DEFAULT_OUTPUT_TOKENS)
+        # The registry (A) and scene pass (B) grow with the cast, not only with
+        # the script length: a 60k script with 70+ people overflows 10k tokens.
+        # Only used tokens are billed, so the higher ceiling costs nothing extra.
+        output_limit = CHUNK_OUTPUT_TOKENS if is_chunk else (
+            LONG_SCRIPT_OUTPUT_TOKENS if long_script or phase in ('A', 'B') else DEFAULT_OUTPUT_TOKENS)
         when = self.now()
         stats.requests += 1
         try:
