@@ -58,62 +58,56 @@ export function formatImportTime(seconds){
 function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
 function field(label,input){const n=node('label');n.style.cssText='display:grid;gap:6px;margin:12px 0';n.append(node('span',label),input);return n;}
 
-export function openPromptImport({dialog,api,onCreated,notice}){
+export function openPromptImport({dialog,api,onCreated,notice,settings=()=>({})}){
   const body=dialog.querySelector('#editor-body');body.replaceChildren();
-  body.append(node('h2','Импорт готовых промптов · TXT / JSON'),node('p','TXT: один промпт — один кадр. JSON: пары prompt и narration помогают точнее связать сцену с озвучкой. Стиль берётся из самих промптов.','muted'));
-  const title=node('input');title.type='text';title.maxLength=200;title.setAttribute('aria-label','Название проекта из промптов');
-  const script=node('input');script.type='file';script.accept='.txt,text/plain';script.setAttribute('aria-label','Файл сценария TXT');
+  body.append(node('h2','Импорт готовых промптов'),node('p','Один промпт — один кадр. Стиль, режим и формат кадра берутся из выбранных в панели слева.','muted'));
+  const text=node('textarea');text.rows=12;text.style.cssText='width:100%;resize:vertical';text.placeholder='Вставьте промпты картинок: каждый с новой строки через пустую строку или блоками [001. …] [002. …]';
+  text.setAttribute('aria-label','Промпты картинок');text.dataset.testid='prompt-import-text';
   const prompts=node('input');prompts.type='file';prompts.accept='.txt,.json,text/plain,application/json';prompts.setAttribute('aria-label','Файл готовых промптов TXT или JSON');
   const separator=node('select');separator.setAttribute('aria-label','Разделитель промптов');
   for(const [value,label] of [['paragraphs','Авто: абзацы или [001. …] [002. …]'],['lines','Каждая непустая строка — отдельный промпт'],['numbered','Нумерованные блоки [001. …] [002. …]']]){const o=node('option',label);o.value=value;separator.append(o);}
   const seconds=node('input');seconds.type='number';seconds.min='1';seconds.max='60';seconds.step='0.5';seconds.value='5';seconds.setAttribute('aria-label','Секунд на кадр');
-  const summary=node('p','Выберите оба файла.','muted');summary.setAttribute('role','status');summary.dataset.testid='prompt-import-summary';
+  const summary=node('p','Вставьте промпты или выберите файл.','muted');summary.setAttribute('role','status');summary.dataset.testid='prompt-import-summary';
   const preview=node('div');preview.dataset.testid='prompt-import-preview';
   const error=node('p');error.setAttribute('role','alert');error.style.color='#ff8686';
-  const submit=node('button','Создать сцены из промптов','primary');submit.type='button';submit.disabled=true;
-  let storyText='',promptsText='',loading=0,submitting=false;
+  const submit=node('button','Создать кадры из промптов','primary');submit.type='button';submit.disabled=true;
+  let fileName='',loading=0,submitting=false;
   function update(){
     error.textContent='';preview.replaceChildren();submit.disabled=true;
     try{
-      if(!storyText.trim()||!promptsText.trim()){summary.textContent='Выберите оба файла.';return;}
-      if(storyText.length>160000)throw Error('Сценарий должен быть не больше 160 000 символов.');
-      const list=parsePrompts(promptsText,separator.value),time=Number(seconds.value);
+      if(!text.value.trim()){summary.textContent='Вставьте промпты или выберите файл.';return;}
+      const list=parsePrompts(text.value,separator.value),time=Number(seconds.value);
       if(!Number.isFinite(time)||time<1||time>60)throw Error('Длительность кадра — от 1 до 60 секунд.');
-      summary.textContent=`${list.length} кадров × ${time} сек. = ${formatImportTime(list.length*time)}. Привязка к озвучке выполняется при монтаже.`;
-      const hints=parsePromptBundle(promptsText,separator.value).filter(item=>item.narration).length;if(hints)summary.textContent+=` Фрагментов озвучки: ${hints}.`;
+      summary.textContent=`${list.length} кадров × ${time} сек. = ${formatImportTime(list.length*time)}.`;
+      const hints=parsePromptBundle(text.value,separator.value).filter(item=>item.narration).length;if(hints)summary.textContent+=` Фрагментов озвучки: ${hints}.`;
       for(const index of [...new Set([0,1,list.length-1])].filter(i=>i<list.length)){
         const detail=node('details');detail.append(node('summary',`Кадр ${index+1} · ${formatImportTime(index*time)}–${formatImportTime((index+1)*time)}`),node('p',list[index]));preview.append(detail);
       }
       submit.disabled=loading>0||submitting;
-    }catch(e){error.textContent=e.message;summary.textContent='Проверьте файл и разделитель.';}
+    }catch(e){error.textContent=e.message;summary.textContent='Проверьте промпты и разделитель.';}
   }
-  async function read(input,isScript){
-    const file=input.files?.[0];if(!file){if(isScript)storyText='';else promptsText='';update();return;}
-    if(isScript)storyText='';else promptsText='';loading++;update();
-    try{
-      const text=decodeTxt(await file.arrayBuffer());
-      if(input.files?.[0]!==file)return;
-      if(isScript){storyText=text;if(!title.value.trim())title.value=file.name.replace(/\.txt$/i,'').replace(/[_-]+/g,' ').slice(0,200);}
-      else promptsText=text;
-    }catch(e){error.textContent=e.message;}finally{loading--;const message=error.textContent;update();if(message)error.textContent=message;}
-  }
-  script.onchange=()=>read(script,true);prompts.onchange=()=>read(prompts,false);
+  prompts.onchange=async()=>{
+    const file=prompts.files?.[0];if(!file)return;
+    loading++;update();
+    try{const read=decodeTxt(await file.arrayBuffer());if(prompts.files?.[0]===file){text.value=read;fileName=file.name;}}
+    catch(e){error.textContent=e.message;}finally{loading--;const message=error.textContent;update();if(message)error.textContent=message;}
+  };
+  text.oninput=()=>{fileName='';update();};
   separator.onchange=seconds.oninput=update;
   submit.onclick=async()=>{
     if(submitting||submit.disabled)return;
     submitting=true;update();
     try{
-      parsePrompts(promptsText,separator.value);
-      const created=await api('/projects/from-prompts',{title:title.value.trim()||'Проект из промптов',
-        story:storyText,prompts_text:promptsText,separator:separator.value,seconds_per_scene:Number(seconds.value),
-        story_filename:script.files[0].name,prompts_filename:prompts.files[0].name});
+      parsePrompts(text.value,separator.value);
+      const created=await api('/projects/from-prompts',{...settings(),prompts_text:text.value,separator:separator.value,
+        seconds_per_scene:Number(seconds.value),prompts_filename:fileName||'Вставленные промпты'});
       dialog.close();await onCreated(created);
       notice(`Импортировано ${created.scenes.length} кадров. Можно запускать генерацию изображений.`);
     }catch(e){error.textContent=e.message;}finally{submitting=false;if(dialog.open){const message=error.textContent;update();error.textContent=message;}}
   };
-  body.append(field('Название проекта',title),field('Сценарий · TXT',script),field('Промпты сцен · TXT / JSON',prompts),
-    field('Как разделены сцены',separator),field('Длительность одного кадра, сек.',seconds),summary,preview,error,
-    node('p',`Формат: абзацы с пустой строкой или блоки [001. …] [002. …], в том числе в одной строке. До ${MAX_PROMPTS} кадров; до ${MAX_PROMPT_LENGTH} символов в каждом. Обычные пробелы остаются частью промпта.`,'muted'),submit);
+  body.append(field('Промпты картинок',text),field('Или файл · TXT / JSON',prompts),
+    field('Как разделены кадры',separator),field('Длительность одного кадра, сек.',seconds),summary,preview,error,
+    node('p',`До ${MAX_PROMPTS} кадров; до ${MAX_PROMPT_LENGTH} символов в каждом.`,'muted'),submit);
   const example=node('a','Скачать образец JSON с фрагментами озвучки');example.href='/prompt-narration-example.json';example.download='prompts-with-narration.json';const task=node('a','Задание для чата, который пишет промпты');task.href='/prompt-narration-chat.txt';task.download='prompt-narration-chat.txt';body.append(example,node('br'),task);
   dialog.showModal();
 }

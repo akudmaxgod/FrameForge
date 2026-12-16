@@ -101,11 +101,43 @@ def validate_scene(data):
         raise DomainError('Не сохранён источник импортированного промпта.')
 
 
+def _title_from(filename, first_prompt):
+    name = re.sub(r'\.(txt|json)$', '', str(filename or '').replace('\\', '/').split('/')[-1], flags=re.I)
+    name = re.sub(r'[_-]+', ' ', name).strip()
+    if name and name.lower() not in ('prompts', 'промпты', 'вставленные промпты'):
+        return name[:100]
+    words = ' '.join(str(first_prompt).split())
+    return (words[:60].rsplit(' ', 1)[0] if len(words) > 60 else words) or 'Проект из промптов'
+
+
+def _with_style(prompt, style):
+    """Add the project's chosen visual style when it fits the Flow budget."""
+    from .flow_prompt_budget import units
+    style = ' '.join(str(style or '').split())
+    if not style or style.lower() in prompt.lower():
+        return prompt
+    for text in (style, style.split('. ')[0]):
+        styled = prompt + '\nVisual style: ' + text
+        if units(styled) <= BASE_BUDGET:
+            return styled
+    return prompt
+
+
 def create(service, data):
-    story = required_text(data.get('story'), 'Сценарий', 160000)
-    title = required_text(data.get('title'), 'Название', 200)
+    # Prompts alone are enough: the script and title are optional here.
+    story = str(data.get('story') or '')
+    if len(story) > 160000:
+        raise DomainError('Сценарий должен быть не больше 160 000 символов.')
     bundle = parse_bundle(data.get('prompts_text'), data.get('separator', 'paragraphs'))
     prompts = [item['prompt'] for item in bundle]
+    if not story.strip():
+        story = '\n\n'.join(item['narration'] for item in bundle if item['narration'])
+    title = str(data.get('title') or '').strip()[:200] or _title_from(data.get('prompts_filename'), prompts[0])
+    from .service import ASPECT_RATIOS, PROJECT_MODES
+    chosen_style = str(data.get('style') or '').strip()[:4000]
+    style = chosen_style or 'Cinematic realism, natural lighting'
+    mode = data.get('mode') if data.get('mode') in PROJECT_MODES else 'illustration'
+    aspect = data.get('aspect_ratio') if data.get('aspect_ratio') in ASPECT_RATIOS else '16:9'
     seconds = duration(data.get('seconds_per_scene', 5))
     filename = str(data.get('prompts_filename') or 'prompts.txt').replace('\\', '/').split('/')[-1][:200]
     story_filename = str(data.get('story_filename') or '').replace('\\', '/').split('/')[-1][:200]
@@ -116,14 +148,15 @@ def create(service, data):
         'duration_seconds': round(seconds*len(prompts), 3),
         'alignment': 'not_aligned_to_narration', 'automatic_analysis': False,
         'narration_hints':sum(bool(item['narration']) for item in bundle),
+        'apply_style': bool(chosen_style),
         'source_format':'json-prompt-narration/1' if any(item['narration'] for item in bundle) else 'txt-prompts/1'}
     project_id = uid()
     # One transaction: an invalid file never leaves an empty project behind.
     with service.db.transaction() as connection:
         connection.execute('''INSERT INTO projects(id,title,idea,story,style,mode,camera_mode,
             camera_pacing,aspect_ratio,analysis_metadata,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)''',
-            (project_id, title, '', story, 'Cinematic realism, natural lighting', 'illustration',
-             'dynamic', 'steady', '16:9', dump({'prompt_import': packet}), now()))
+            (project_id, title, '', story, style, mode,
+             'dynamic', 'steady', aspect, dump({'prompt_import': packet}), now()))
         for position, prompt in enumerate(prompts, 1):
             scene_id = uid()
             scene = {'text': '', 'beat': prompt, 'characters': [], 'props': [], 'location': '',
@@ -172,6 +205,8 @@ def snapshot(service, project, scene):
             or packet['story_hash'] != fingerprint(project['story'])):
         raise DomainError('Источник импортированного кадра изменился.', 409)
     prompt = data['manual_prompt']
+    if packet.get('apply_style'):
+        prompt = _with_style(prompt, project.get('style'))
     contract = {'version': VERSION, 'status': 'bound', 'source_type': 'user_authored_prompt',
         'project_id': project['id'], 'scene_id': scene['id'], 'revision': scene['current_revision'],
         'direction': prompt, 'prompt_hash': fingerprint(prompt), 'file_hash': packet['file_hash'],

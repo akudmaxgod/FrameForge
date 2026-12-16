@@ -32,6 +32,15 @@ class PromptImportTests(unittest.TestCase):
     def project(self, **overrides):
         return create(self.service, {**self.data, **overrides})
 
+    def test_pasted_prompts_keep_the_chosen_style_without_script_or_title(self):
+        project = create(self.service, {'prompts_text': 'Сердце человека крупно.\n\nЛёгкие собаки в разрезе.',
+            'style': 'Painted Science Atlas: warm oil painting.', 'mode': 'dynamic', 'aspect_ratio': '9:16'})
+        self.assertEqual((project['style'], project['mode'], project['aspect_ratio']),
+                         ('Painted Science Atlas: warm oil painting.', 'dynamic', '9:16'))
+        self.assertEqual(project['title'], 'Сердце человека крупно.')
+        prompt = self.service.project_prompts(project['id'])['scenes'][0]['flow_prompt']
+        self.assertEqual(prompt, 'Сердце человека крупно.\nVisual style: Painted Science Atlas: warm oil painting.')
+
     def test_import_preserves_prompt_order_and_creates_no_jobs_or_references(self):
         with patch('urllib.request.urlopen', side_effect=AssertionError('No external analysis')):
             project = self.project()
@@ -61,7 +70,7 @@ class PromptImportTests(unittest.TestCase):
 
     def test_invalid_request_leaves_database_unchanged(self):
         for changes in ({'prompts_text': 'x'*(BASE_BUDGET+1)}, {'seconds_per_scene': True},
-            {'seconds_per_scene': float('nan')}, {'seconds_per_scene': 0}, {'story': ''}):
+            {'seconds_per_scene': float('nan')}, {'seconds_per_scene': 0}):
             with self.subTest(changes=changes), self.assertRaises(DomainError): self.project(**changes)
         self.assertEqual(self.service.db.one('SELECT count(*) AS n FROM projects')['n'], 0)
         self.assertEqual(self.service.db.one('SELECT count(*) AS n FROM scenes')['n'], 0)

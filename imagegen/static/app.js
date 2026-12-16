@@ -1,5 +1,5 @@
 import {createStyleSelectorCard, openStyleGallery} from './style-gallery.mjs?v=20261031_v1';
-import {STYLE_PRESETS, MODES, titleFromStory, clampSceneCount, presetForStyle, MAX_SCENES, SECONDS_PER_FRAME, recommendedSceneCount, storyboardTiming, countStoryWords, readingDurationSeconds} from './ui-config.mjs?v=title-20261215';
+import {STYLE_PRESETS, MODES, titleFromStory, clampSceneCount, presetForStyle, MAX_SCENES, SECONDS_PER_FRAME, recommendedSceneCount, storyboardTiming, countStoryWords, readingDurationSeconds} from './ui-config.mjs?v=painted-atlas-20261216';
 import {mountMontage} from './montage-editor.mjs?v=export-name-20261215';
 import {smartMotion} from './smart-motion.mjs';
 import {beginAnimationRun,animationRunProgress} from './animation-completion.mjs';
@@ -8,7 +8,7 @@ import {sourceReviewPanel} from './source-review-panel.mjs';
 import {catalogControls} from './catalog-controls.mjs';
 import {editorialControls} from './editorial-controls.mjs';
 import {analysisError,analysisReviewState} from './analysis-error.mjs';
-import {openPromptImport,editImportedPrompt,formatImportTime} from './prompt-import.mjs';
+import {openPromptImport,editImportedPrompt,formatImportTime} from './prompt-import.mjs?v=prompt-paste-20261216';
 import {makeProjectActivation} from './project-selection.mjs';
 import {openProjectManager} from './project-manager.mjs?v=export-name-20261215';
 import {watchPaidPassApprovals} from './deepseek-approval.mjs';
@@ -952,7 +952,7 @@ function analysisActive(){return project?.generations.some(g=>g.purpose==='analy
 async function handleGenerateClick(){await createAndAnalyse();}
 async function createAndAnalyse(){if(!draftStory.trim())throw Error('Добавьте текст сценария.');const preset=STYLE_PRESETS.find(item=>item.id===selectedPreset);const composition=flowComposition(null);const created=await api('/projects',{title:draftTitle.trim().slice(0,100)||titleFromStory(draftStory),idea:'',story:draftStory,visual_format:draftVisualFormat(),style:preset.prompt,mode:selectedMode,camera_mode:selectedCameraMode,camera_pacing:selectedCameraPacing,camera_custom:selectedCameraCustom,aspect_ratio:selectedAspectRatio,flow_composition:composition,flow_layer_source:composition==='foreground'?draftLayerSource():'from_still',channel_profile_id:selectedChannelId||undefined});current=created.id;project=created;await api(`/projects/${current}/analyse`,{target:clampSceneCount(draftTarget)});await listProjects();await refresh(true);showNotice('Проект создан. Обработка выполняется в FrameForge.');}
 
-function renderWelcome(){const empty=el('section',undefined,'empty-state'),inner=el('div');inner.append(el('div','✦','orb'),el('h1','Создайте раскадровку'),el('p','Разберите сценарий автоматически или загрузите готовые промпты для сцен.','muted'),button('Импортировать промпты TXT / JSON',()=>openPromptImport({dialog,api,notice:showNotice,onCreated:async created=>{current=created.id;project=created;view='studio';history.replaceState(null,'',`?project=${created.id}`);await listProjects();render();}}),'primary','import-prompts'));empty.append(inner);main.append(empty);}
+function renderWelcome(){const empty=el('section',undefined,'empty-state'),inner=el('div');inner.append(el('div','✦','orb'),el('h1','Создайте раскадровку'),el('p','Разберите сценарий автоматически или загрузите готовые промпты для сцен.','muted'),button('Импортировать промпты TXT / JSON',()=>openPromptImport({dialog,api,notice:showNotice,settings:promptImportSettings,onCreated:async created=>{current=created.id;project=created;view='studio';history.replaceState(null,'',`?project=${created.id}`);await listProjects();render();}}),'primary','import-prompts'));empty.append(inner);main.append(empty);}
 function renderHead(subtitle){
   const head=el('div',undefined,'main-head'),copy=el('div'),titleWrap=el('div');
   titleWrap.style.cssText='display:flex;align-items:center;gap:10px;flex-wrap:wrap;';
@@ -4390,7 +4390,8 @@ window.addEventListener('paste', async (e) => {
 
 projectSelect.addEventListener('change',async()=>{notice.textContent='';document.querySelector('#animation-completion')?.remove();document.querySelector('#animation-interrupted')?.remove();document.title='FrameForge';window.scrollTo({top:0});if(!projectSelect.value){resetDraft();return;}const pid=projectSelect.value;current=pid;project=null;view='studio';try{await activateProject(pid);if(current===pid)await refresh(true);}catch(error){showNotice(error.message,true);}});
 document.querySelector('#new-button').addEventListener('click',resetDraft);
-function startPromptImport(){return openPromptImport({dialog,api,notice:showNotice,onCreated:async created=>{current=created.id;project=created;view='studio';history.replaceState(null,'',`?project=${created.id}`);await listProjects();render();}});}
+function promptImportSettings(){const preset=STYLE_PRESETS.find(item=>item.id===selectedPreset);return {style:preset?.prompt||'',mode:selectedMode,aspect_ratio:selectedAspectRatio};}
+function startPromptImport(){return openPromptImport({dialog,api,notice:showNotice,settings:promptImportSettings,onCreated:async created=>{current=created.id;project=created;view='studio';history.replaceState(null,'',`?project=${created.id}`);await listProjects();render();}});}
 function manageProjects(initial='projects',confirmId=null){return openProjectManager({api,currentId:current,initial,confirmId,notice:showNotice,
  prepareDelete:async pid=>{if(montageView&&montageProjectId===pid)await montageView.prepareMaintenance();},
  onChange:async change=>{if(change.deleted_id===current){resetDraft();history.replaceState(null,'','/');}await listProjects();},
