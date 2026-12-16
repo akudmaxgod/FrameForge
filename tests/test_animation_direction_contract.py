@@ -199,6 +199,18 @@ class MotionPromptQueueTests(unittest.TestCase):
         with self.assertRaises(DomainError) as err:refresh_queued_direction(self.service,foreign,sid,binding)
         self.assertEqual(err.exception.status,404)
 
+    def test_unticking_a_running_animation_withdraws_it(self):
+        sid,binding=self.legacy()
+        self.service.set_scene_animation_status(sid,'generating_omni')
+        before=self.service.scene(sid)['current_revision']
+        self.assertEqual(self.service.cancel_scene_animation(sid)['status'],None)
+        scene=self.service.scene(sid)
+        self.assertNotIn('status',scene['data']['animation'])
+        self.assertEqual(scene['current_revision'],before+1)
+        self.assertTrue(all(r['status']=='cancelled' for r in self.service.db.all('SELECT status FROM veo_jobs WHERE scene_id=?',(sid,))))
+        with self.assertRaises(DomainError):  # a late Flow answer is stale now
+            self.service.set_scene_animation_status(sid,'completed',expected_scene_revision=before,idempotency_key=binding.get('idempotency_key'),source_image_asset_id=binding.get('source_image_asset_id'),source_image_sha256=binding.get('source_image_sha256'))
+
     def test_generating_request_is_not_upgraded(self):
         sid,binding=self.legacy()
         self.service.set_scene_animation_status(sid,'generating_omni')

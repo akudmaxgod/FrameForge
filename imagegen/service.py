@@ -6180,6 +6180,33 @@ class Service:
             })
         return {'scene_id': scene_id, 'status': status}
 
+    def cancel_scene_animation(self, scene_id):
+        """Withdraw a queued or running Flow animation of one frame.
+
+        The new scene revision makes any late Flow answer for it stale, so the
+        bridge cannot attach a video the user has deselected.
+        """
+        scene = self.scene(scene_id)
+        if scene.get('video_asset_id'):
+            raise DomainError('Видео уже готово. Удалите его, если оно не нужно.', 409)
+        cur_data = dict(scene['data'] or {})
+        anim = dict(cur_data.get('animation') or {})
+        if anim.get('status') not in ('queued_omni', 'generating_omni', 'queued_veo', 'generating_veo'):
+            return {'scene_id': scene_id, 'status': anim.get('status')}
+        anim.pop('status', None)
+        anim.pop('error', None)
+        anim['mode'] = 'manual'
+        cur_data['animation'] = anim
+        with self.db.transaction() as connection:
+            cur_rev = scene['current_revision']
+            connection.execute('INSERT INTO scene_revisions VALUES(?,?,?,?)', (scene_id, cur_rev + 1, dump(cur_data), now()))
+            connection.execute('UPDATE scenes SET current_revision=? WHERE id=?', (cur_rev + 1, scene_id))
+            connection.execute("""UPDATE veo_jobs SET status='cancelled', error='Отменено пользователем'
+                WHERE scene_id=? AND status IN ('queued_veo','generating_veo','queued_omni','generating_omni')""", (scene_id,))
+            self.db.event(connection, scene['project_id'], 'scene_animation_status_updated',
+                          {'scene_id': scene_id, 'status': 'cancelled', 'error': None})
+        return {'scene_id': scene_id, 'status': None}
+
     def animation_status(self, project_id):
         """Return independent Omni, Veo and local-animation accounting.
 

@@ -1572,6 +1572,8 @@ class Application:
             if parts[4] == 'passport' and method == 'GET':
                 return service.animation_passport(parts[2])
             if method == 'POST':
+                if parts[4] == 'cancel':
+                    return service.cancel_scene_animation(parts[2])
                 if parts[4] == 'resolve':
                     from .animation_recovery import resolve_no_result
                     return resolve_no_result(service, parts[2], data or {})

@@ -2358,9 +2358,17 @@ function renderCompactAnimationControl(scene,display,anim){
   const locked=animationLocked(scene),chosen=omniSelection().has(scene.id);
   const effectiveEngine=locked?(anim.selected_engine||'ken_burns'):selectedAnimationEngine();
   const model=animationModelName(locked?anim.selected_engine:selectedAnimationEngine());
-  const chooseLabel=el('label',undefined,'omni-choice'),choose=el('input');choose.type='checkbox';choose.checked=locked?['omni_flash','veo_lite'].includes(effectiveEngine):chosen;choose.disabled=locked||animationRunBusy;choose.dataset.testid=`omni-select-${scene.position}`;choose.setAttribute('aria-label',`Анимировать кадр ${scene.position} в ${model}`);
+  const chooseLabel=el('label',undefined,'omni-choice'),choose=el('input');choose.type='checkbox';choose.checked=locked?['omni_flash','veo_lite'].includes(effectiveEngine):chosen;const running=!scene.video_asset_id&&['queued_omni','generating_omni','queued_veo','generating_veo'].includes(anim.status);choose.disabled=(locked&&!running)||(animationRunBusy&&!running);choose.dataset.testid=`omni-select-${scene.position}`;choose.setAttribute('aria-label',`Анимировать кадр ${scene.position} в ${model}`);
   chooseLabel.append(choose,el('strong',locked&&effectiveEngine==='ken_burns'?'Видео':model),el('small',locked?(scene.video_asset_id?'Видео готово':['queued_omni','queued_veo'].includes(anim.status)?'Ожидает запуска в Flow':'Генерируется в Flow'):'Отметьте для Google Flow'));
-  choose.onchange=()=>{
+  choose.onchange=async()=>{
+    if(running&&!choose.checked){
+      // Unticking a frame already sent to Flow withdraws its animation.
+      try{await api(`/scenes/${scene.id}/animation/cancel`,{});}catch(error){choose.checked=true;showNotice(error.message,true);return;}
+      omniSelection().delete(scene.id);storeOmniSelection();
+      showNotice(`Анимация кадра ${scene.position} отменена.`);
+      await refresh(true);
+      return;
+    }
     choose.checked?omniSelection().add(scene.id):omniSelection().delete(scene.id);
     const disclosure=box.querySelector('.animation-disclosure');
     if(disclosure)animationDisclosures.set(project.id+':'+scene.id,disclosure.open);
