@@ -11,6 +11,10 @@ from .domain import DomainError, fingerprint
 RESERVATION_TTL_SECONDS = 600
 DEFAULT_FLOW_IMAGE_CONCURRENCY = 8
 MAX_FLOW_IMAGE_CONCURRENCY = 12
+# A Flow request whose result never reached FrameForge this long after its
+# slot expired is treated as lost: the frame may be generated again, so a
+# lost answer can never leave a hole in the story.
+ABANDON_UNKNOWN_AFTER_SECONDS = 20 * 60
 
 
 _LOG = logging.getLogger(__name__)
@@ -158,6 +162,17 @@ class FlowAdmission:
                     AND done.state='uploaded' AND done.rowid>a.rowid)''',(pid,))
             db.execute('''UPDATE admissions SET state='uncertain' WHERE project=? AND state='reserved'
                 AND request_id IN (SELECT request_id FROM reservation_leases WHERE expires_at<=?)''',(pid,time.time()))
+            if not scene.get('active_generation_id'):
+                lost=[row['request_id'] for row in db.execute('''SELECT a.request_id FROM admissions a
+                    LEFT JOIN reservation_leases l ON l.request_id=a.request_id
+                    WHERE a.project=? AND a.scene=? AND a.revision=? AND a.state='uncertain'
+                      AND COALESCE(l.expires_at,0)<=?''',(pid,scene_id,revision,time.time()-ABANDON_UNKNOWN_AFTER_SECONDS))]
+                if lost:
+                    marks=','.join('?'*len(lost))
+                    db.execute(f"UPDATE admissions SET state='abandoned' WHERE request_id IN ({marks})",lost)
+                    db.execute(f'DELETE FROM recovery_requests WHERE project=? AND scene=? AND revision=? AND (request_id IN ({marks}) OR previous_request IN ({marks}))',
+                               (pid,scene_id,revision,*lost,*lost))
+                    _LOG.info('flow admission: %s lost request(s) of scene %s released for a new attempt',len(lost),scene_id)
             old=db.execute('SELECT * FROM admissions WHERE request_id=?',(request_id,)).fetchone()
             recovery=db.execute('SELECT * FROM recovery_requests WHERE project=? AND scene=? AND revision=?',
                                 (pid,scene_id,revision)).fetchone()
@@ -231,7 +246,7 @@ class FlowAdmission:
         scene=self.service.scene(scene_id)
         with self.db() as db:
             row=db.execute('SELECT * FROM admissions WHERE request_id=?',(request_id,)).fetchone()
-            if not row or row['scene']!=scene_id or row['project']!=scene['project_id'] or row['revision']!=scene['current_revision'] or row['state'] not in ('reserved','uncertain','uploaded'):
+            if not row or row['scene']!=scene_id or row['project']!=scene['project_id'] or row['revision']!=scene['current_revision'] or row['state'] not in ('reserved','uncertain','uploaded','abandoned'):
                 raise DomainError('Разрешение Flow отсутствует или устарело. Результат сохранён в мосте.',409)
             recovery=db.execute('SELECT previous_request FROM recovery_requests WHERE request_id=?',(request_id,)).fetchone()
             if not recovery:

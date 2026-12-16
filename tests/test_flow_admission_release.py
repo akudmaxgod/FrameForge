@@ -102,3 +102,18 @@ class AdmissionReleaseTests(unittest.TestCase):
         self.assertEqual(self.admission.fail('s','one','COMPOSITION_REJECTED')['state'],'rejected')
 
 if __name__=='__main__':unittest.main()
+
+
+class LostAttemptTests(AdmissionReleaseTests):
+    def test_long_unknown_attempt_is_released_for_a_new_try(self):
+        import time
+        from unittest import mock
+        self.assertTrue(self.admission.claim('s','lost',1,'scene')['allowed'])
+        self.admission.fail('s','lost','RESULT_UNKNOWN')
+        blocked=self.admission.claim('s','again',1,'scene')
+        self.assertEqual(blocked['state'],'needs_resolution')
+        later=time.time()+3600
+        with mock.patch('imagegen.flow_admission.time.time',return_value=later):
+            self.assertTrue(self.admission.claim('s','again2',1,'scene')['allowed'])
+        self.assertEqual(self.states()['lost'],'abandoned')
+        self.admission.validate('s','lost')  # a late image of the lost try is still accepted
