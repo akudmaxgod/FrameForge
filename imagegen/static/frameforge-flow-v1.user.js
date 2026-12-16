@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name FrameForge Flow Bridge (new)
 // @namespace frameforge.local.bridge
-// @version 0.1.157
+// @version 0.1.159
 // @match https://flow.google.com/project/*
 // @match https://flow.google.com/u/*/project/*
 // @grant GM_xmlhttpRequest
@@ -17,7 +17,7 @@
  'use strict';
  const CHANNEL='frameforge.bridge.v1';
  const STORE='ff-flow-v1-state';
- const BUILD='frameforge-userscript/0.1.157';
+ const BUILD='frameforge-userscript/0.1.159';
  // Flow adds /u/N when a Google account is selected. Resolve the project by
  // its route, never by a fixed segment (which would bind every account to N).
  const getFlowProjectId=(pathname=location.pathname)=>
@@ -1366,7 +1366,7 @@
     if (kind === 'scenes') {
       if (item.has_image) return { status: 'already_has_image' };
       const prior=state.failedScenes?.[`scenes:${id}`];
-      if(prior?.sceneRevision===(item.revision||item.current_revision||1)&&
+      if(prior?.sceneRevision===(item.revision||item.current_revision||1)&&prior.softenExhausted&&
          promptRejection({message:prior.reason,flow:{code:prior.code}},true)==='policy')
         return {status:'prompt_rejected',reason:prior.reason};
       if (alreadyDone || state.refs['scenes:' + id]) {
@@ -1580,6 +1580,10 @@
       if (!/Full-bleed 16:9 image/i.test(prompt))
         prompt += '\nFull-bleed 16:9 image. The scene must fill the entire canvas edge to edge. No white borders, margins, matting, frames, rounded corners, inset portrait, letterbox or pillarbox.';
     }
+    // A prompt Flow refused earlier is sent in its softened form right away.
+    const softened=kind==='scenes'?state.safePrompts?.['scenes:'+id]:null;
+    const originalPrompt=prompt;
+    if(softened&&softened.from===prompt&&softened.to)prompt=softened.to;
     if (prompt && prompt.length > 4000) throw Error('Промпт превышает предел Flow 4000 символов. Условия не обрезаны; запрос не отправлен.');
     if (!id || !prompt) throw Error('Задание без ID или промпта');
     const isSquare = kind === 'characters' || item.aspect_ratio === '1:1' || (kind === 'props' && item.aspect_ratio !== '16:9');
@@ -1588,6 +1592,7 @@
     const modelDisplayName = state.flowImageModel;
     const resumeSourceRetry = state.job?.kind === kind && state.job?.id === id && (state.job.retryPending || state.job.admissionPending) && !state.result;
     if(!resumeSourceRetry) state.job = { requestId: crypto.randomUUID(), kind, id, position: item.position, prompt, aspectRatio: isSquare ? '1:1' : '16:9', modelDisplayName, referenceImageMediaIds, referenceKinds, sourceImageAssetId, sourceImageDataUrl: sourceImageData, isCompositeReference, compositeCount, retries: 0, submissionPhase:'prepared' };
+    if(!resumeSourceRetry&&prompt!==originalPrompt){state.job.admissionPrompt=originalPrompt;state.job.sourcePrompt=originalPrompt;state.job.policyRetries=softened.attempt||1;}
     if(continuity&&!resumeSourceRetry){
       state.job.flowEpisodeHash=continuity.prompt_hash;
       state.job.referenceAssetIds=continuity.reference_asset_ids;
@@ -1740,6 +1745,28 @@
             tell(`Кадр ${item.position}: исправляю формат промпта и повторяю один раз.`);
             continue;
           }
+          const tries=state.job.policyRetries||0;
+          if(promptFailure==='policy'&&!state.job.flowEpisodeHash&&!state.job.recoveryOf&&tries<2&&!isPaused()) {
+            const source=state.job.sourcePrompt||original;
+            try{
+              const {prompt:safer}=await api('POST','/api/bridge/v1/soften-prompt',{prompt:source,reason:failed.reason,attempt:tries+1});
+              if(safer&&safer.length<=4000&&safer!==original){
+                state.safePrompts=state.safePrompts||{};
+                state.safePrompts['scenes:'+id]={from:source,to:safer,attempt:tries+1};
+                state.job={...state.job,requestId:crypto.randomUUID(),admissionPrompt:state.job.admissionPrompt||source,sourcePrompt:source,
+                  prompt:safer,policyRetries:tries+1,remoteFailure:null,submissionPhase:'prepared',retryPending:true};
+                state.job.requestProfile=requestProfile(state.job);
+                save();
+                tell(`Кадр ${item.position}: Flow отклонил промпт, переписываю его мягче и повторяю (${tries+1} из 2).`);
+                continue;
+              }
+            }catch(softenError){
+              tell(`Кадр ${item.position}: не удалось переписать промпт (${softenError.message}). Попробую при следующем запуске.`);
+              state.job=null;state.result=null;state.error=null;save();
+              return {status:'prompt_rejected',reason:failed.reason};
+            }
+          }
+          if(promptFailure==='policy'&&state.failedScenes?.['scenes:'+id])state.failedScenes['scenes:'+id].softenExhausted=true;
           state.job=null;state.result=null;state.error=null;save();
           tell(`Кадр ${item.position} требует правки промпта. Flow: ${failed.reason}. Продолжаю очередь.`);
           return {status:'prompt_rejected',reason:failed.reason};
@@ -2352,7 +2379,21 @@
       if(isPaused()||currentRestriction())return;
       const after=await readScenes();
       const awaitingFlow=new Set((options.unresolvedScenes||[]).filter(item=>!item.deferred).map(item=>item.id));
+      // A hole Flow refused by its rules is skipped until its prompt changes;
+      // name it and its reason instead of holding the rest of the plan on it.
+      const refusedHole=item=>{
+        const prior=state.failedScenes?.['scenes:'+item.scene_id];
+        return prior&&prior.sceneRevision===(item.revision||item.current_revision||1)&&
+          promptRejection({message:prior.reason,flow:{code:prior.code}},true)==='policy'?prior:null;
+      };
+      const refused=after.scenes.filter(item=>first.has(item.scene_id)&&!item.has_image&&refusedHole(item));
+      if(refused.length){
+        const reason=String(refusedHole(refused[0]).reason||'').slice(0,160);
+        tell(`Flow отклонил промпт кадров ${refused.map(item=>item.position).join(', ')}${reason?': '+reason:''}. `+
+          'Измените промпт этих кадров в FrameForge или нажмите «Сброс кэша», чтобы попробовать их ещё раз. Остальные кадры продолжаю.');
+      }
       const stillMissing=after.scenes.filter(item=>first.has(item.scene_id)&&!awaitingFlow.has(item.scene_id)&&!item.has_image&&
+        !refusedHole(item)&&
         !episodeBlocked.has(item.scene_id)&&!(item.continuity_contract&&item.ready_for_flow===false));
       if(stillMissing.length){
         for(const item of stillMissing)options.failedScenePositions?.add(item.position);
