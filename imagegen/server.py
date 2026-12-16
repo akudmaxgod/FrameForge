@@ -601,7 +601,9 @@ class Application:
                 return {'command': command, 'owns_adapter': owns_adapter and not old_hold,
                         'image_concurrency_limit': min(MAX_FLOW_IMAGE_CONCURRENCY,
                                                        int(pace.get('flow_image_concurrency') or MAX_FLOW_IMAGE_CONCURRENCY)),
-                        'batch_pause_seconds': int(pace.get('flow_batch_pause_seconds') or 0)}
+                        'batch_pause_seconds': int(pace.get('flow_batch_pause_seconds') or 0),
+                        'long_pause_every': int(pace.get('flow_long_pause_every') or 0),
+                        'long_pause_seconds': int(pace.get('flow_long_pause_seconds') or 0)}
         if path == '/api/bridge/v1/soften-prompt' and method == 'POST':
             from .flow_policy_rewrite import RewriteUnavailable, soften
             payload = data or {}

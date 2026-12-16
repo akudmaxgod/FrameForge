@@ -450,6 +450,8 @@ class Service:
                     'flow_image_model': '🍌 Nano Banana 2',
                     'flow_image_concurrency': 12,
                     'flow_batch_pause_seconds': 0,
+                    'flow_long_pause_every': 0,
+                    'flow_long_pause_seconds': 0,
                     'pollinations_model': 'flux',
                     'google_api_key': '',
                     'google_extra_api_keys': '',
@@ -529,6 +531,10 @@ class Service:
             raise DomainError('Выберите поддержанную модель Google Flow.')
         if type(settings['flow_image_concurrency']) is not int or not 1 <= settings['flow_image_concurrency'] <= 12:
             raise DomainError('Кадров одновременно во Flow: от 1 до 12.')
+        if type(settings['flow_long_pause_every']) is not int or not 0 <= settings['flow_long_pause_every'] <= 5000:
+            raise DomainError('Длинная пауза: после 0–5000 кадров (0 — выключена).')
+        if type(settings['flow_long_pause_seconds']) is not int or not 0 <= settings['flow_long_pause_seconds'] <= 7200:
+            raise DomainError('Длинная пауза: от 0 до 7200 секунд.')
         if type(settings['flow_batch_pause_seconds']) is not int or not 0 <= settings['flow_batch_pause_seconds'] <= 3600:
             raise DomainError('Пауза после пачки кадров: от 0 до 3600 секунд.')
         if (settings['width'], settings['height']) not in ((1024, 576), (768, 432)):

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name FrameForge Flow Bridge (new)
 // @namespace frameforge.local.bridge
-// @version 0.1.159
+// @version 0.1.160
 // @match https://flow.google.com/project/*
 // @match https://flow.google.com/u/*/project/*
 // @grant GM_xmlhttpRequest
@@ -17,7 +17,7 @@
  'use strict';
  const CHANNEL='frameforge.bridge.v1';
  const STORE='ff-flow-v1-state';
- const BUILD='frameforge-userscript/0.1.159';
+ const BUILD='frameforge-userscript/0.1.160';
  // Flow adds /u/N when a Google account is selected. Resolve the project by
  // its route, never by a fixed segment (which would bind every account to N).
  const getFlowProjectId=(pathname=location.pathname)=>
@@ -91,7 +91,7 @@
  let adapterImageRecovery=false;
  let serverImageConcurrency=8;
  // Optional rest after each batch of frames (FrameForge settings); 0 = no pause.
- let serverBatchPauseMs=0,batchStarted=0,batchRestUntil=0;
+ let serverBatchPauseMs=0,batchStarted=0,batchRestUntil=0,longPauseEvery=0,longPauseMs=0,longCount=0,longRestUntil=0;
  const effectiveImageConcurrency=()=>Math.min(adapterImageConcurrency,serverImageConcurrency);
  const imageRequest=request=>request.type==='generate'&&request.jobKind!=='scene_video';
  const liveRequests=()=>[...pending.values()].filter(request=>!request.timedOut);
@@ -973,13 +973,23 @@
    if(!root?.projectId||!root.flowProject)throw Error('Ожидаю привязку проекта Flow.');
    await waitForScope(root);
   }
+  if(type==='generate'&&shared&&job.kind!=='foreground_layer'&&longPauseEvery>0&&longPauseMs>0){
+   // One long rest after every N frames sent, e.g. 3 minutes after 100 frames.
+   if(Date.now()>=longRestUntil&&longCount>=longPauseEvery){longRestUntil=Date.now()+longPauseMs;longCount=0;}
+   if(Date.now()<longRestUntil)tell(`Длинная пауза после ${longPauseEvery} кадров: ${Math.ceil((longRestUntil-Date.now())/1000)} сек.`);
+   while(Date.now()<longRestUntil){
+    if(pauseRequested)throw Error('Очередь на паузе. Запрос не отправлен.');
+    await queueDelay(Math.min(1000,longRestUntil-Date.now()));
+   }
+   longCount++;
+  }
   if(type==='generate'&&shared&&job.kind!=='foreground_layer'&&serverBatchPauseMs>0){
    // After every batch of N images wait the chosen number of seconds. All
    // parallel senders share one rest window so a batch really pauses.
    if(Date.now()>=batchRestUntil&&batchStarted>=effectiveImageConcurrency()){
     batchRestUntil=Date.now()+serverBatchPauseMs;batchStarted=0;
    }
-   if(Date.now()<batchRestUntil)tell(`Пауза между пачками кадров: ${Math.ceil((batchRestUntil-Date.now())/1000)} сек.`);
+   if(Date.now()<batchRestUntil)tell(`Короткая пауза между пачками: ${Math.ceil((batchRestUntil-Date.now())/1000)} сек.`);
    while(Date.now()<batchRestUntil){
     if(pauseRequested)throw Error('Очередь на паузе. Запрос не отправлен.');
     await queueDelay(Math.min(1000,batchRestUntil-Date.now()));
@@ -987,7 +997,7 @@
    batchStarted++;
   }
   if(work){
-   const deadline=Date.now()+60000+serverBatchPauseMs;
+   const deadline=Date.now()+60000+serverBatchPauseMs+longPauseMs;
    while(hostPool.exclusive||liveRequests().some(r=>r.type==='scene_video'||r.jobKind==='scene_video')||
      (shared?sharedSlots()>=effectiveImageConcurrency():sharedSlots()>0)){
     if(pauseRequested||!peer||Date.now()>=deadline)throw Error('Слот Flow пока недоступен. Запрос не отправлен.');
@@ -3420,6 +3430,8 @@
     serverImageConcurrency=Math.max(1,Math.min(12,response.image_concurrency_limit));
    if(Number.isInteger(response.batch_pause_seconds))
     serverBatchPauseMs=Math.max(0,Math.min(3600,response.batch_pause_seconds))*1000;
+   if(Number.isInteger(response.long_pause_every))longPauseEvery=Math.max(0,Math.min(5000,response.long_pause_every));
+   if(Number.isInteger(response.long_pause_seconds))longPauseMs=Math.max(0,Math.min(7200,response.long_pause_seconds))*1000;
    if(currentRestriction()?.resumeRequested)await finishProviderResume(project_id,flowProject,response.owns_adapter);
    const intent=GM_getValue(recoveryKey(flowProject),null);
    if(!running&&intent?.enabled&&intent.rateLimitCount&&Date.now()<intent.nextAt&&!currentRestriction())tell(cooldownMessage(intent));

@@ -742,15 +742,26 @@ function renderControls(){controls.replaceChildren();const locked=Boolean(projec
     pause.type='number';pause.min='0';pause.max='3600';pause.step='5';
     pause.value=String(currentSettings?.flow_batch_pause_seconds||0);
     pause.dataset.testid='flow-batch-pause';
+    const number=(value,max,step,testid)=>{const input=el('input',undefined,'flow-pace-seconds');input.type='number';input.min='0';input.max=String(max);input.step=String(step);input.value=String(value||0);input.dataset.testid=testid;return input;};
+    const longEvery=number(currentSettings?.flow_long_pause_every,5000,10,'flow-long-pause-every');
+    const longSeconds=number(currentSettings?.flow_long_pause_seconds,7200,30,'flow-long-pause-seconds');
+    const clamp=(input,max)=>{const v=Math.max(0,Math.min(max,Math.round(Number(input.value)||0)));input.value=String(v);return v;};
     const savePace=async()=>{
-      const seconds=Math.max(0,Math.min(3600,Math.round(Number(pause.value)||0)));
-      pause.value=String(seconds);
-      currentSettings=await api('/settings',{flow_image_concurrency:Number(concurrency.value),flow_batch_pause_seconds:seconds});
-      showNotice(seconds?`Flow: по ${concurrency.value} кадров, затем пауза ${seconds} сек.`:`Flow: до ${concurrency.value} кадров одновременно, без пауз.`);
+      const seconds=clamp(pause,3600),every=clamp(longEvery,5000),rest=clamp(longSeconds,7200);
+      currentSettings=await api('/settings',{flow_image_concurrency:Number(concurrency.value),flow_batch_pause_seconds:seconds,
+        flow_long_pause_every:every,flow_long_pause_seconds:rest});
+      const parts=[`по ${concurrency.value} кадров`];
+      if(seconds)parts.push(`короткая пауза ${seconds} сек.`);
+      if(every&&rest)parts.push(`после каждых ${every} кадров пауза ${Math.round(rest/60*10)/10} мин.`);
+      showNotice('Flow: '+parts.join(', ')+(seconds||every&&rest?'':', без пауз')+'.');
     };
     concurrency.addEventListener('change',()=>savePace().catch(error=>showNotice(error.message,true)));
-    pause.addEventListener('change',()=>savePace().catch(error=>showNotice(error.message,true)));
-    pace.append(paceField('Кадров одновременно',concurrency),paceField('Пауза после пачки, сек',pause));
+    for(const input of [pause,longEvery,longSeconds])input.addEventListener('change',()=>savePace().catch(error=>showNotice(error.message,true)));
+    pace.append(paceField('Кадров одновременно',concurrency),paceField('Короткая пауза, сек',pause),
+      paceField('Длинная пауза после, кадров',longEvery),paceField('Длинная пауза, сек',longSeconds));
+    pause.title='Ждать столько секунд после каждой пачки кадров. 0 — без паузы.';
+    longEvery.title='Через сколько отправленных кадров делать длинную паузу. 0 — выключена.';
+    longSeconds.title='Длительность длинной паузы в секундах, например 180 — это 3 минуты.';
     pace.title='Если Flow пишет о подозрительной активности, уменьшите число кадров и добавьте паузу.';
 
     const bridgeStatus=el('div','○ Проверка связи с Flow...','muted');

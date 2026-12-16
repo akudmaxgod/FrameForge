@@ -1124,7 +1124,15 @@ class GoogleFlowIntegrationTests(unittest.TestCase):
                      'adapter_instance_id': 'tab', 'claim_adapter': True, 'running': False, 'status': 'ready'}
             first = app.dispatch('POST', '/api/bridge/v1/heartbeat', hello)
             self.assertEqual((12, 0), (first['image_concurrency_limit'], first['batch_pause_seconds']))
-            app.dispatch('POST', '/api/settings', {'flow_image_concurrency': 4, 'flow_batch_pause_seconds': 60})
+            self.assertEqual((first['long_pause_every'], first['long_pause_seconds']), (0, 0))
+            app.dispatch('POST', '/api/settings', {'flow_image_concurrency': 4, 'flow_batch_pause_seconds': 60,
+                                                   'flow_long_pause_every': 100, 'flow_long_pause_seconds': 180})
+            long = app.dispatch('POST', '/api/bridge/v1/heartbeat', hello)
+            self.assertEqual((long['long_pause_every'], long['long_pause_seconds']), (100, 180))
+            for bad in ({'flow_long_pause_every': -1}, {'flow_long_pause_every': 5001},
+                        {'flow_long_pause_seconds': 7201}, {'flow_long_pause_seconds': 2.5}):
+                with self.assertRaises(DomainError):
+                    app.dispatch('POST', '/api/settings', bad)
             paced = app.dispatch('POST', '/api/bridge/v1/heartbeat', hello)
             self.assertEqual((4, 60), (paced['image_concurrency_limit'], paced['batch_pause_seconds']))
             for bad in ({'flow_image_concurrency': 0}, {'flow_image_concurrency': 13},
