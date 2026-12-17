@@ -977,14 +977,7 @@ function renderWelcome(){
   actions.append(write,importPrompts);
   introduction.append(el('h1','Создайте раскадровку'),
     el('p','Добавьте сценарий, чтобы Mirage разбил его на сцены. Когда кадры будут готовы, соберите ролик в «Монтаже».'),actions);
-  const preview=el('figure',undefined,'mirage-welcome-preview');
-  const image=el('img');
-  image.src='/presets/realism.png';
-  image.alt='Мужчина рассматривает фотографию за деревянным столом';
-  const frame=el('div',undefined,'mirage-preview-frame');
-  frame.append(image);
-  preview.append(frame,el('figcaption','Пример кадра в стиле «Реализм»'));
-  welcome.append(introduction,preview);
+  welcome.append(introduction);
   main.append(welcome);
 }
 function renderHead(subtitle){

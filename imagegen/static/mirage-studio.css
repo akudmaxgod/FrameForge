@@ -162,8 +162,11 @@ body:not(:has(#main .montage)) :is(button, a, input, textarea, select, summary):
 
 .mirage-welcome {
   display: grid;
-  grid-template-columns: minmax(232px, .8fr) minmax(0, 1.3fr);
+  grid-template-columns: minmax(0, 560px);
+  justify-content: center;
+  align-content: center;
   align-items: center;
+  text-align: center;
   gap: clamp(24px, 3vw, 48px);
   min-height: min(640px, calc(100svh - 100px));
   padding: 32px clamp(4px, 1.5vw, 24px);
@@ -463,3 +466,8 @@ body:not(:has(#main .montage)) :is(button, a, input, textarea, select, summary):
   .manager-row-actions { justify-content: flex-end; }
   .manager-cache-actions > strong { width: 100%; }
 }
+
+/* Centered start screen: text and buttons sit in the middle of the frame. */
+.mirage-introduction p { margin-left: auto; margin-right: auto; }
+.mirage-start-actions { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.mirage-start-actions > button { width: 100%; max-width: 420px; }
