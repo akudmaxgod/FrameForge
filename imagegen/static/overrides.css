@@ -1255,23 +1255,7 @@ body:has(.animation-completion) .animation-budget{display:flex}
 
 .project-delete-link{margin-left:auto;align-self:center;border:1px solid #5d3d4d!important;background:transparent!important;color:#d8a0ac!important;font-size:11px!important;padding:6px 10px!important;border-radius:8px;cursor:pointer}
 .project-delete-link:hover{background:#442536!important;color:#ffd5df!important}
-.project-manager-dialog{width:min(900px,94vw);max-width:94vw;max-height:87dvh;padding:0;border:1px solid #514864;border-radius:16px;background:#121725;color:#e8edf8;box-shadow:0 25px 100px #0009}
-.project-manager-dialog[open]{display:flex;flex-direction:column}.project-manager-dialog::backdrop{background:#050711b8;backdrop-filter:blur(5px)}
-.project-manager-dialog>header{display:flex;justify-content:space-between;gap:20px;align-items:center;background:#1b2031;padding:20px 22px}.project-manager-dialog h2{margin:0 0 6px;font-size:20px}.project-manager-dialog header p{margin:0;color:#9cabc5;font-size:12px;line-height:1.5}
-.project-manager-dialog button{border:1px solid #424f6a;background:#232c42;color:#e4eafb;border-radius:8px;padding:8px 12px;font-size:12px;cursor:pointer}.project-manager-dialog button:hover{background:#303c57}.project-manager-dialog button:disabled{opacity:.45;cursor:default}
-.project-manager-tabs{display:flex;gap:7px;padding:12px 20px;border-bottom:1px solid #30384e}.project-manager-tabs button[aria-selected=true]{background:#3a2b55;border-color:#9371c8;color:#f0e4ff}
-.project-manager-body{overflow:auto;padding:18px 22px;min-height:180px}.project-manager-body>h3{font-size:16px;margin:0 0 10px}
-.manager-muted{font-size:12px;line-height:1.6;color:#a4b2c9}.manager-project-list{display:grid;gap:9px}.manager-project-row{display:flex;align-items:center;justify-content:space-between;gap:16px;border:1px solid #303b52;background:#181e2f;border-radius:11px;padding:13px 15px}
-.manager-project-export progress{display:block;width:min(100%,220px);height:7px;margin-top:5px;accent-color:#9564f5}.manager-project-export a{display:inline-block;margin-top:7px;color:#c5a7ff;font-size:12px}
-.manager-project-row>div:first-child{min-width:0}.manager-project-row strong{font-size:13px;display:block;overflow-wrap:anywhere}.manager-project-row small{display:block;font-size:11px;color:#95a5c0;margin-top:6px}.manager-row-actions{display:flex;gap:7px;flex:none}
-.project-manager-dialog .danger-quiet{border-color:#684352;color:#e9acbc;background:#2b202e}.project-manager-dialog .danger{border-color:#ba667f;background:#723c55;color:#fff}
-.manager-confirm{background:#302032;border:1px solid #84526b;border-radius:12px;padding:16px;margin-bottom:16px}.manager-confirm h3{margin:0 0 9px;font-size:15px}.manager-confirm p{font-size:12px;line-height:1.6;color:#c2b2c6}.manager-confirm button{margin-right:8px;margin-top:5px}
-.manager-cache-groups{display:grid;gap:8px;margin:16px 0}.manager-cache-group{display:flex!important;align-items:center;gap:12px;background:#192033;border:1px solid #343f58;border-radius:10px;padding:12px;cursor:pointer;font-size:13px}.manager-cache-group>span{flex:1}.manager-cache-group strong{font-size:12px;white-space:nowrap}.manager-cache-group small{display:block;margin-top:5px;color:#92a3bf;font-size:11px}
-.project-manager-dialog input[type=checkbox]{width:16px;min-width:16px;height:16px;margin:0;accent-color:#a785e7;flex:0 0 16px}.manager-cache-group:has(input:checked){border-color:#8063ac;background:#25213a}
-.manager-cache-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:18px 0}.manager-cache-actions>strong{margin-right:auto;font-size:13px}.manager-success{background:#17372f;border:1px solid #3f7966;color:#b7ead5;padding:10px 12px;border-radius:8px;font-size:12px;line-height:1.5}.manager-error,.manager-warning{font-size:12px;line-height:1.6;color:#f2bc9c}.manager-empty{padding:30px;text-align:center;color:#9faec8}
-@media(max-width:700px){.project-manager-dialog>header,.project-manager-body{padding:14px}.manager-project-row{align-items:flex-start;flex-direction:column;gap:12px}.manager-row-actions{width:100%;justify-content:flex-end}.manager-cache-actions>strong{width:100%}.project-delete-link{font-size:10px!important}.project-manager-tabs{padding:10px 14px}}
-
-.project-manager-dialog .manager-cache-group{margin:0}
+@media(max-width:700px){.project-delete-link{font-size:10px!important}}
 
 .scene-animation-control,.scene-action-description{min-width:0;max-width:100%;box-sizing:border-box}.scene-animation-control strong,.scene-animation-control p,.scene-narration-binding{overflow-wrap:anywhere;max-width:100%;min-width:0}
 .reference-photo{display:block;width:100%;padding:0;border:0;background:none;cursor:zoom-in}

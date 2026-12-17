@@ -3,9 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>FrameForge</title>
+  <title>Mirage</title>
+  <link rel="icon" href="/mirage-icon.svg?v=2" type="image/svg+xml">
   <link rel="stylesheet" href="/style.css">
-  <link rel="stylesheet" href="/overrides.css?v=real-photo-progress-20261216">
+  <link rel="stylesheet" href="/overrides.css?v=mirage-projects-20261217">
   <link rel="stylesheet" href="/mode-camera.css?v=2">
   <link rel="stylesheet" href="/style-gallery.css?v=20261031_v1">
   <style>
@@ -13,12 +14,14 @@
       padding:.65rem 1rem;background:#243652;color:#f1f6ff;border-bottom:1px solid #516d99}
     .frameforge-update span{white-space:pre-line}
     .text-settings>a,.text-settings>button{margin:4px}
+    .brand-icon{display:block;flex:none;width:38px;height:38px}
+    body:has(#main .montage) .brand-icon{width:30px;height:30px}
   </style>
   <style>.text-settings button,.text-settings a{margin:4px 8px 4px 0}</style>
 </head>
 <body>
   <header class="topbar">
-    <div class="brand"><span class="brand-mark">F</span><span>Frame<span>Forge</span></span></div>
+    <div class="brand"><img class="brand-icon" src="/mirage-icon.svg?v=2" alt="" width="38" height="38"><span>Mirage</span></div>
     <nav class="steps" aria-label="Этапы проекта">
       <button type="button" class="step active" data-view="studio"><b>1</b> Подготовка</button>
       <button type="button" class="step" data-view="queue" style="display:none;"><b>2</b> Генерация</button>
@@ -43,8 +46,10 @@
     <form method="dialog"><button class="close">Закрыть</button></form>
     <div id="editor-body"></div>
   </dialog>
-  <script type="module" src="/app.js?v=long-pause-20261216"></script>
+  <script type="module" src="/app.js?v=mirage-projects-20261217"></script>
   <link rel="stylesheet" href="/montage.css?v=title-drag-20261215">
   <link rel="stylesheet" href="/montage-lanes.css?v=montage-tools-20261128">
+  <link rel="stylesheet" href="/montage-studio.css?v=1">
+  <link rel="stylesheet" href="/mirage-studio.css?v=3">
 </body>
 </html>

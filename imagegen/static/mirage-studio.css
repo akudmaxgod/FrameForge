@@ -1,0 +1,465 @@
+/* Mirage preparation workspace. Typography is shared with the montage editor. */
+body:not(:has(#main .montage)) {
+  --prep-base: #161617;
+  --prep-panel: #1e1e20;
+  --prep-control: #272729;
+  --prep-line: #3a3a3c;
+  --prep-text: #efeeea;
+  --prep-secondary: #c6c3bd;
+  --prep-muted: #adaaa4;
+  --prep-amber: #efba68;
+  background: var(--prep-base);
+  color: var(--prep-text);
+  font-family: "FrameForge Golos", "Segoe UI", sans-serif;
+  color-scheme: dark;
+}
+
+body:not(:has(#main .montage)) .topbar {
+  height: 60px;
+  gap: 20px;
+  background: #19191b;
+  border-color: var(--prep-line);
+  backdrop-filter: none;
+}
+
+body:not(:has(#main .montage)) .brand {
+  gap: 8px;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+body:not(:has(#main .montage)) .brand-icon { width: 32px; height: 32px; }
+
+body:not(:has(#main .montage)) .steps {
+  gap: 4px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+
+body:not(:has(#main .montage)) .step {
+  padding: 8px 12px;
+  border-radius: 6px;
+  color: var(--prep-secondary);
+}
+
+body:not(:has(#main .montage)) .step b { display: none; }
+
+body:not(:has(#main .montage)) .step.active {
+  background: var(--prep-control);
+  color: var(--prep-text);
+  box-shadow: inset 0 -1px var(--prep-amber);
+}
+
+body:not(:has(#main .montage)) .project-tools :is(select, .icon-button) {
+  min-height: 32px;
+  border: 1px solid var(--prep-line);
+  border-radius: 6px;
+  background: var(--prep-panel);
+  color: var(--prep-secondary);
+  box-shadow: none;
+}
+
+body:not(:has(#main .montage)) .project-tools .close-studio-button { color: #f1a29e; }
+
+.app-shell:not(:has(.montage)) {
+  grid-template-columns: 344px minmax(0, 1fr);
+  min-height: calc(100vh - 60px);
+}
+
+.app-shell:not(:has(.montage)) .control-panel {
+  background: var(--prep-panel);
+  border-color: var(--prep-line);
+  padding: 20px;
+}
+
+.app-shell:not(:has(.montage)) .control-section { margin-bottom: 24px; }
+
+.app-shell:not(:has(.montage)) .section-label {
+  margin-bottom: 8px;
+  color: var(--prep-text);
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.app-shell:not(:has(.montage)) .control-panel :is(.mode-card, .range-wrap, .flow-pace-field input,
+  .flow-model-select, .style-card, input:not([type=range],[type=checkbox]), textarea, select),
+#main:not(:has(.montage)) :is(.scene-card, .subject-card, .batch-popover, .scene-animation-control, .workspace-section, .animation-planning-bar) {
+  background: var(--prep-panel);
+  border-color: var(--prep-line);
+  border-radius: 8px;
+  box-shadow: none;
+  color: var(--prep-text);
+}
+
+.app-shell:not(:has(.montage)) .control-panel :is(input:not([type=range],[type=checkbox]), textarea, select) {
+  background: var(--prep-base);
+}
+
+.app-shell:not(:has(.montage)) .control-panel input[type=file] {
+  width: 100%;
+  min-width: 0;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+
+.app-shell:not(:has(.montage)) .control-panel input[type=file]::file-selector-button {
+  margin-right: 8px;
+  padding: 3px 7px;
+  border: 1px solid var(--prep-line);
+  border-radius: 4px;
+  background: var(--prep-control);
+  color: var(--prep-text);
+  font: inherit;
+}
+
+.app-shell:not(:has(.montage)) .control-panel input[type=range],
+#main:not(:has(.montage)) input[type=checkbox] { accent-color: var(--prep-amber); }
+
+.app-shell:not(:has(.montage)) .control-panel :is(.mode-card.selected, .style-card.selected),
+#main:not(:has(.montage)) .candidate.selected {
+  border-color: var(--prep-amber);
+  box-shadow: inset 0 -1px var(--prep-amber);
+}
+
+body:not(:has(#main .montage)) :is(.muted, .counter, .mode-description-compact, .flow-pace-field > span) {
+  color: var(--prep-muted);
+}
+
+#main:not(:has(.montage)) :is(.primary, .batch-generate-btn),
+.app-shell:not(:has(.montage)) .control-panel .primary {
+  background: var(--prep-amber);
+  color: #211a12;
+  border: 1px solid var(--prep-amber);
+  border-radius: 8px;
+  box-shadow: none;
+  font-weight: 600;
+}
+
+#main:not(:has(.montage)) :is(.small-button, .secondary),
+.app-shell:not(:has(.montage)) .control-panel :is(.small-button, .secondary) {
+  background: var(--prep-control);
+  color: var(--prep-secondary);
+  border: 1px solid var(--prep-line);
+  border-radius: 6px;
+  box-shadow: none;
+}
+
+body:not(:has(#main .montage)) :is(button, a, input, textarea, select, summary):focus-visible {
+  outline: 2px solid var(--prep-amber);
+  outline-offset: 2px;
+}
+
+#main:not(:has(.montage)) :is(.main-head h1, .scene-body h3) { font-weight: 600; }
+
+#main:not(:has(.montage)) .scene-visual {
+  background: var(--prep-control);
+  color: var(--prep-muted);
+}
+
+.mirage-welcome {
+  display: grid;
+  grid-template-columns: minmax(232px, .8fr) minmax(0, 1.3fr);
+  align-items: center;
+  gap: clamp(24px, 3vw, 48px);
+  min-height: min(640px, calc(100svh - 100px));
+  padding: 32px clamp(4px, 1.5vw, 24px);
+}
+
+.mirage-introduction h1 {
+  margin: 0;
+  font-size: clamp(28px, 3.3vw, 52px);
+  line-height: 1.08;
+  font-weight: 600;
+  text-wrap: balance;
+}
+
+.mirage-introduction p { max-width: 34ch; margin: 16px 0 24px; color: var(--prep-secondary); }
+.mirage-start-actions { display: flex; flex-wrap: wrap; align-items: start; gap: 8px; }
+.mirage-start-actions button { min-height: 40px; padding: 8px 12px; font-size: 13px; }
+
+.mirage-welcome-preview { margin: 0; }
+.mirage-preview-frame {
+  overflow: hidden;
+  width: 100%;
+  aspect-ratio: 8 / 5;
+  background: var(--prep-panel);
+  border: 1px solid var(--prep-line);
+  border-radius: 10px;
+}
+
+.mirage-preview-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(1.1);
+}
+
+.mirage-welcome-preview figcaption {
+  margin-top: 8px;
+  color: var(--prep-muted);
+  font-size: 12px;
+}
+
+@media (max-width: 1050px) {
+  .app-shell:not(:has(.montage)) { grid-template-columns: 288px minmax(0, 1fr); }
+  .mirage-welcome { align-content: center; grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  .mirage-introduction p { max-width: 48ch; }
+}
+
+@media (max-width: 760px) {
+  body:not(:has(#main .montage)) .topbar { height: auto; min-height: 56px; flex-wrap: wrap; gap: 8px; }
+  body:not(:has(#main .montage)) .steps { display: flex; margin: 0 0 0 auto; }
+  body:not(:has(#main .montage)) .step { padding-inline: 8px; }
+  body:not(:has(#main .montage)) .project-tools { flex-wrap: wrap; }
+  .app-shell:has(.mirage-welcome) { display: flex; flex-direction: column; }
+  .app-shell:has(.mirage-welcome) #main { order: -1; }
+  .mirage-welcome { gap: 20px; padding: 16px 0; }
+  .mirage-preview-frame { max-height: 280px; }
+}
+
+/* Shared styling for the Settings and Projects dialogs. */
+.project-manager-dialog,
+#editor:has(.mirage-settings-title) {
+  --dialog-base: #161617;
+  --dialog-panel: #1e1e20;
+  --dialog-control: #272729;
+  --dialog-line: #3a3a3c;
+  --dialog-text: #efeeea;
+  --dialog-secondary: #c6c3bd;
+  --dialog-amber: #efba68;
+  --dialog-danger: #f1a29e;
+  --dialog-gutter: clamp(14px, 3vw, 24px);
+  width: min(820px, calc(100vw - 24px));
+  max-width: none;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--dialog-line);
+  border-radius: 12px;
+  background: var(--dialog-base);
+  color: var(--dialog-text);
+  color-scheme: dark;
+  font-family: "FrameForge Golos", "Segoe UI", sans-serif;
+}
+
+#editor:has(.mirage-settings-title) { max-height: none; }
+
+.project-manager-dialog::backdrop,
+#editor:has(.mirage-settings-title)::backdrop { background: rgb(0 0 0 / 70%); }
+
+#editor:has(.mirage-settings-title) > form {
+  position: absolute;
+  z-index: 2;
+  top: 13px;
+  right: calc(var(--dialog-gutter) + 10px);
+  margin: 0;
+}
+
+#editor:has(.mirage-settings-title) > #editor-body {
+  max-height: min(86dvh, 850px);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding: 0 var(--dialog-gutter) var(--dialog-gutter);
+}
+
+.mirage-settings-title {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  min-height: 64px;
+  margin: 0 calc(-1 * var(--dialog-gutter)) 16px;
+  padding: 17px calc(var(--dialog-gutter) + 85px) 14px var(--dialog-gutter);
+  border-bottom: 1px solid var(--dialog-line);
+  background: var(--dialog-base);
+  font-size: clamp(18px, 3vw, 22px);
+  line-height: 1.4;
+  font-weight: 600;
+}
+
+#editor:has(.mirage-settings-title) :is(.text-settings, .google-settings, .stock-settings) {
+  margin: 12px 0;
+  padding: 14px;
+  border: 1px solid var(--dialog-line);
+  border-radius: 8px;
+  background: var(--dialog-panel);
+  overflow-wrap: anywhere;
+}
+
+#editor:has(.mirage-settings-title) h3 {
+  margin: 0 0 8px;
+  color: var(--dialog-text);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+#editor:has(.mirage-settings-title) :is(h4, p, ul, .muted, .ff-check) { color: var(--dialog-secondary); }
+#editor:has(.mirage-settings-title) p { margin-block: 6px; }
+#editor:has(.mirage-settings-title) a { color: var(--dialog-amber); }
+#editor:has(.mirage-settings-title) label:has(input[type=checkbox]) { align-items: start; }
+#editor:has(.mirage-settings-title) .ff-check span { margin: 0; }
+
+#editor:has(.mirage-settings-title) .ff-check input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 3px 0 0;
+  accent-color: var(--dialog-amber);
+}
+
+#editor:has(.mirage-settings-title) :is(input:not([type=checkbox]), select, textarea, code) {
+  max-width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--dialog-line);
+  border-radius: 6px;
+  background: var(--dialog-base);
+  color: var(--dialog-text);
+}
+
+.project-manager-dialog button,
+#editor:has(.mirage-settings-title) button {
+  min-height: 36px;
+  padding: 7px 12px;
+  border: 1px solid var(--dialog-line);
+  border-radius: 6px;
+  background: var(--dialog-control);
+  color: var(--dialog-text);
+  box-shadow: none;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.project-manager-dialog button:hover:enabled,
+#editor:has(.mirage-settings-title) button:hover:enabled { border-color: var(--dialog-secondary); }
+.project-manager-dialog button:disabled,
+#editor:has(.mirage-settings-title) button:disabled { opacity: .5; }
+#editor:has(.mirage-settings-title) .settings-danger { color: var(--dialog-danger); }
+
+#editor:has(.mirage-settings-title) button.primary {
+  width: auto;
+  border-color: var(--dialog-amber);
+  background: var(--dialog-amber);
+  color: #211a12;
+  font-weight: 600;
+}
+
+.project-manager-dialog :is(button, a, input):focus-visible,
+#editor:has(.mirage-settings-title) :is(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--dialog-amber);
+  outline-offset: 2px;
+}
+
+#editor:has(.mirage-settings-title) .settings-components {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 14px 0;
+}
+
+#editor:has(.mirage-settings-title) .settings-component {
+  padding: 10px 12px;
+  border: 1px solid var(--dialog-line);
+  border-radius: 6px;
+  background: var(--dialog-base);
+}
+
+#editor:has(.mirage-settings-title) .settings-component h4 { margin-top: 0; }
+
+@media (max-width: 540px) {
+  #editor:has(.mirage-settings-title) .settings-components { grid-template-columns: minmax(0, 1fr); }
+}
+
+.project-manager-dialog { max-height: min(86dvh, 850px); }
+.project-manager-dialog[open] { display: flex; flex-direction: column; }
+
+.project-manager-dialog > header,
+.project-manager-tabs {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 12px var(--dialog-gutter);
+  border-bottom: 1px solid var(--dialog-line);
+}
+
+.project-manager-dialog h2 {
+  margin: 0;
+  font-size: clamp(18px, 3vw, 22px);
+  font-weight: 600;
+}
+
+.project-manager-tabs { flex-wrap: wrap; }
+.project-manager-tab-group { display: flex; gap: 6px; }
+.project-manager-tab-group button[aria-selected=true] {
+  border-bottom-color: var(--dialog-amber);
+  background: var(--dialog-panel);
+  color: var(--dialog-amber);
+}
+
+.project-manager-body {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding: 16px var(--dialog-gutter) var(--dialog-gutter);
+  overflow-wrap: anywhere;
+}
+
+.project-manager-body h3 { margin: 0 0 6px; font-size: 16px; font-weight: 600; }
+.project-manager-dialog :is(.manager-muted, .manager-empty, small) { color: var(--dialog-secondary); }
+.manager-empty { margin: 0; padding-block: 24px; text-align: center; }
+.manager-project-list, .manager-cache-groups { display: grid; gap: 8px; }
+
+.project-manager-dialog :is(.manager-project-row, .manager-cache-group, .manager-confirm) {
+  border: 1px solid var(--dialog-line);
+  border-radius: 8px;
+  background: var(--dialog-panel);
+  padding: 12px;
+}
+
+.manager-project-row, .manager-cache-group {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.manager-project-row[aria-current=true] { border-inline-start-color: var(--dialog-amber); }
+.manager-project-row > div:first-child, .manager-cache-group > span { min-width: 0; }
+.manager-project-row small, .manager-cache-group small { display: block; margin-top: 4px; }
+.manager-row-actions, .manager-cache-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.manager-row-actions { flex: none; }
+.manager-row-actions button:first-child { color: var(--dialog-amber); }
+
+.manager-project-export a { color: var(--dialog-amber); }
+.manager-project-export progress {
+  display: block;
+  width: min(100%, 220px);
+  height: 7px;
+  margin-top: 5px;
+  accent-color: var(--dialog-amber);
+}
+
+.manager-cache-group { margin: 0; cursor: pointer; }
+.manager-cache-group > span { flex: 1; }
+.manager-cache-group > strong { white-space: nowrap; }
+.manager-cache-group input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--dialog-amber); }
+.manager-cache-group:has(input:checked) { border-color: #826945; }
+.manager-cache-actions { align-items: center; margin-top: 16px; }
+.manager-cache-actions > strong { margin-right: auto; }
+
+.manager-confirm { margin-top: 12px; }
+.manager-confirm button { margin: 4px 8px 0 0; }
+.project-manager-dialog :is(.danger-quiet, .manager-error) { color: var(--dialog-danger); }
+.project-manager-dialog .danger { border-color: #99585a; background: #542e30; color: var(--dialog-text); }
+.manager-warning { color: var(--dialog-amber); }
+.manager-success { color: #b7ead5; }
+
+@media (max-width: 540px) {
+  .manager-project-row { align-items: stretch; flex-direction: column; }
+  .manager-row-actions { justify-content: flex-end; }
+  .manager-cache-actions > strong { width: 100%; }
+}

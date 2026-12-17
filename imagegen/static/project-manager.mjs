@@ -5,19 +5,18 @@ export function openProjectManager({api,currentId,prepareDelete,onChange,onOpen,
  document.querySelector('.project-manager-dialog')?.close();
  const dialog=node('dialog',undefined,'project-manager-dialog');
  const header=node('header');
- const title=node('div');
  const close=node('button','Закрыть');
  const tabs=node('div',undefined,'project-manager-tabs');
  const tabGroup=node('div',undefined,'project-manager-tab-group');
- tabGroup.style.cssText='display:flex;gap:7px;align-items:center;';
  const deleteAllBtn=node('button','Удалить всё','danger-quiet');
  deleteAllBtn.dataset.testid='delete-all-projects-btn';
  deleteAllBtn.type='button';
  deleteAllBtn.title='Принудительно удалить все проекты и очистить место на диске';
- deleteAllBtn.style.cssText='margin-left:auto;';
 
  const body=node('div',undefined,'project-manager-body');
- title.append(node('h2','Проекты и кэш'),node('p','Управляйте проектами и освобождайте место на диске.'));
+ const title=node('h2','Проекты и кэш');
+ title.id='project-manager-title';
+ dialog.setAttribute('aria-labelledby',title.id);
  header.append(title,close);
  close.type='button';
  close.onclick=()=>dialog.close();
@@ -124,8 +123,8 @@ export function openProjectManager({api,currentId,prepareDelete,onChange,onOpen,
   message=`Все проекты (${res?.deleted_count||0}) удалены с диска${freedInfo}.`;
  });
 
- tabs.setAttribute('role','tablist');
- tabs.setAttribute('aria-label','Управление проектами');
+ tabGroup.setAttribute('role','tablist');
+ tabGroup.setAttribute('aria-label','Управление проектами');
  tabs.append(tabGroup,deleteAllBtn);
  body.id='project-manager-panel';
  body.setAttribute('role','tabpanel');
@@ -161,7 +160,7 @@ export function openProjectManager({api,currentId,prepareDelete,onChange,onOpen,
   if(disposed)return;
   for(const [id,b] of Object.entries(tabButtons)){b.setAttribute('aria-selected',String(id===tab));b.disabled=busy;}
   deleteAllBtn.disabled=busy||!projects?.projects?.length;
-  deleteAllBtn.style.display=tab==='projects'?'inline-block':'none';
+  deleteAllBtn.hidden=tab!=='projects';
 
   exportRows.clear();
   if(tab!=='projects')stopExportPoll();
@@ -175,10 +174,11 @@ export function openProjectManager({api,currentId,prepareDelete,onChange,onOpen,
  function renderProjects(){
   if(!projects)return;
   const rows=projects.projects;
-  if(!rows.length){body.append(node('p','Проектов пока нет. Место на диске свободно.','manager-empty'));return;}
+  if(!rows.length){body.append(node('p','Проектов пока нет.','manager-empty'));return;}
   const list=node('div',undefined,'manager-project-list');
   for(const p of rows){
    const row=node('article',undefined,'manager-project-row'),copy=node('div'),actions=node('div',undefined,'manager-row-actions');
+   if(p.id===currentId)row.setAttribute('aria-current','true');
    copy.append(node('strong',p.title),node('small',`${p.scene_count} сцен · ${p.media_count} медиа${p.id===currentId?' · открыт сейчас':''}`));
    const exportInfo=node('div',undefined,'manager-project-export');
    exportInfo.hidden=true;copy.append(exportInfo);

@@ -1,0 +1,307 @@
+/* FrameForge montage appearance. Design process adapted from Unslop by
+   Damir Sokolovsky, CC BY 4.0: https://github.com/heydamir/unslop */
+@font-face {
+  font-family: "FrameForge Golos";
+  src: url("/fonts/golos-text.ttf") format("truetype");
+  font-weight: 400 900;
+  font-display: swap;
+}
+
+body:has(#main .montage) {
+  --studio-base: #161617;
+  --studio-panel: #1d1d1f;
+  --studio-raised: #29292b;
+  --studio-line: #373739;
+  --studio-text: #efeeea;
+  --studio-secondary: #c3c1bd;
+  --studio-muted: #a6a49f;
+  --studio-amber: #efba68;
+  --studio-amber-surface: #352c22;
+  --studio-danger: #f1a29e;
+  --montage-header-height: 56px;
+  background: var(--studio-base);
+  color: var(--studio-text);
+  font-family: "FrameForge Golos", "Segoe UI", sans-serif;
+  color-scheme: dark;
+}
+
+body:has(#main .montage) > .topbar {
+  padding-inline: 16px;
+  background: #19191b;
+  border-color: var(--studio-line);
+  backdrop-filter: none;
+}
+
+body:has(#main .montage) .topbar .brand {
+  color: var(--studio-text);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+body:has(#main .montage) .brand > span:last-child > span { color: inherit; }
+
+body:has(#main .montage) .topbar .brand-mark {
+  background: var(--studio-raised);
+  border: 1px solid var(--studio-line);
+  color: var(--studio-text);
+  font-style: normal;
+  box-shadow: none;
+}
+
+body:has(#main .montage) .topbar .steps {
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+body:has(#main .montage) .topbar .step {
+  min-height: 32px;
+  padding-inline: 12px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--studio-secondary);
+}
+
+body:has(#main .montage) .topbar .step b { display: none; }
+
+body:has(#main .montage) .topbar .step.active {
+  border-color: var(--studio-line);
+  background: var(--studio-raised);
+  color: var(--studio-text);
+  box-shadow: inset 0 -1px var(--studio-amber);
+}
+
+body:has(#main .montage) .project-tools :is(select, .icon-button) {
+  min-height: 32px;
+  border: 1px solid var(--studio-line);
+  border-radius: 6px;
+  background: var(--studio-panel);
+  color: var(--studio-secondary);
+  box-shadow: none;
+}
+
+body:has(#main .montage) .project-tools .close-studio-button { color: var(--studio-danger); }
+
+#main:has(.montage) {
+  padding: 8px 12px 12px;
+  background: var(--studio-base);
+}
+
+.montage.workspace { gap: 8px; }
+
+.montage :is(.montage-command-bar, .montage-library, .montage-clip-settings, .montage-top,
+  .montage-preview > .montage-toolbar, .montage-timeline, .montage-more,
+  .montage-export-menu > .montage-exports, .montage-tool-card, .montage-track,
+  .montage-layer-actions, .montage-title-row, .montage-transition-card) {
+  background: var(--studio-panel);
+  border-color: var(--studio-line);
+  border-radius: 8px;
+  box-shadow: none;
+}
+
+.montage > .montage-command-bar { gap: 4px 8px; padding: 4px 8px; }
+.montage-command-group + .montage-command-group { border-color: var(--studio-line); padding-left: 8px; }
+
+.montage :is(.montage-command-group > button, .montage-command-group > details > summary) {
+  min-height: 28px;
+  padding: 4px 8px;
+}
+
+.montage button:not(.montage-card-position, .timeline-transition, .timeline-trim),
+.montage .montage-command-group > details > summary {
+  background: var(--studio-raised);
+  color: var(--studio-secondary);
+  border-color: var(--studio-line);
+  box-shadow: none;
+  border-radius: 6px;
+  transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease;
+}
+
+.montage button:not(.montage-card-position, .timeline-transition, .timeline-trim):hover:not(:disabled),
+.montage .montage-command-group > details > summary:hover {
+  background: #353537;
+  color: var(--studio-text);
+  border-color: #585658;
+}
+
+.montage .montage-command-group > .montage-export-menu > summary,
+.montage .montage-command-group > .montage-export-menu > summary:hover {
+  background: var(--studio-amber);
+  color: #211a12;
+  border-color: var(--studio-amber);
+  font-weight: 600;
+}
+
+.montage button.montage-action-primary { color: var(--studio-amber); border-color: #695237; }
+.montage button.montage-btn-danger { color: var(--studio-danger); }
+
+.montage .montage-library-tabs {
+  background: var(--studio-base);
+  border-color: var(--studio-line);
+  gap: 4px;
+  padding: 8px;
+}
+
+.montage .montage-library-tabs button { background: transparent; border-color: transparent; }
+.montage .montage-library-tabs button[aria-selected="true"] {
+  background: var(--studio-raised);
+  border-color: var(--studio-line);
+  box-shadow: inset 0 -1px var(--studio-amber);
+  color: var(--studio-text);
+}
+
+.montage .montage-library .montage-clip {
+  background: var(--studio-raised);
+  border-color: var(--studio-line);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 4px;
+  gap: 4px;
+}
+
+.montage .montage-library .montage-clip.selected,
+.montage .timeline-block.selected {
+  background: var(--studio-amber-surface);
+  border-color: var(--studio-amber);
+  outline: 1px solid var(--studio-amber);
+  outline-offset: -1px;
+  box-shadow: inset 0 -2px var(--studio-amber);
+}
+
+.montage .montage-library .montage-clip img { height: auto; aspect-ratio: 16 / 9; }
+.montage .montage-library .montage-clip strong,
+.montage .montage-library .montage-clip span { margin-inline: 4px; }
+.montage .montage-library .montage-clip-placeholder { background: var(--studio-base); }
+
+.montage :is(.montage-clip-settings > summary, .montage-inspector h3, .montage-tool-pane h3,
+  .montage-timeline-tools > strong, .timeline-block-caption strong) {
+  font-weight: 600;
+  color: var(--studio-text);
+  letter-spacing: 0;
+}
+
+.montage :is(.montage-tool-note, .montage-inspector p, .montage-library .montage-clip span,
+  .timeline-block-caption small, .timeline-tick, .timeline-snap, .timeline-label-ruler) {
+  color: var(--studio-muted);
+}
+
+.montage :is(.montage-field, .timeline-label) { color: var(--studio-secondary); }
+.montage :is(.montage-clip-settings > summary, .montage-inspector, .montage-timeline-tools, .timeline-label) {
+  border-color: var(--studio-line);
+}
+
+.montage .montage-stage {
+  background: #0d0d0e;
+  border-color: var(--studio-line);
+  border-radius: 6px;
+  box-shadow: none;
+}
+
+.montage :is(select, input:not([type=checkbox],[type=range],[type=file]), textarea) {
+  background: var(--studio-base);
+  border-color: var(--studio-line);
+  color: var(--studio-text);
+}
+
+.montage :is(input[type=range], input[type=checkbox]) { accent-color: var(--studio-amber); }
+.montage .montage-preview input[type=range] { background: var(--studio-line); }
+.montage .montage-preview input[type=range]::-webkit-slider-thumb {
+  background: var(--studio-amber);
+  border-color: var(--studio-base);
+  box-shadow: none;
+}
+
+.montage :is(.timeline-summary, .montage-preview > .montage-toolbar span, .montage-library .montage-clip span) {
+  font-variant-numeric: tabular-nums;
+}
+
+.montage :is(.montage-resizer, .montage-preview-splitter) { background: none; }
+.montage :is(.montage-resizer, .montage-preview-splitter)::before,
+.montage :is(.montage-resizer, .montage-preview-splitter)::after {
+  background: var(--studio-line);
+  border-color: var(--studio-line);
+  box-shadow: none;
+}
+
+.montage :is(.montage-timeline-tools, .timeline-labels, .timeline-ruler, .timeline-lane) {
+  background: var(--studio-base);
+  border-color: var(--studio-line);
+}
+
+.montage .timeline-label { background: var(--studio-panel); }
+.montage .montage-timeline-tools > strong::before { content: none; }
+
+.montage .timeline-summary {
+  background: transparent;
+  border: 0;
+  color: var(--studio-secondary);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.montage .timeline-block {
+  background: #323234;
+  border-color: #575759;
+  border-radius: 4px;
+  box-shadow: none;
+}
+
+.montage :is(.timeline-block-voice, .timeline-block-music, .timeline-block-title, .timeline-block-overlay) {
+  background: #373532;
+}
+
+.montage .timeline-lane-video > .timeline-transition::before {
+  background: var(--studio-raised);
+  border-color: var(--studio-muted);
+  box-shadow: none;
+}
+
+.montage .timeline-lane-video > .timeline-transition.has-transition::before { background: var(--studio-muted); }
+.montage .timeline-playhead,
+.montage .timeline-playhead-head { background: var(--studio-amber); box-shadow: none; }
+.montage .timeline-playhead-head { width: 10px; height: 12px; left: -4px; }
+
+.montage :is(button, summary, input, select, .timeline-block, .timeline-playhead):focus-visible,
+body:has(#main .montage) .topbar :is(button, select):focus-visible {
+  outline: 2px solid var(--studio-amber);
+  outline-offset: 2px;
+}
+
+.montage .montage-library .montage-scene-list > .montage-toolbar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 4px;
+  padding: 8px;
+  border-color: var(--studio-line);
+  background: var(--studio-base);
+}
+
+.montage .montage-library .montage-scene-list > .montage-toolbar > span:first-child {
+  grid-column: 1 / -1;
+  color: var(--studio-muted);
+}
+
+.montage .montage-library .montage-scene-list > .montage-toolbar > span:nth-child(3) {
+  text-align: center;
+  color: var(--studio-secondary);
+}
+
+.montage :is(.montage-inspector > h3, .montage-preview > .montage-toolbar span) {
+  background: var(--studio-base);
+  border-color: var(--studio-line);
+  color: var(--studio-text);
+}
+
+.montage .montage-property-advanced > summary {
+  color: var(--studio-secondary);
+  border-color: var(--studio-line);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .montage *, .montage *::before, .montage *::after {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+  }
+}
