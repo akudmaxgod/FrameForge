@@ -538,6 +538,14 @@ class ServiceTests(unittest.TestCase):
                 self.assertIn('metadata/' + scene['generation']['id'] + '.json', archive.namelist())
                 with Image.open(io.BytesIO(archive.read(scene['thumbnail']))) as thumb:
                     self.assertEqual((320, 180), thumb.size)
+        # The download route writes the same archive to disk instead of memory.
+        self.assertEqual({'ok': True, 'scenes': 20}, self.service.export_check(project['id']))
+        with tempfile.TemporaryFile() as target:
+            self.assertIsNone(self.service.export(project['id'], target=target))
+            target.seek(0)
+            with zipfile.ZipFile(target) as streamed:
+                self.assertIn('manifest.json', streamed.namelist())
+                self.assertEqual(zipfile.ZIP_STORED, streamed.getinfo(manifest['scenes'][0]['file']).compress_type)
 
     def test_idempotency_and_changed_request_conflict(self):
         project = self.import_story(characters=False)

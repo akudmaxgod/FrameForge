@@ -2014,8 +2014,26 @@ def make_server(app, port=8765):
                         shutil.copyfileobj(source, self.wfile, 1024 * 1024)
                     return
                 if method == 'GET' and path.startswith('/api/export/'):
-                    body = app.service.export(path.split('/')[-1])
-                    self.send_body(200, body, 'application/zip', {'Content-Disposition': 'attachment; filename="images.zip"'})
+                    project_id = path.split('/')[-1]
+                    if query_params.get('check') == ['1']:
+                        self.send_body(200, json.dumps(app.service.export_check(project_id)).encode())
+                        return
+                    # Build on disk and stream: hundreds of frames must not be
+                    # held in memory or cut off mid-transfer.
+                    import shutil, tempfile
+                    with tempfile.TemporaryFile() as archive:
+                        app.service.export(project_id, target=archive)
+                        size = archive.tell()
+                        archive.seek(0)
+                        project = app.service.db.one('SELECT title FROM projects WHERE id=?', (project_id,))
+                        self.send_response(200)
+                        self.send_header('Content-Type', 'application/zip')
+                        self.send_header('Content-Length', str(size))
+                        self.send_header('Content-Disposition', download_disposition(project, '.zip'))
+                        self.send_header('Cache-Control', 'no-store')
+                        self.send_header('X-Content-Type-Options', 'nosniff')
+                        self.end_headers()
+                        shutil.copyfileobj(archive, self.wfile, 1024 * 1024)
                     return
                 if path.startswith('/api/'):
                     # Bridge messages have their own lock. A long local render

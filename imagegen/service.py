@@ -3502,7 +3502,19 @@ class Service:
             raise DomainError('Файл изображения недоступен.', 404)
         return asset
 
-    def export(self, project_id):
+    def export_check(self, project_id):
+        """Fast validation before a download starts, so errors show as a notice."""
+        project = self.detail(project_id)
+        if not project['scenes']:
+            raise DomainError('В проекте нет сцен.')
+        for scene in project['scenes']:
+            if not scene['active_generation_id'] or scene['stale']:
+                raise DomainError(f"Сцена {scene['position']}: нет выбранного актуального результата.", 409)
+        return {'ok': True, 'scenes': len(project['scenes'])}
+
+    def export(self, project_id, target=None):
+        """Write the frames archive. With target, the archive goes to that file
+        (large projects never sit in memory); without it, bytes are returned."""
         from PIL import Image, ImageDraw
         project = self.detail(project_id)
         if not project['scenes']:
@@ -3510,7 +3522,7 @@ class Service:
         manifest = {'schema_version': 2, 'project': {k: project[k] for k in ('id', 'title', 'story', 'style', 'world')},
                     'characters': project['characters'], 'locations': project.get('locations', []),
                     'props': [p for p in project.get('props', []) if prop_is_story(p)], 'scenes': [], 'created_at': now()}
-        buffer = io.BytesIO()
+        buffer = target if target is not None else io.BytesIO()
         with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as archive:
             reference_ids = set()
             contact_items = []
@@ -3532,7 +3544,8 @@ class Service:
                 if hashlib.sha256(image_bytes).hexdigest() != asset['sha256']:
                     raise DomainError(f"Сцена {scene['position']}: файл повреждён, hash не совпадает.", 409)
                 filename = f"{scene['position']:04d}_{scene['id']}.png"
-                archive.writestr(filename, image_bytes)
+                # PNG is already compressed: store it as is, which is much faster.
+                archive.writestr(filename, image_bytes, compress_type=zipfile.ZIP_STORED)
                 with Image.open(io.BytesIO(image_bytes)) as image:
                     thumbnail = image.convert('RGB').resize((320, 180), Image.Resampling.LANCZOS)
                 thumb_buffer = io.BytesIO()
@@ -3564,7 +3577,7 @@ class Service:
             archive.writestr('contact_sheet.png', sheet_buffer.getvalue())
             manifest['contact_sheet'] = 'contact_sheet.png'
             archive.writestr('manifest.json', dump(manifest))
-        return buffer.getvalue()
+        return None if target is not None else buffer.getvalue()
 
     def project_prompts(self, project_id, *, include_all_scenes=False, scene_ids=None, _detail=None,
                         compact_completed=False, automatic_continuity=False):
