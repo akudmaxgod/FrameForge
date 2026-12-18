@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name FrameForge Flow Bridge (new)
 // @namespace frameforge.local.bridge
-// @version 0.1.160
+// @version 0.1.161
 // @match https://flow.google.com/project/*
 // @match https://flow.google.com/u/*/project/*
 // @grant GM_xmlhttpRequest
@@ -17,7 +17,7 @@
  'use strict';
  const CHANNEL='frameforge.bridge.v1';
  const STORE='ff-flow-v1-state';
- const BUILD='frameforge-userscript/0.1.160';
+ const BUILD='frameforge-userscript/0.1.161';
  // Flow adds /u/N when a Google account is selected. Resolve the project by
  // its route, never by a fixed segment (which would bind every account to N).
  const getFlowProjectId=(pathname=location.pathname)=>
@@ -222,7 +222,7 @@
  const root=document.createElement('aside');
  root.style.cssText='position:fixed;right:16px;bottom:16px;z-index:2147483647;background:#171923;color:white;padding:10px 12px;border:1px solid #667;border-radius:10px;font:13px sans-serif;max-width:min(330px,calc(100vw - 32px));display:flex;flex-direction:column;gap:8px;box-shadow:0 8px 24px rgba(0,0,0,0.5)';
  const status=document.createElement('div');
- status.style.cssText='overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;line-height:1.4';
+ status.style.cssText='max-height:min(9em,25vh);overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap;font-size:13px;line-height:1.4';
  status.setAttribute?.('role','status');
  const elapsed=document.createElement('small');
  elapsed.style.cssText='font-size:11px;color:#bcc8da;font-variant-numeric:tabular-nums';
@@ -240,7 +240,7 @@
  detailTitle.textContent='Подробности';
  const buildLine=document.createElement('small');
  const history=document.createElement('ol');
- history.style.cssText='max-height:100px;overflow:auto;margin:6px 0;padding-left:18px';
+ history.style.cssText='max-height:100px;overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap;margin:6px 0;padding-left:18px';
  let notes=[];
  details.addEventListener('toggle',()=>{
   if(details.open)renderDetails();
@@ -365,6 +365,7 @@
   if(details.open)renderDetails();
   status.title=message;
   status.textContent=message;
+  status.scrollTop=0;
   updateProgressDetails();
 
  };
