@@ -5062,9 +5062,9 @@ class Service:
             outcome = {'character_id': character['id'], 'name': name, 'photo': None}
             try:
                 person = choose_person(name, years)
-                for file_name in (photo_candidates(person, person.get('year')) if person else [])[:4]:
+                for file_name in (photo_candidates(person, person.get('year')) if person else [])[:6]:
                     try:
-                        self.use_real_photo(character['id'], file_name, person['label'])
+                        self.use_real_photo(character['id'], file_name, person['label'], require_photo=True)
                     except DomainError:
                         continue  # a group shot or unreadable file: try the next photo
                     outcome['photo'] = file_name
@@ -5107,15 +5107,21 @@ class Service:
                 bible[key] = {**entry, 'real_photo_lookup': {'version': 2, 'file': file_name or ''}}
             connection.execute('UPDATE projects SET cast_bible=? WHERE id=?', (dump(bible), project_id))
 
-    def use_real_photo(self, character_id, file_name, label):
-        """Make a Wikipedia photo this character's portrait and mark them as a real person."""
+    def use_real_photo(self, character_id, file_name, label, *, require_photo=False):
+        """Make a Wikipedia photo this character's portrait and mark them as a real person.
+
+        The automatic search passes require_photo: posters and printed art are
+        skipped there; a photo the user picks by hand is always accepted.
+        """
         if not self.settings().get('real_people_enabled', True):
             raise DomainError('Реальные люди выключены в настройках.', 409)
-        from .real_people import download_photo
+        from .real_people import download_photo, looks_like_photo
         label = str(label or '').strip()[:160]
         if not label:
             raise DomainError('Не указано имя человека.', 400)
         image = download_photo(file_name)
+        if require_photo and not looks_like_photo(image):
+            raise DomainError('Это не портретное фото (плакат или рисунок).', 422)
         character = self.character(character_id)
         project = self.project(character['project_id'])
         key = str(character.get('cast_id') or character['id'])

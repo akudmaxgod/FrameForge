@@ -146,6 +146,22 @@ class RealPeopleTest(unittest.TestCase):
         self.assertEqual(photo_candidates(young, 1970, files=[]), [])
         self.assertEqual(photo_candidates(young, None, files=[]), ['Иван Ефремов 1925 cropped.jpg'])
 
+    def test_posters_and_printed_art_are_not_taken_as_portraits(self):
+        import io
+        from PIL import Image
+        from imagegen.real_people import looks_like_photo, photo_candidates
+        def png(colour):
+            out = io.BytesIO(); Image.new('RGB', (200, 260), colour).save(out, format='PNG'); return out.getvalue()
+        poster = Image.new('RGB', (200, 260), (220, 30, 30))
+        poster.paste((240, 235, 220), (0, 130, 200, 260))
+        out = io.BytesIO(); poster.save(out, format='PNG')
+        self.assertFalse(looks_like_photo(out.getvalue()))
+        self.assertTrue(looks_like_photo(png((120, 110, 100))))  # a muted, photo-like image
+        person = {'names': ['Владимир Ленин', 'Vladimir Lenin'], 'images': [], 'born': 1870}
+        files = [{'file': f, 'width': 900, 'height': 1200, 'year': 1918} for f in (
+            'Lenin Plakat 1918.jpg', 'Ленин плаката 1918.jpg', 'Lenin propaganda 1918.jpg', 'Lenin 1918.jpg')]
+        self.assertEqual(photo_candidates(person, 1918, files=files), ['Lenin 1918.jpg'])
+
     def test_auto_photo_runs_once_per_real_person_and_falls_back_when_no_photo(self):
         import json, shutil, tempfile
         from pathlib import Path
@@ -171,7 +187,8 @@ class RealPeopleTest(unittest.TestCase):
             def choose(name, story):
                 years.append(sorted(story))
                 return people[name]
-            def use(cid, file_name, label):
+            def use(cid, file_name, label, require_photo=False):
+                self.assertTrue(require_photo)  # the automatic search never locks a poster
                 if file_name == 'group.jpg':
                     raise DomainError('несколько персонажей', 422)
                 used.append((cid, file_name, label))

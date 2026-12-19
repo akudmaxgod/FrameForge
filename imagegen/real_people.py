@@ -196,7 +196,24 @@ YEAR_WINDOW = 15
 _NOT_PORTRAIT = re.compile(
     r'\b(?:house|дом|plaque|доска|signature|подпись|cover|обложк|конверт|envelope|stamp|марк|удостоверени|'
     r'telegram|телеграмм|badge|значок|memorial|мемориал|monument|памятник|grave|могил|tomb|bust|бюст|'
-    r'street|улиц|title page|book|книг|map|карт|pdf|svg|logo|coin|монет|poster|плакат|tif)\b', re.I)
+    r'street|улиц|title page|book|книг|map|карт|pdf|svg|logo|coin|монет|tif)\b'
+    # Stems: any word form counts («плаката», «Plakate», «propaganda poster»).
+    r'|(?:poster|plakat|плакат|propagand|пропаганд|агитац|agitat|banner|лозунг|slogan|postcard|открытк|'
+    r'newspaper|газет|caricatur|карикатур|cartoon|collage|коллаж|drawing|рисун|engraving|гравюр|lithograph|литограф|'
+    r'leaflet|листовк|flag|флаг|mosaic|мозаик|mural|fresco|фреск|statue|стату|sculpt|скульпт|relief|рельеф)', re.I)
+
+
+def looks_like_photo(png_bytes):
+    """False for posters, flags and printed art: many pixels of loud flat colour.
+
+    Portrait photographs, old or new, are muted; a red Soviet poster is not.
+    """
+    from PIL import Image
+    with Image.open(io.BytesIO(png_bytes)) as image:
+        hsv = image.convert('RGB').resize((96, 96)).convert('HSV')
+    pixels = list(hsv.getdata())
+    loud = sum(1 for _, s, v in pixels if s > 150 and v > 90)
+    return loud / len(pixels) < 0.12
 
 _HUNDREDS = {'восемьсот': 800, 'девятьсот': 900}
 # Order matters: longer stems first so «девятнадцат» is not read as «девят».

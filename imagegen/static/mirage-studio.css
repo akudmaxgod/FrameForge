@@ -471,3 +471,9 @@ body:not(:has(#main .montage)) :is(button, a, input, textarea, select, summary):
 .mirage-introduction p { margin-left: auto; margin-right: auto; }
 .mirage-start-actions { display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .mirage-start-actions > button { width: 100%; max-width: 420px; }
+
+/* Locked (fixed) references stand out in the cast row: green ring and a check. */
+.subject-pill.locked .subject-avatar { position: relative; border: 2px solid #3ddc97; box-shadow: 0 0 0 3px #3ddc9733; overflow: visible; }
+.subject-pill.locked .subject-avatar img { border-radius: 50%; }
+.subject-pill.locked .subject-avatar::after { content: "✓"; position: absolute; right: -2px; bottom: -2px; width: 20px; height: 20px; border-radius: 50%; background: #3ddc97; color: #0b1a13; font-size: 12px; font-weight: 800; line-height: 20px; text-align: center; box-shadow: 0 0 0 2px #151515; }
+.subject-pill.locked.selected .subject-avatar { box-shadow: 0 0 0 3px #3ddc97aa; }
