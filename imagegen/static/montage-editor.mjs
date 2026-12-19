@@ -1,3 +1,4 @@
+import {setIconLabel} from './mirage-ui-icons.mjs?v=1';
 import {uploadAudio} from './audio-upload.mjs';
 import {buildScienceMovie} from './science-build.mjs';
 import {foregroundPairDialog} from './montage-foreground.mjs';
@@ -5,10 +6,10 @@ import {overlayFootage,segmentDuration,setClipSpeed} from './montage-layers.mjs?
 import {normalize} from './montage-timeline.mjs?v=map-card-20261126';
 import {MontagePlayer} from './montage-player.mjs?v=montage-effects-20261214';
 import {MontageLanes,timelineExtent,timelineTime,detachOverlay,moveOverlay,trimTimelineItem} from './montage-lanes.mjs?v=montage-tools-20261128';
-import {mountVoiceFit} from './montage-fit-controls.mjs?v=audio-plaque-20261219';
+import {mountVoiceFit} from './montage-fit-controls.mjs?v=mirage-icons';
 import {mountTransitionControls} from './montage-transitions.mjs?v=montage-tools-20261128';
-import {mountMediaLibraryButton} from './media-library-panel.mjs?v=pixabay-in-material-search-20261204';
-import {mountMaterialSearchButton} from './material-search.mjs?v=places-review-20261213';
+import {mountMediaLibraryButton} from './media-library-panel.mjs?v=mirage-icons';
+import {mountMaterialSearchButton} from './material-search.mjs?v=mirage-icons';
 import {MAX_TITLES, MontageTitlePreview, mountTitleControls, resolveTitles} from './montage-titles.mjs?v=title-drag-20261215';
 import {EFFECTS,effectLevel,effectThumbnails} from './montage-effects.mjs?v=montage-effects-20261214';
 const sessions=new Map();
@@ -16,7 +17,7 @@ const loadingSessions=new Map();
 const copy=x=>structuredClone(x),key=id=>'frameforge-edit:'+id;
 const time=x=>(x/1000).toFixed(2)+' с';
 function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
-function button(text,fn){const b=node('button',text);b.type='button';b.onclick=()=>Promise.resolve().then(fn).catch(e=>b.closest('.montage')?.dispatchEvent(new CustomEvent('montage-error',{detail:e})));return b;}
+function button(text,fn,icon){const b=node('button');setIconLabel(b,text,icon,{preserveName:true});b.type='button';b.onclick=()=>Promise.resolve().then(fn).catch(e=>b.closest('.montage')?.dispatchEvent(new CustomEvent('montage-error',{detail:e})));return b;}
 function field(parent,label,value,change,{min=0,max=86400,step=.1,type='number'}={}){
   const wrap=node('label',label,'montage-field'),input=node('input');input.type=type;
   if(type==='checkbox')input.checked=Boolean(value);else{input.value=value;input.min=min;input.max=max;input.step=step;}
@@ -86,7 +87,7 @@ export async function mountMontage(host,{project,api,downloadZip,notice}){
       if(position)title.position={x:+position.x.toFixed(4),y:+position.y.toFixed(4)};
       else delete title.position;
     }));
-  const player=new MontagePlayer(stage,(t,playing)=>{titlePreview.setPlaying(playing);titlePreview.draw(t);seek.value=t;clock.textContent=`${timelineTime(t)} / ${timelineTime(player.duration||0)}`;play.textContent=playing?'Ⅱ Пауза':'▶ Воспроизвести';lanes?.setTime(t,playing);},e=>notice(e.message,true),(clip,changes)=>{
+  const player=new MontagePlayer(stage,(t,playing)=>{titlePreview.setPlaying(playing);titlePreview.draw(t);seek.value=t;clock.textContent=`${timelineTime(t)} / ${timelineTime(player.duration||0)}`;setIconLabel(play,playing?'Ⅱ Пауза':'▶ Воспроизвести',undefined,{preserveName:true});lanes?.setTime(t,playing);},e=>notice(e.message,true),(clip,changes)=>{
     const base=s.doc.clips.find(c=>c.edit_clip_id===clip.owner_clip_id);
     const layer=base?.footage_overlay;
     if(layer?.overlay_mode!=='card'||layer.source_image_asset_id!==clip.source_image_asset_id)return;
@@ -101,7 +102,7 @@ export async function mountMontage(host,{project,api,downloadZip,notice}){
   seek.oninput=()=>player.seek(Number(seek.value));
   const jump=direction=>{const clips=player.timeline.clips;const index=clips.findIndex(c=>c.start_ms<=player.time&&player.time<c.end_ms);player.seek(clips[Math.max(0,Math.min(clips.length-1,index+direction))]?.start_ms||0);};
   const fullscreen=button('⛶',()=>stage.requestFullscreen());
-  fullscreen.className='montage-fullscreen';fullscreen.title='Полный экран';fullscreen.setAttribute('aria-label','Полный экран');
+  fullscreen.classList.add('montage-fullscreen');fullscreen.title='Полный экран';fullscreen.setAttribute('aria-label','Полный экран');
   controls.append(button('‹ Клип',()=>jump(-1)),play,button('Клип ›',()=>jump(1)),clock,seek,fullscreen);
   field(controls,'Громкость плеера',1,v=>player.masterVolume=v,{min:0,max:1,step:.05});
   preview.className='montage-preview';preview.append(stage,controls);top.append(preview);root.append(top);
@@ -253,7 +254,7 @@ export async function mountMontage(host,{project,api,downloadZip,notice}){
       await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,250)));
     }finally{overlay.remove();}
   };
-  mediaTools.append(addFootage,footageInput,button('Добавить готовые сцены',addReadyScenes));
+  mediaTools.append(addFootage,footageInput,button('Добавить готовые сцены',addReadyScenes,'plus'));
   function onDocumentChanged(newDoc,newRev,sources,expectedRevision){
       if(newRev===s.revision)return;
       if(s.dirty||s.promise||(expectedRevision!==undefined&&expectedRevision!==s.revision)){
@@ -307,7 +308,7 @@ export async function mountMontage(host,{project,api,downloadZip,notice}){
     onDocumentChanged
   });
   historyTools.append(button('↶ Отменить',()=>undo()),button('↷ Повторить',()=>redo()));
-  outputTools.append(status,button('Сохранить',()=>flush(s)),morePanel);
+  outputTools.append(status,button('Сохранить',()=>flush(s),'save'),morePanel);
   more.append(button('Обновить все источники',()=>sync(false)));
   more.append(button('Перечитать с сервера',async()=>{if(s.dirty){try{localStorage.setItem(key(id)+':recovery',JSON.stringify(s.doc));}catch{}}const result=await api(`/projects/${id}/edit`);s.doc=result.document;s.revision=result.revision;s.sources=result.sources;s.lastExport=result.last_export_id;s.conflict=false;s.dirty=false;s.error='';s.history=[];s.future=[];localStorage.removeItem(key(id));render();showJob();notice('Монтаж перечитан. Предыдущий несохранённый черновик оставлен в резервной копии браузера.');}));
   more.append(button('Скачать черновик',()=>{const data=localStorage.getItem(key(id)+':recovery');const url=URL.createObjectURL(new Blob([s.dirty?JSON.stringify(s.doc,null,2):data||JSON.stringify(s.doc,null,2)],{type:'application/json'}));const link=node('a');link.href=url;link.download='frameforge-montage-draft.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),5000);}));

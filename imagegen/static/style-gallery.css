@@ -1,4 +1,4 @@
-/* FrameForge Style Gallery Modal & Compact Selector (Insaga-styled) */
+/* FrameForge Style gallery and sidebar selector */
 
 /* 1. Compact Style Selector in Sidebar */
 .style-control-section {
@@ -11,10 +11,10 @@
   gap: 12px;
   width: 100%;
   padding: 8px 12px;
-  background: #141724;
-  border: 1px solid #2c3349;
+  background: var(--dialog-panel);
+  border: 1px solid var(--dialog-line);
   border-radius: 12px;
-  color: #ffffff;
+  color: var(--dialog-text);
   text-align: left;
   cursor: pointer;
   outline: none;
@@ -25,15 +25,14 @@
 }
 
 .style-selector-card:hover:not(:disabled) {
-  background: #1a1f30;
-  border-color: #525e80;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  background: var(--dialog-control);
+  border-color: var(--dialog-secondary);
 }
 
 .style-selector-card:focus-visible {
-  outline: 2px solid #8b5cf6;
+  outline: 2px solid var(--dialog-amber);
   outline-offset: 2px;
-  border-color: #8b5cf6;
+  border-color: var(--dialog-amber);
 }
 
 .style-selector-card:disabled,
@@ -53,7 +52,7 @@
   min-width: 44px;
   border-radius: 8px;
   overflow: hidden;
-  background: #0c0e18;
+  background: var(--dialog-base);
   border: 1px solid rgba(255, 255, 255, 0.1);
   display: flex;
   align-items: center;
@@ -78,14 +77,14 @@
 .style-selector-subtitle {
   font-size: 11px;
   font-weight: 500;
-  color: #8e98b0;
+  color: var(--dialog-secondary);
   line-height: 1.2;
 }
 
 .style-selector-title {
   font-size: 14px;
-  font-weight: 700;
-  color: #ffffff;
+  font-weight: 600;
+  color: var(--dialog-text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -93,7 +92,7 @@
 }
 
 .style-selector-chevron {
-  color: #8e98b0;
+  color: var(--dialog-secondary);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -102,8 +101,7 @@
 }
 
 .style-selector-card:hover:not(:disabled) .style-selector-chevron {
-  color: #ffffff;
-  transform: translateX(2px);
+  color: var(--dialog-text);
 }
 
 .style-dropdown-hidden {
@@ -123,11 +121,11 @@ dialog.style-gallery-dialog {
   width: min(1040px, 94vw);
   max-height: 88vh;
   padding: 0;
-  border: 1px solid #283046;
-  border-radius: 18px;
-  background: #11141e;
-  color: #ffffff;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--dialog-line);
+  border-radius: 12px;
+  background: var(--dialog-base);
+  color: var(--dialog-text);
+
   flex-direction: column;
   overflow: hidden;
   outline: none;
@@ -135,8 +133,8 @@ dialog.style-gallery-dialog {
 }
 
 dialog.style-gallery-dialog::backdrop {
-  background: rgba(4, 6, 12, 0.82);
-  backdrop-filter: blur(8px);
+  background: rgb(0 0 0 / 70%);
+
 }
 
 /* Header */
@@ -150,8 +148,8 @@ dialog.style-gallery-dialog::backdrop {
 
 .style-gallery-title {
   font-size: 20px;
-  font-weight: 700;
-  color: #ffffff;
+  font-weight: 600;
+  color: var(--dialog-text);
   letter-spacing: -0.01em;
   margin: 0;
 }
@@ -160,9 +158,9 @@ dialog.style-gallery-dialog::backdrop {
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  background: #1b2030;
-  border: 1px solid #2c354d;
-  color: #a4adc5;
+  background: var(--dialog-control);
+  border: 1px solid var(--dialog-line);
+  color: var(--dialog-secondary);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -172,13 +170,13 @@ dialog.style-gallery-dialog::backdrop {
 }
 
 .style-gallery-close:hover {
-  background: #252d44;
-  color: #ffffff;
-  border-color: #48567a;
+  background: var(--dialog-control);
+  color: var(--dialog-text);
+  border-color: var(--dialog-secondary);
 }
 
 .style-gallery-close:focus-visible {
-  outline: 2px solid #8b5cf6;
+  outline: 2px solid var(--dialog-amber);
   outline-offset: 2px;
 }
 
@@ -198,7 +196,7 @@ dialog.style-gallery-dialog::backdrop {
   left: 16px;
   top: 50%;
   transform: translateY(-50%);
-  color: #7b859e;
+  color: var(--dialog-secondary);
   pointer-events: none;
   display: flex;
   align-items: center;
@@ -209,10 +207,10 @@ dialog.style-gallery-dialog::backdrop {
   width: 100%;
   height: 44px;
   padding: 0 16px 0 44px;
-  background: #171b28;
-  border: 1px solid #2b334a;
-  border-radius: 9999px;
-  color: #ffffff;
+  background: var(--dialog-panel);
+  border: 1px solid var(--dialog-line);
+  border-radius: 8px;
+  color: var(--dialog-text);
   font-size: 14px;
   outline: none;
   box-sizing: border-box;
@@ -220,27 +218,27 @@ dialog.style-gallery-dialog::backdrop {
 }
 
 .style-gallery-search:focus {
-  border-color: #8b5cf6;
-  background: #1a1f2e;
-  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.25);
+  border-color: var(--dialog-amber);
+  background: var(--dialog-control);
 }
 
 .style-gallery-search::placeholder {
-  color: #727b91;
+  color: var(--dialog-secondary);
 }
 
 /* Scrollable Content */
 .style-gallery-content {
   padding: 12px 26px 24px;
   overflow-y: auto;
-  max-height: calc(88vh - 150px);
+  min-height: 0;
+  scrollbar-gutter: stable;
   overscroll-behavior: contain;
 }
 
 /* 3. Grid */
 .style-gallery-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
 }
 
@@ -248,9 +246,9 @@ dialog.style-gallery-dialog::backdrop {
 .style-card-item {
   display: flex;
   flex-direction: column;
-  background: #151825;
-  border: 1.5px solid #252d40;
-  border-radius: 14px;
+  background: var(--dialog-panel);
+  border: 1.5px solid var(--dialog-line);
+  border-radius: 8px;
   padding: 10px;
   cursor: pointer;
   outline: none;
@@ -260,22 +258,20 @@ dialog.style-gallery-dialog::backdrop {
 }
 
 .style-card-item:hover {
-  background: #1b2030;
-  border-color: #4f5b7d;
-  transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  background: var(--dialog-control);
+  border-color: var(--dialog-secondary);
 }
 
 .style-card-item:focus-visible {
-  outline: 2px solid #8b5cf6;
+  outline: 2px solid var(--dialog-amber);
   outline-offset: 2px;
-  border-color: #8b5cf6;
+  border-color: var(--dialog-amber);
 }
 
 .style-card-item.selected {
-  border-color: #8b5cf6;
-  background: linear-gradient(180deg, #1f1b34 0%, #151624 100%);
-  box-shadow: 0 0 0 1px #8b5cf6, 0 8px 24px rgba(139, 92, 246, 0.32);
+  border-color: var(--dialog-amber);
+  background: var(--dialog-panel);
+  box-shadow: inset 0 -1px var(--dialog-amber);
 }
 
 /* Preview Image Wrap */
@@ -284,7 +280,7 @@ dialog.style-gallery-dialog::backdrop {
   aspect-ratio: 16 / 9;
   border-radius: 10px;
   overflow: hidden;
-  background: #0c0e18;
+  background: var(--dialog-base);
   position: relative;
   border: 1px solid rgba(255, 255, 255, 0.06);
 }
@@ -304,13 +300,13 @@ dialog.style-gallery-dialog::backdrop {
   width: 26px;
   height: 26px;
   border-radius: 50%;
-  background: #8b5cf6;
-  color: #ffffff;
+  background: var(--dialog-amber);
+  color: #211a12;
   display: flex;
   align-items: center;
   justify-content: center;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
-  border: 2px solid #11141e;
+  border: 2px solid var(--dialog-base);
 }
 
 /* Text Details */
@@ -323,15 +319,15 @@ dialog.style-gallery-dialog::backdrop {
 
 .style-card-name {
   font-size: 14px;
-  font-weight: 700;
-  color: #ffffff;
+  font-weight: 600;
+  color: var(--dialog-text);
   line-height: 1.3;
   margin-bottom: 4px;
 }
 
 .style-card-desc {
   font-size: 12px;
-  color: #929db8;
+  color: var(--dialog-secondary);
   line-height: 1.45;
   margin: 0;
   display: -webkit-box;
@@ -345,28 +341,22 @@ dialog.style-gallery-dialog::backdrop {
 .style-gallery-empty {
   text-align: center;
   padding: 56px 20px;
-  color: #8c97af;
+  color: var(--dialog-secondary);
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 8px;
 }
 
-.style-gallery-empty-icon {
-  font-size: 38px;
-  margin-bottom: 4px;
-  opacity: 0.7;
-}
-
 .style-gallery-empty strong {
   font-size: 16px;
-  color: #ffffff;
+  color: var(--dialog-text);
 }
 
 /* Responsive Grid */
 @media (max-width: 960px) {
   .style-gallery-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
   }
   dialog.style-gallery-dialog {

@@ -1,3 +1,4 @@
+import {setIconLabel} from './mirage-ui-icons.mjs?v=1';
 const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 const size=bytes=>{const units=['Б','КБ','МБ','ГБ'];let i=0;while(bytes>=1024&&i<3){bytes/=1024;i++;}return bytes.toLocaleString('ru-RU',{maximumFractionDigits:1})+' '+units[i];};
 
@@ -5,10 +6,10 @@ export function openProjectManager({api,currentId,prepareDelete,onChange,onOpen,
  document.querySelector('.project-manager-dialog')?.close();
  const dialog=node('dialog',undefined,'project-manager-dialog');
  const header=node('header');
- const close=node('button','Закрыть');
+ const close=setIconLabel(node('button'),'Закрыть','close');
  const tabs=node('div',undefined,'project-manager-tabs');
  const tabGroup=node('div',undefined,'project-manager-tab-group');
- const deleteAllBtn=node('button','Удалить всё','danger-quiet');
+ const deleteAllBtn=setIconLabel(node('button',undefined,'danger-quiet'),'Удалить всё','trash');
  deleteAllBtn.dataset.testid='delete-all-projects-btn';
  deleteAllBtn.type='button';
  deleteAllBtn.title='Принудительно удалить все проекты и очистить место на диске';
@@ -98,8 +99,8 @@ export function openProjectManager({api,currentId,prepareDelete,onChange,onOpen,
   exportTimer=undefined;
  }
 
- function button(text,action,cls=''){
-  const b=node('button',text,cls);
+ function button(text,action,cls='',icon){
+  const b=setIconLabel(node('button',undefined,cls),text,icon);
   b.type='button';
   b.disabled=busy;
   b.onclick=()=>Promise.resolve().then(action).catch(e=>{error=e.message;render();});
@@ -184,7 +185,7 @@ export function openProjectManager({api,currentId,prepareDelete,onChange,onOpen,
    exportInfo.hidden=true;copy.append(exportInfo);
    exportRows.set(p.id,exportInfo);renderExport(p.id);
    actions.append(
-     button('Открыть',async()=>{await onOpen(p.id);dialog.close();}),
+     button('Открыть',async()=>{await onOpen(p.id);dialog.close();},'', 'folder'),
      button('Удалить',()=>mutate(async()=>{
        await prepareDelete(p.id);
        const res=await api(`/maintenance/projects/${p.id}/delete`,{confirm:true});
@@ -192,7 +193,7 @@ export function openProjectManager({api,currentId,prepareDelete,onChange,onOpen,
        projects=await api('/maintenance/projects');
        const freedInfo=res?.freed_bytes?` (освобождено ${size(res.freed_bytes)})`:'';
        message=`Проект «${p.title}» удалён с диска${freedInfo}.`;
-     }),'danger-quiet')
+     }),'danger-quiet','trash')
    );
    row.append(copy,actions);list.append(row);
   }

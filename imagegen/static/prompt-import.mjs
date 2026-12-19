@@ -59,9 +59,10 @@ function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefi
 function field(label,input){const n=node('label');n.style.cssText='display:grid;gap:6px;margin:12px 0';n.append(node('span',label),input);return n;}
 
 export function openPromptImport({dialog,api,onCreated,notice,settings=()=>({})}){
-  const body=dialog.querySelector('#editor-body');body.replaceChildren();
-  body.append(node('h2','Импорт готовых промптов'),node('p','Один промпт — один кадр. Стиль, режим и формат кадра берутся из выбранных в панели слева.','muted'));
-  const text=node('textarea');text.rows=12;text.style.cssText='width:100%;resize:vertical';text.placeholder='Вставьте промпты картинок: каждый с новой строки через пустую строку или блоками [001. …] [002. …]';
+  const body=dialog.querySelector('#editor-body');body.classList.remove('ff-setup');body.scrollTop=0;body.replaceChildren();
+  const title=node('h2','Импорт готовых промптов');title.id='editor-title';
+  body.append(title,node('p','Один промпт — один кадр. Стиль, режим и формат кадра берутся из выбранных в панели слева.','muted'));
+  const text=node('textarea');text.rows=8;text.style.cssText='width:100%;resize:vertical';text.placeholder='Вставьте промпты картинок: каждый с новой строки через пустую строку или блоками [001. …] [002. …]';
   text.setAttribute('aria-label','Промпты картинок');text.dataset.testid='prompt-import-text';
   const prompts=node('input');prompts.type='file';prompts.accept='.txt,.json,text/plain,application/json';prompts.setAttribute('aria-label','Файл готовых промптов TXT или JSON');
   const separator=node('select');separator.setAttribute('aria-label','Разделитель промптов');
@@ -69,7 +70,7 @@ export function openPromptImport({dialog,api,onCreated,notice,settings=()=>({})}
   const seconds=node('input');seconds.type='number';seconds.min='1';seconds.max='60';seconds.step='0.5';seconds.value='5';seconds.setAttribute('aria-label','Секунд на кадр');
   const summary=node('p','Вставьте промпты или выберите файл.','muted');summary.setAttribute('role','status');summary.dataset.testid='prompt-import-summary';
   const preview=node('div');preview.dataset.testid='prompt-import-preview';
-  const error=node('p');error.setAttribute('role','alert');error.style.color='#ff8686';
+  const error=node('p');error.setAttribute('role','alert');
   const submit=node('button','Создать кадры из промптов','primary');submit.type='button';submit.disabled=true;
   let fileName='',loading=0,submitting=false;
   function update(){
@@ -105,15 +106,16 @@ export function openPromptImport({dialog,api,onCreated,notice,settings=()=>({})}
       notice(`Импортировано ${created.scenes.length} кадров. Можно запускать генерацию изображений.`);
     }catch(e){error.textContent=e.message;}finally{submitting=false;if(dialog.open){const message=error.textContent;update();error.textContent=message;}}
   };
-  body.append(field('Промпты картинок',text),field('Или файл · TXT / JSON',prompts),
-    field('Как разделены кадры',separator),field('Длительность одного кадра, сек.',seconds),summary,preview,error,
+  const options=node('div',undefined,'prompt-import-options');
+  options.append(field('Как разделены кадры',separator),field('Длительность кадра, сек.',seconds));
+  body.append(field('Промпты картинок',text),field('Файл TXT или JSON',prompts),options,summary,preview,error,
     node('p',`До ${MAX_PROMPTS} кадров; до ${MAX_PROMPT_LENGTH} символов в каждом.`,'muted'),submit);
-  const example=node('a','Скачать образец JSON с фрагментами озвучки');example.href='/prompt-narration-example.json';example.download='prompts-with-narration.json';const task=node('a','Задание для чата, который пишет промпты');task.href='/prompt-narration-chat.txt';task.download='prompt-narration-chat.txt';body.append(example,node('br'),task);
+  const example=node('a','Скачать образец JSON с фрагментами озвучки');example.href='/prompt-narration-example.json';example.download='prompts-with-narration.json';const task=node('a','Задание для чата, который пишет промпты');task.href='/prompt-narration-chat.txt';task.download='prompt-narration-chat.txt';const resources=node('div',undefined,'prompt-import-resources');resources.append(example,task);body.append(resources);
   dialog.showModal();
 }
 
 export function editImportedPrompt({scene,dialog,save,notice}){
-  const body=dialog.querySelector('#editor-body');body.replaceChildren();body.append(node('h2',`Промпт кадра ${scene.position}`));
+  const body=dialog.querySelector('#editor-body');body.classList.remove('ff-setup');body.scrollTop=0;const title=node('h2',`Промпт кадра ${scene.position}`);title.id='editor-title';body.replaceChildren(title);
   const input=node('textarea');input.value=scene.data.manual_prompt;input.rows=12;input.style.width='100%';input.setAttribute('aria-label','Промпт импортированного кадра');input.maxLength=MAX_PROMPT_LENGTH;
   const count=node('p',`${input.value.length} / ${MAX_PROMPT_LENGTH}`,'muted');input.oninput=()=>count.textContent=`${input.value.length} / ${MAX_PROMPT_LENGTH}`;
   const button=node('button','Сохранить промпт','primary');button.type='button';

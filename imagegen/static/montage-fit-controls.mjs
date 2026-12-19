@@ -1,6 +1,6 @@
 import {MontagePlayer} from './montage-player.mjs?v=map-card-20261126';
 import {MontageTitlePreview,resolveTitles} from './montage-titles.mjs?v=title-styles-20261211';
-import {openSemanticReview} from './semantic-fit-review.mjs';
+import {openSemanticReview} from './semantic-fit-review.mjs?v=mirage-icons';
 const key=id=>'frameforge-voice-fit:'+id;
 function node(tag,text){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;}
 const seconds=ms=>(ms/1000).toFixed(2)+' с';

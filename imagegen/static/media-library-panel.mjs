@@ -1,3 +1,4 @@
+import {setIconLabel} from './mirage-ui-icons.mjs?v=1';
 // Media library & smart insert proposal UI panel for FrameForge Montage
 import {coverageControls,coverageText} from './media-coverage-controls.mjs';
 
@@ -9,7 +10,7 @@ function node(tag, text, className) {
 }
 
 function button(text, onClick, className = 'montage-btn') {
-  const b = node('button', text, className);
+  const b = setIconLabel(node('button', undefined, className), text);
   b.type = 'button';
   if (onClick) b.onclick = onClick;
   return b;

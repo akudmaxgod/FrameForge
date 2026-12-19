@@ -1,3 +1,4 @@
+import {mirageIcon} from './mirage-ui-icons.mjs?v=1';
 /**
  * FrameForge Style Gallery Modal & Compact Selector
  * Implements Insaga-style compact card and rich gallery dialog.
@@ -56,7 +57,7 @@ export function createStyleSelectorCard({ activePreset, locked = false, onOpen }
   const chevron = document.createElement('span');
   chevron.className = 'style-selector-chevron';
   chevron.setAttribute('aria-hidden', 'true');
-  chevron.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>`;
+  chevron.append(mirageIcon('next'));
 
   card.append(thumbWrap, info, chevron);
   return card;
@@ -83,29 +84,18 @@ export function openStyleGallery({ activePresetId, presets, onSelect, triggerEle
 
   dialog.innerHTML = `
     <div class="style-gallery-header">
-      <h2 id="style-gallery-title" class="style-gallery-title">Выберите стиль для вашей истории</h2>
-      <button type="button" class="style-gallery-close" aria-label="Закрыть" data-testid="style-gallery-close">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <line x1="18" y1="6" x2="6" y2="18"></line>
-          <line x1="6" y1="6" x2="18" y2="18"></line>
-        </svg>
-      </button>
+      <h2 id="style-gallery-title" class="style-gallery-title">Стиль кадров</h2>
+      <button type="button" class="style-gallery-close" aria-label="Закрыть" data-testid="style-gallery-close"></button>
     </div>
     <div class="style-gallery-search-wrap">
       <div class="style-gallery-search-inner">
-        <span class="style-search-icon" aria-hidden="true">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="11" cy="11" r="8"></circle>
-            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-          </svg>
-        </span>
-        <input type="search" class="style-gallery-search" placeholder="Поиск стиля..." aria-label="Поиск стиля" data-testid="style-gallery-search" autocomplete="off" />
+        <span class="style-search-icon" aria-hidden="true"></span>
+        <input type="search" class="style-gallery-search" placeholder="Поиск стиля" aria-label="Поиск стиля" data-testid="style-gallery-search" autocomplete="off" />
       </div>
     </div>
     <div class="style-gallery-content">
       <div class="style-gallery-grid" role="listbox" aria-label="Доступные стили" data-testid="style-gallery-grid"></div>
-      <div class="style-gallery-empty" style="display:none;" data-testid="style-gallery-empty">
-        <div class="style-gallery-empty-icon" aria-hidden="true">🔍</div>
+      <div class="style-gallery-empty" role="status" style="display:none;" data-testid="style-gallery-empty">
         <strong>Стиль не найден</strong>
         <span>Попробуйте изменить запрос или очистить строку поиска</span>
       </div>
@@ -113,6 +103,8 @@ export function openStyleGallery({ activePresetId, presets, onSelect, triggerEle
   `;
 
   const closeBtn = dialog.querySelector('.style-gallery-close');
+  closeBtn.append(mirageIcon('close'));
+  dialog.querySelector('.style-search-icon').append(mirageIcon('search'));
   const searchInput = dialog.querySelector('.style-gallery-search');
   const grid = dialog.querySelector('.style-gallery-grid');
   const emptyEl = dialog.querySelector('.style-gallery-empty');
@@ -135,7 +127,7 @@ export function openStyleGallery({ activePresetId, presets, onSelect, triggerEle
   });
 
   // Close on backdrop click
-  dialog.addEventListener('click', (e) => {
+  dialog.onclick = (e) => {
     const rect = dialog.getBoundingClientRect();
     const isInDialog = (
       rect.top <= e.clientY && e.clientY <= rect.top + rect.height &&
@@ -144,10 +136,10 @@ export function openStyleGallery({ activePresetId, presets, onSelect, triggerEle
     if (!isInDialog) {
       closeDialog();
     }
-  });
+  };
 
   // Handle native cancel (Escape key)
-  dialog.addEventListener('cancel', () => {
+  dialog.oncancel = () => {
     if (triggerElement) {
       triggerElement.setAttribute('aria-expanded', 'false');
       setTimeout(() => {
@@ -156,7 +148,7 @@ export function openStyleGallery({ activePresetId, presets, onSelect, triggerEle
         } catch (e) {}
       }, 0);
     }
-  });
+  };
 
   const renderGrid = (query = '') => {
     const q = query.trim().toLowerCase();
@@ -205,7 +197,7 @@ export function openStyleGallery({ activePresetId, presets, onSelect, triggerEle
         const badge = document.createElement('div');
         badge.className = 'style-card-badge';
         badge.setAttribute('aria-label', 'Выбран');
-        badge.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
+        badge.append(mirageIcon('check'));
         previewWrap.appendChild(badge);
       }
       cardItem.appendChild(previewWrap);

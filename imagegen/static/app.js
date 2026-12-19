@@ -1,6 +1,8 @@
-import {createStyleSelectorCard, openStyleGallery} from './style-gallery.mjs?v=20261031_v1';
+import {mirageIcon,setIconLabel} from './mirage-ui-icons.mjs?v=1';
+import {mountPreparationResizer} from './preparation-resizer.mjs?v=1';
+import {createStyleSelectorCard, openStyleGallery} from './style-gallery.mjs?v=mirage-icons';
 import {STYLE_PRESETS, MODES, titleFromStory, clampSceneCount, presetForStyle, MAX_SCENES, SECONDS_PER_FRAME, recommendedSceneCount, storyboardTiming, countStoryWords, readingDurationSeconds} from './ui-config.mjs?v=quiet-horror-20261218';
-import {mountMontage} from './montage-editor.mjs?v=audio-plaque-20261219';
+import {mountMontage} from './montage-editor.mjs?v=mirage-icons';
 import {smartMotion} from './smart-motion.mjs';
 import {beginAnimationRun,animationRunProgress} from './animation-completion.mjs';
 import {pendingCloudAnimation,animationLaunchPlan} from './animation-launch.mjs';
@@ -8,9 +10,9 @@ import {sourceReviewPanel} from './source-review-panel.mjs';
 import {catalogControls} from './catalog-controls.mjs';
 import {editorialControls} from './editorial-controls.mjs';
 import {analysisError,analysisReviewState} from './analysis-error.mjs';
-import {openPromptImport,editImportedPrompt,formatImportTime} from './prompt-import.mjs?v=prompt-paste-20261216';
+import {openPromptImport,editImportedPrompt,formatImportTime} from './prompt-import.mjs?v=mirage-dialogs';
 import {makeProjectActivation} from './project-selection.mjs';
-import {openProjectManager} from './project-manager.mjs?v=mirage-projects-20261217';
+import {openProjectManager} from './project-manager.mjs?v=mirage-icons';
 import {watchPaidPassApprovals} from './deepseek-approval.mjs';
 const activateProject=makeProjectActivation(api);
 let montageView=null,montageProjectId=null,montageRenderId=0,montageReady=null;
@@ -23,6 +25,7 @@ async function buildFullScienceFromStudio(){
 }
 
 const main=document.querySelector('#main'), controls=document.querySelector('#controls');
+mountPreparationResizer(document.querySelector('#preparation-resizer'));
 const notice=document.querySelector('#notice'), dialog=document.querySelector('#editor');
 const projectSelect=document.querySelector('#project-select');
 let token='',current=null,project=null,view='studio',refreshing=false,currentSettings=null,sessionRefreshPromise=null,deferredProjectRender=false;
@@ -200,12 +203,27 @@ function omniSelection(){
   }
   return omniSelections.get(current);
 }
-function storeOmniSelection(){try{localStorage.setItem('frameforge-omni-selection:'+current,JSON.stringify([...omniSelection()]));}catch{}updateAnimationSelectionSummary();}
-function updateAnimationSelectionSummary(){
-  const scenes=project.scenes.filter(s=>!animationLocked(s)),selected=scenes.filter(s=>omniSelection().has(s.id)).length;
-  const queued=project.scenes.filter(s=>pendingCloudAnimation(s)&&omniSelection().has(s.id)).length;
-  const label=document.querySelector('[data-testid=animation-selection-summary]');if(label)label.textContent=`${animationModelName(selectedAnimationEngine())}: ${selected+queued}${project.visual_format==='science_atlas'?'':` · 2.5D: ${scenes.length-selected}`} · готовые / запущенные: ${project.scenes.length-scenes.length}`+(queued?` · продолжить: ${queued}`:'');
-  renderAnimationBudget();
+function storeOmniSelection(){try{localStorage.setItem('frameforge-omni-selection:'+current,JSON.stringify([...omniSelection()]));}catch{}updateAnimationSelectionSummary(main.querySelector('.animation-selection-bar'));renderAnimationBudget();}
+function updateAnimationSelectionSummary(bar){
+  if(!bar)return;
+  const selection=omniSelection();
+  const selectable=project.scenes.filter(scene=>!animationLocked(scene));
+  const selected=selectable.filter(scene=>selection.has(scene.id)).length;
+  const queued=project.scenes.filter(scene=>pendingCloudAnimation(scene)&&selection.has(scene.id)).length;
+  const count=selected+queued;
+  bar.querySelector('[data-testid=animation-selection-summary]').textContent=
+    `${animationModelName(selectedAnimationEngine())}: ${count}${project.visual_format==='science_atlas'?'':` · 2.5D: ${selectable.length-selected}`} · готовые / запущенные: ${project.scenes.length-selectable.length}`+(queued?` · продолжить: ${queued}`:'');
+  bar.querySelector('[data-testid=animation-select-none]').disabled=animationRunBusy||selected===0;
+  bar.querySelector('[data-testid=animation-select-all]').disabled=animationRunBusy||selected===selectable.length;
+  const launch=bar.querySelector('[data-testid=btn-animation-generate]');
+  launch.disabled=animationRunBusy||count===0;
+  launch.title=count===0?'Отметьте кадры, которые хотите анимировать в Flow.':'';
+  const localLaunch=bar.querySelector('[data-testid=animation-generate-unselected-local]');
+  if(localLaunch){
+    const ready=unselectedLocalAnimationScenes(project.scenes,selection).length;
+    localLaunch.disabled=animationRunBusy||ready===0;
+    setIconLabel(localLaunch,`Остальные в 2.5D · ${ready}`,'cinema');
+  }
 }
 function renderAnimationBudget(){
   let box=document.querySelector('#animation-budget');
@@ -403,30 +421,41 @@ function renderAnimationSelectionBar(){
   const bar=el('section',undefined,'animation-selection-bar');
   if(project.visual_format==='science_atlas')bar.append(el('p','Галочки выбирают кадры для анимации в Flow. «Собрать видео со схемами» создаёт ролик локально.','muted'));
   const model=animationModelName(selectedAnimationEngine());
-  bar.append(el('strong','Выберите модель и отметьте кадры'),renderAnimationModelPicker('toolbar'),el('p',`Запускаются только отмеченные кадры — ${model} через Google Flow.`,'muted'));
+  const heading=el('h3','Анимация кадров');
+  bar.append(heading,renderAnimationModelPicker('toolbar'),el('p',`Отмеченные кадры обрабатываются в Google Flow на модели ${model}.`,'muted'));
   if(selectedAnimationEngine()==='veo_lite')bar.append(el('small','Veo использует кредиты Google Flow.','muted'));
   const summary=el('div',undefined,'animation-selection-summary');summary.dataset.testid='animation-selection-summary';
   const activeRun=animationRunFor(current);
   if(activeRun&&!activeRun.finished){const progress=animationRunProgress(activeRun,project.scenes),status=el('small',`Анимация: готово ${progress.completed.length} из ${progress.total}. По завершении появится уведомление «Анимации готовы».`,'animation-progress');status.dataset.testid='animation-progress';bar.append(status);}
-  const selectable=project.scenes.filter(s=>!animationLocked(s)),count=selectable.filter(s=>omniSelection().has(s.id)).length;
-  const queued=project.scenes.filter(s=>pendingCloudAnimation(s)&&omniSelection().has(s.id)).length;
-  summary.textContent=`${model}: ${count+queued}${project.visual_format==='science_atlas'?'':` · 2.5D: ${selectable.length-count}`} · готовые / запущенные: ${project.scenes.length-selectable.length}`+(queued?` · продолжить: ${queued}`:'');
+  const selectable=project.scenes.filter(s=>!animationLocked(s));
   const actions=el('div',undefined,'animation-selection-actions');
-  actions.append(button('Снять все галочки',()=>{for(const s of selectable)omniSelection().delete(s.id);storeOmniSelection();render();},'secondary','animation-select-none'),button(`Все в ${model}`,()=>{for(const s of selectable)omniSelection().add(s.id);storeOmniSelection();render();},'secondary','animation-select-all'),button('Сохранить выбор',saveAnimationSelection,'secondary','btn-animation-plan'),button('Запустить выбранные',()=>runSelectedAnimations(),'primary','btn-animation-generate'));
-  const localReady=unselectedLocalAnimationScenes(project.scenes,omniSelection());
-  const localLaunch=button(`Запустить остальные в 2.5D (${localReady.length})`,runUnselectedLocalAnimations,'primary','animation-generate-unselected-local');
-  localLaunch.disabled=!localReady.length;
+  const selectionGroup=el('div',undefined,'animation-action-group');
+  const launchGroup=el('div',undefined,'animation-action-group animation-launch-group');
+  selectionGroup.setAttribute('role','group');
+  selectionGroup.setAttribute('aria-label','Выбор кадров');
+  launchGroup.setAttribute('role','group');
+  launchGroup.setAttribute('aria-label','Запуск анимации');
+  const selectNone=button('Снять отметки',()=>{for(const s of selectable)omniSelection().delete(s.id);storeOmniSelection();render();},'secondary','animation-select-none','close');
+  const selectAll=button('Отметить все',()=>{for(const s of selectable)omniSelection().add(s.id);storeOmniSelection();render();},'secondary','animation-select-all','check');
+  selectionGroup.append(selectNone,selectAll,button('Сохранить выбор',saveAnimationSelection,'secondary','btn-animation-plan','save'));
+  const launch=button('Запустить выбранные',()=>runSelectedAnimations(),'primary','btn-animation-generate','play');
+  const localLaunch=button('Остальные в 2.5D',runUnselectedLocalAnimations,'secondary','animation-generate-unselected-local','cinema');
   localLaunch.title='Создать 2.5D для неотмеченных кадров с готовыми изображениями. Готовые ролики и задачи Flow пропускаются.';
-  if(project.visual_format!=='science_atlas')actions.append(localLaunch);
-  if(project.scenes.some(s=>s.data.animation?.selected_engine==='ken_burns'&&s.video_asset_id))actions.append(button('Обновить плавность 2.5D',rebuildLocalAnimations,'secondary','animation-rebuild-local'));
-  if(animationRunBusy){for(const b of actions.children)b.disabled=true;actions.querySelector('[data-testid="btn-animation-generate"]').textContent='Создаю анимации…';}
+  launchGroup.append(launch);
+  if(project.visual_format!=='science_atlas')launchGroup.append(localLaunch);
+  if(project.scenes.some(s=>s.data.animation?.selected_engine==='ken_burns'&&s.video_asset_id))launchGroup.append(button('Обновить плавность 2.5D',rebuildLocalAnimations,'secondary','animation-rebuild-local','refresh'));
+  actions.append(selectionGroup,launchGroup);
+  if(animationRunBusy){
+    for(const control of actions.querySelectorAll('button'))control.disabled=true;
+    launch.textContent='Создаю анимации…';
+  }
   if(localAnimationBatchProject===current){
-    const stop=button(localAnimationStop?'Останавливаю…':'Остановить 2.5D',()=>{localAnimationStop=true;stop.disabled=true;stop.textContent='Останавливаю…';showNotice('2.5D остановится после текущих кадров.');},'secondary','animation-stop-local');
-    stop.disabled=localAnimationStop;actions.append(stop);
+    const stop=button(localAnimationStop?'Останавливаю…':'Остановить 2.5D',()=>{localAnimationStop=true;stop.disabled=true;stop.textContent='Останавливаю…';showNotice('2.5D остановится после текущих кадров.');},'secondary','animation-stop-local','stop');
+    stop.disabled=localAnimationStop;launchGroup.append(stop);
   }
   const waiting=selectable.filter(s=>!sceneStillApproved(s)||!sceneDisplayGeneration(s)?.asset_id||s.stale).length;
   if(waiting)bar.append(el('small',`При запуске будут пропущены ${waiting} кадров без актуального изображения.`,'muted'));
-  bar.append(summary,actions);return bar;
+  bar.append(summary,actions);updateAnimationSelectionSummary(bar);return bar;
 }
 const labels={queued:'В очереди',waiting_review:'Ожидает проверки плана',waiting_prompt:'Ожидает проверки промпта',blocked_prompt:'Промпт требует внимания',preparing:'Подготовка',submitted:'Отправлено',running:'Генерируется',saving:'Сохранение',reconciling:'Проверка',succeeded:'Готово',failed:'Ошибка',cancelled:'Отменено',paused:'Пауза',completed:'Завершено',completed_with_errors:'Есть ошибки',resource_degraded:'Не хватает ресурсов'};
 const legacyStoryImportances=new Set(['','story','story_critical','standard','recurring','key','high','primary']);
@@ -435,39 +464,35 @@ const isStoryProp=prop=>!prop?.reference_context&&legacyStoryImportances.has(Str
 const CAMERA_MODES = [
   {
     id: 'cinema',
+    icon: 'cinema',
     name: 'Кино',
-    icon: '🎬',
     hasNewBadge: false,
     description: 'Стандартный кино-цикл. Полный микс ракурсов по жанру — общие планы, крупные, средние, через плечо. Профессиональная кинематография.',
-    bg: 'linear-gradient(rgba(15, 23, 42, 0.65), rgba(15, 23, 42, 0.95)), radial-gradient(circle at 80% 20%, rgba(59, 130, 246, 0.35), transparent 60%)'
   },
   {
     id: 'portrait',
+    icon: 'portrait',
     name: 'Портрет',
-    icon: '👤',
     hasNewBadge: false,
     description: 'Фокус на лицах и эмоциях. Средние крупные планы и кадры через плечо доминируют. Для диалогов, персонажных историй, драм.',
-    bg: 'linear-gradient(rgba(15, 23, 42, 0.65), rgba(15, 23, 42, 0.95)), radial-gradient(circle at 80% 20%, rgba(236, 72, 153, 0.35), transparent 60%)'
   },
   {
     id: 'panorama',
+    icon: 'panorama',
     name: 'Панорама',
-    icon: '⛰️',
     hasNewBadge: false,
     description: 'Масштаб и мир. Общие планы чередуются с диалогами, реакциями и деталями по действию и соседним кадрам. Ракурсы подчёркивают пространство; ручная композиция имеет приоритет.',
-    bg: 'linear-gradient(rgba(15, 23, 42, 0.65), rgba(15, 23, 42, 0.95)), radial-gradient(circle at 80% 20%, rgba(16, 185, 129, 0.35), transparent 60%)'
   },
   {
     id: 'dynamic',
+    icon: 'bolt',
     name: 'Динамика',
-    icon: '⚡',
     hasNewBadge: false,
     description: 'Энергия и быстрая смена. Все 7 типов кадров с драматичными ракурсами — голландский угол как акцент, нижний ракурс для мощи, нарастание к сверхкрупному. Экшн, клипы.',
-    bg: 'linear-gradient(rgba(15, 23, 42, 0.65), rgba(15, 23, 42, 0.95)), radial-gradient(circle at 80% 20%, rgba(245, 158, 11, 0.35), transparent 60%)'
   }
 ];
 
-CAMERA_MODES.push({id:'custom',name:'Своя',icon:'✎',description:'Задайте собственные планы и ракурсы камеры.',bg:'linear-gradient(#292824,#161513)'});
+CAMERA_MODES.push({id:'custom',name:'Своя',icon:'edit',description:'Задайте собственные планы и ракурсы камеры.'});
 
 const CAMERA_PACINGS = [
   { id: 'slow', label: 'МЕДЛЕННЫЙ' },
@@ -481,11 +506,11 @@ const ASPECT_RATIO_OPTIONS = [
   { id: '9:16', label: '9:16' }
 ];
 
-function el(tag,text,cls){const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node;}
-function button(text,handler,cls='',testid=''){const node=el('button',text,cls);node.type='button';if(testid)node.dataset.testid=testid;node.addEventListener('click',async()=>{node.disabled=true;try{await handler();}catch(error){showNotice(error.message,true);}finally{node.disabled=false;}});return node;}
+function el(tag,text,cls){const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined){if(tag==='button')setIconLabel(node,String(text));else node.textContent=text;}return node;}
+function button(text,handler,cls='',testid='',icon){const node=el('button',undefined,cls);setIconLabel(node,text,icon);node.type='button';if(testid)node.dataset.testid=testid;node.addEventListener('click',async()=>{node.disabled=true;try{await handler();}catch(error){showNotice(error.message,true);}finally{node.disabled=false;}});return node;}
 function showNotice(text,isError=false){notice.textContent=text;notice.classList.toggle('error',isError);if(text)setTimeout(()=>{if(notice.textContent===text)notice.textContent='';},6000);}
 function sectionLabel(text,extra){const h=el('div',undefined,'section-label');h.append(el('span',text));if(extra)h.append(extra);return h;}
-function workspace(title,icon='✦'){const box=el('section',undefined,'workspace-section'),head=el('h2',undefined,'workspace-title');head.append(el('i',icon),document.createTextNode(title));box.append(head);return box;}
+function workspace(title,icon='✦'){const box=el('section',undefined,'workspace-section'),head=el('h2',undefined,'workspace-title');head.append(setIconLabel(el('i'),icon==='✦'?'▣':icon),document.createTextNode(title));box.append(head);return box;}
 function isActiveGeneration(generation){return generation&&!['succeeded','failed','cancelled','resource_degraded'].includes(generation.state)&&!analysisReviewState(generation);}
 function activeBatches(){return (project?.batches||[]).filter(batch=>['running','paused','waiting_review'].includes(batch.state));}
 function batchControls(compact=false){const batches=activeBatches();if(!batches.length)return null;const actions=el('div',undefined,'inline-actions'+(compact?' compact-actions':''));for(const batch of batches){if(batch.state==='running'||batch.state==='waiting_review')actions.append(button('Пауза после текущего кадра',()=>action(`/batches/${batch.id}/pause`,{},'Очередь приостановлена после текущих кадров.'),'small-button',`pause-batch-${batch.id}`));else actions.append(button('Продолжить очередь',()=>action(`/batches/${batch.id}/resume`,{},'Очередь продолжена.'),'small-button',`resume-batch-${batch.id}`));actions.append(button('Отменить очередь',()=>action(`/batches/${batch.id}/cancel`,{},'Очередь отменена.'),'small-button',`cancel-batch-${batch.id}`));}return actions;}
@@ -493,7 +518,7 @@ function formatDuration(seconds){if(!Number.isFinite(seconds)||seconds<0)return'
 function progressInfo(generation){if(currentSettings?.image_backend==='flow'&&generation?.purpose==='scene'&&generation?.state==='queued')return{percent:0,stage:flowBridgeStatus?.running?'Генерация в Google Flow':'Ожидает запуска в Google Flow',indeterminate:true};const fallback={queued:5,preparing:10,submitted:28,running:38,saving:96,reconciling:22,succeeded:100,failed:0,cancelled:0,resource_degraded:0};const progress=generation?.progress||{};const completed=Number(progress.analysis_completed_jobs),total=Number(progress.analysis_total_jobs);let timing='';const startedAt=progress.analysis_started_at;const elapsed=typeof startedAt==='number'&&Number.isFinite(startedAt)&&startedAt>0?Math.max(0,Date.now()/1000-startedAt):Number(progress.elapsed_seconds)||0;if(Number.isFinite(total)&&total>0){timing=`Обработано ${Math.min(completed,total)} из ${total} · прошло ${formatDuration(elapsed)}`;}else if(generation?.purpose==='analysis'&&elapsed>0){timing=`Прошло ${formatDuration(elapsed)}`;}const remaining=progress.estimated_remaining_seconds;if(typeof remaining==='number'&&Number.isFinite(remaining)&&remaining>=0)timing+=`${timing?' · ':''}осталось примерно ${formatDuration(remaining)}`;else if(generation?.purpose==='analysis'&&!['succeeded','failed','cancelled'].includes(generation?.state))timing+=`${timing?' · ':''}время до завершения уточняется`;return{percent:Math.max(0,Math.min(100,Number(progress.percent??fallback[generation?.state]??0))),stage:progress.stage||labels[generation?.state]||'Подготовка',timing,indeterminate:Boolean(progress.indeterminate)};}
 function progressMeter(generation,compact=false){const info=progressInfo(generation),wrap=el('div',undefined,'progress-meter'+(compact?' compact':'')+(info.indeterminate?' indeterminate':''));wrap.style.margin=compact?'9px 0 3px':'10px 0';const copy=el('div',info.indeterminate?info.stage:`${info.stage} · ${info.percent}%`,'progress-copy');copy.style.cssText='color:#cbd1e0;font-size:12px;margin-bottom:4px';const track=el('div',undefined,'progress-track'),value=el('span');track.style.cssText='height:8px;overflow:hidden;border-radius:999px;background:#252b40;border:1px solid #343b52';value.style.cssText=`display:block;height:100%;min-width:5px;border-radius:inherit;background:linear-gradient(90deg,#6d3dd4,#af7bff);transition:width .5s ease;width:${info.indeterminate?45:info.percent}%`;if(info.indeterminate)value.style.opacity='.82';track.append(value);wrap.append(copy,track);if(info.timing){const timing=el('div',info.timing,'muted');timing.style.cssText='font-size:11px;margin-top:5px';wrap.append(timing);}return wrap;}
 function renderOperationProgress(){const active=project?.generations.filter(isActiveGeneration)||[];if(!active.length)return;const latest=active[active.length-1],box=el('section',undefined,'operation-progress');box.dataset.testid='operation-progress';box.style.cssText='margin:0 0 16px;padding:15px 17px;border:1px solid #5b438d;border-radius:14px;background:linear-gradient(120deg,#17142b,#101522);box-shadow:0 8px 28px #0004';const info=progressInfo(latest),hint=el('small',info.indeterminate?'Ожидается ответ внешней модели.':'Процент меняется после фактически завершённого этапа или пакета.');hint.style.cssText='display:block;margin-top:7px;color:#929bb3;font-size:12px';box.append(el('strong',active.length>1?`В работе задач: ${active.length}`:'Выполняется действие'),progressMeter(latest),hint);main.append(box);}
-function modal(title,headingClass=''){const body=document.querySelector('#editor-body');body.classList.remove('ff-setup');body.replaceChildren(el('h2',title,headingClass));if(!dialog.open)dialog.showModal();return body;}
+function modal(title,headingClass=''){const body=document.querySelector('#editor-body');body.classList.remove('ff-setup');const heading=el('h2',title,headingClass);heading.id='editor-title';body.replaceChildren(heading);body.scrollTop=0;if(!dialog.open)dialog.showModal();return body;}
 function field(label,value='',type='input'){const box=el('label'),input=el(type);box.append(el('span',label),input);input.value=value;return{box,input};}
 function image(assetId,alt='Результат генерации'){const img=el('img');img.src='/api/assets/'+assetId;img.alt=alt;img.loading='lazy';return img;}
 async function refreshSessionToken(){
@@ -711,8 +736,7 @@ function renderControls(){controls.replaceChildren();const locked=Boolean(projec
  backendBox.append(switcher);
 
   if (backend === 'flow') {
-    const flowBtnWrap=el('div');
-    flowBtnWrap.style.cssText='margin-top:8px; display:flex; flex-direction:column; gap:8px; background:var(--prep-control,#101423); padding:10px; border-radius:8px; border:1px solid var(--prep-line,#283049);';
+    const flowBtnWrap=el('div',undefined,'flow-panel');
 
     const flowModelLabel=el('label',undefined,'flow-model-picker');
     flowModelLabel.append(el('span','Модель генерации'));
@@ -769,7 +793,7 @@ function renderControls(){controls.replaceChildren();const locked=Boolean(projec
     bridgeStatus.setAttribute('role','status');
     bridgeStatus.style.cssText='font-size:12px;line-height:1.45';
     if(flowBridgeStatus)bridgeStatus.textContent=flowBridgeConnectionLabel(flowBridgeStatus);
-    const checkBridgeBtn=button('🔌 Проверить мост',async()=>{
+    const checkBridgeBtn=button('Проверить мост',async()=>{
       if(!current)throw Error('Сначала откройте проект ФФ.');
       await refreshFlowBridgeStatus();
       if(!flowBridgeStatus.connected)throw Error('Мост Flow не подключён. Откройте FrameForge Bridge по кнопке ниже и нажмите «Проверить связь» в инструменте Flow.');
@@ -783,14 +807,14 @@ function renderControls(){controls.replaceChildren();const locked=Boolean(projec
         if(attached)break;
       }
       showNotice(attached?'Мост проверен и подключён к выбранному проекту Mirage.':'Flow не подтвердил команду проверки. Откройте FrameForge Bridge и нажмите «Проверить связь» в инструменте Flow.',!attached);
-    },'small-button','flow-bridge-check');
+    },'small-button','flow-bridge-check','link');
     const openFlowBtn=button('↗ Открыть FrameForge Bridge',openFlowBridge,'small-button','flow-bridge-open');
-    const configureFlowBtn=button('Настроить аккаунты Flow',configureFlowBridges,'small-button','flow-bridge-configure');
+    const configureFlowBtn=button('Настроить аккаунты Flow',configureFlowBridges,'small-button','flow-bridge-configure','settings');
     const backupFlowURL=currentSettings?.flow_backup_project_url?.trim();
     const backupFlowBtn=backupFlowURL?button('↗ Открыть резервный мост',()=>{
       window.open(flowToolURL(backupFlowURL).href,'_blank','noopener');
     },'small-button','flow-bridge-backup'):null;
-    const startFlowBtn=button('▶ Запустить генерацию в Flow',async()=>{
+    const startFlowBtn=button('Запустить генерацию в Flow',async()=>{
       if(!current)throw Error('Сначала откройте проект ФФ.');
       const foregroundPairs=flowComposition(current)==='foreground';
       if(foregroundPairs&&montageView?.projectId===current)await montageView.prepareMaintenance();
@@ -800,14 +824,15 @@ function renderControls(){controls.replaceChildren();const locked=Boolean(projec
       showNotice(project?.flow_layer_source==='direct'?'Flow готовит чистый фон и передний слой каждой сцены.'
         :foregroundPairs?'Flow подготовит кадры, затем два изображения на сцену. Передний план будет плавно двигаться целиком.':'Команда отправлена в Flow. Генерация начинается в открытом инструменте.');
       await refreshFlowBridgeStatus();
-    },'small-button','flow-bridge-start');
-    const pauseFlowBtn=button('⏸ Пауза после кадра',async()=>{
+    },'primary flow-start-button','flow-bridge-start','play');
+    const pauseFlowBtn=button('Пауза после кадра',async()=>{
       if(!current)throw Error('Сначала откройте проект ФФ.');
       await api('/bridge/v1/command',{action:'pause',project_id:current});
       showNotice('Пауза запрошена: текущий кадр будет сохранён.');
-    },'small-button','flow-bridge-pause');
+    },'small-button','flow-bridge-pause','pause');
     const flowButtons=[checkBridgeBtn,openFlowBtn,...(backupFlowBtn?[backupFlowBtn]:[]),startFlowBtn,pauseFlowBtn,configureFlowBtn];
-    for(const item of flowButtons)item.style.cssText='width:100%;padding:8px 10px;border-radius:7px;border:1px solid #465072;background:#232847;color:#fff;font-size:12px;cursor:pointer';
+    const flowActions=el('div',undefined,'flow-panel-actions');
+    flowActions.append(...flowButtons);
     // Tampermonkey checks for updates on its own schedule; offer the new
     // bridge right away when the connected one is older than this server's.
     const bridgeUpdate=button('⬆ Обновить мост',()=>{
@@ -827,7 +852,7 @@ function renderControls(){controls.replaceChildren();const locked=Boolean(projec
     bridgeUpdateHide.classList.add('bridge-update-hide');
     const bridgeUpdateRow=el('div');bridgeUpdateRow.className='bridge-update-row';
     bridgeUpdateRow.append(bridgeUpdate,bridgeUpdateHide);
-    flowBtnWrap.append(flowModelLabel,pace,bridgeStatus,bridgeUpdateRow,...flowButtons);
+    flowBtnWrap.append(flowModelLabel,pace,bridgeStatus,bridgeUpdateRow,flowActions);
     syncBridgeUpdateButton();
     void refreshFlowBridgeStatus();
     // The Flow panel can be folded away; the choice is kept in this browser.
@@ -893,14 +918,14 @@ function renderControls(){controls.replaceChildren();const locked=Boolean(projec
   styleBox.append(styleCard, styleSelect);
   controls.append(styleBox);
   const modeBox=el('section',undefined,'control-section');modeBox.append(sectionLabel('Режим'));const modes=el('div',undefined,'mode-grid insaga-mode-tabs');const activeMode=locked?(project.mode||'characters'):selectedMode;
-  for(const mode of MODES){const card=button('',()=>{if(!locked){selectedMode=mode.id;saveItem(STORAGE_KEYS.mode,selectedMode);render();}},'mode-card'+(mode.id===activeMode?' selected':''),`mode-${mode.id}`);card.disabled=locked;card.append(el('span',mode.icon),el('strong',mode.name),el('small',mode.short));modes.append(card);}modeBox.append(modes,el('p',MODES.find(item=>item.id===activeMode).description,'mode-description'));controls.append(modeBox);
+  for(const mode of MODES){const card=button('',()=>{if(!locked){selectedMode=mode.id;saveItem(STORAGE_KEYS.mode,selectedMode);render();}},'mode-card'+(mode.id===activeMode?' selected':''),`mode-${mode.id}`);card.disabled=locked;card.setAttribute('aria-pressed',String(mode.id===activeMode));const icon=el('span',undefined,'mode-symbol');setIconLabel(icon,mode.icon);card.append(icon,el('strong',mode.name),el('small',mode.short));modes.append(card);}modeBox.append(modes,el('p',MODES.find(item=>item.id===activeMode).description,'mode-description'));controls.append(modeBox);
   const cameraBox=el('section',undefined,'control-section camera-settings');cameraBox.append(sectionLabel('Камера'));
   const cameraId=locked?(project.camera_mode||'cinema'):selectedCameraMode;
   const camera=CAMERA_MODES.find(x=>x.id===cameraId)||CAMERA_MODES[0];
-  const preview=el('div',undefined,'camera-preview');preview.style.backgroundImage=`${camera.bg}, linear-gradient(135deg,#353943 0%,#222731 50%,#131820 100%)`;
-  preview.append(el('strong',`${camera.icon} ${camera.name}`),el('p',camera.description));cameraBox.append(preview);
+  const preview=el('div',undefined,'camera-preview');
+  preview.append(setIconLabel(el('strong'),camera.name,camera.icon),el('p',camera.description));cameraBox.append(preview);
   const cameraTabs=el('div',undefined,'camera-tabs');cameraTabs.setAttribute('role','radiogroup');cameraTabs.setAttribute('aria-label','Камера');
-  for(const item of CAMERA_MODES){const choice=button('',()=>{if(!locked){selectedCameraMode=item.id;saveItem(STORAGE_KEYS.cameraMode,selectedCameraMode);render();}},'camera-tab'+(cameraId===item.id?' selected':''),`camera-${item.id}`);choice.disabled=locked;choice.setAttribute('role','radio');choice.setAttribute('aria-checked',String(cameraId===item.id));choice.append(el('span',item.icon),el('small',item.name));cameraTabs.append(choice);}
+  for(const item of CAMERA_MODES){const choice=button('',()=>{if(!locked){selectedCameraMode=item.id;saveItem(STORAGE_KEYS.cameraMode,selectedCameraMode);render();}},'camera-tab'+(cameraId===item.id?' selected':''),`camera-${item.id}`);choice.disabled=locked;choice.setAttribute('role','radio');choice.setAttribute('aria-checked',String(cameraId===item.id));choice.append(mirageIcon(item.icon),el('span',item.name));cameraTabs.append(choice);}
   cameraBox.append(cameraTabs);if(cameraId==='custom'){const field=el('textarea');field.maxLength=1000;field.placeholder='Опишите планы и ракурсы камеры…';field.value=locked?(project.camera_custom||''):selectedCameraCustom;field.readOnly=locked;field.setAttribute('aria-label','Своя камера');field.addEventListener('input',()=>{selectedCameraCustom=field.value;if(!locked){saveItem(STORAGE_KEYS.cameraCustom,selectedCameraCustom);}});cameraBox.append(field);}controls.append(cameraBox);
   const visualFormat=project?.science_profile||project?.visual_format||draftVisualFormat();
   const illustrationLibrary=['science_atlas','documentary'].includes(visualFormat);
@@ -949,7 +974,7 @@ function renderControls(){controls.replaceChildren();const locked=Boolean(projec
   const catalogue=catalogControls({project,api,button,refresh,enabled:currentSettings?.source_contract_enabled});if(catalogue)controls.append(catalogue);
   const titleBox=el('section',undefined,'control-section');titleBox.append(sectionLabel('Название проекта'));const titleInput=el('input',undefined,'project-title-input');titleInput.type='text';titleInput.maxLength=100;titleInput.placeholder='По умолчанию — первая строка';titleInput.value=locked?(project.title||''):draftTitle;titleInput.readOnly=locked;titleInput.dataset.testid='project-title-input';titleInput.addEventListener('input',()=>{draftTitle=titleInput.value;});titleBox.append(titleInput);controls.append(titleBox);const storyBox=el('section',undefined,'control-section');storyBox.append(sectionLabel('Сценарий'));const textarea=el('textarea',undefined,'story-input');textarea.placeholder='Вставьте историю или сценарий…';textarea.maxLength=160000;textarea.value=locked?project.story:draftStory;textarea.readOnly=locked;textarea.dataset.testid='story-input';const counter=el('span',`${textarea.value.length.toLocaleString('ru-RU')} / 160 000`,'counter');if(!locked){const scriptFile=el('input');scriptFile.type='file';scriptFile.accept='.txt';scriptFile.setAttribute('aria-label','Загрузить сценарий TXT');scriptFile.onchange=async()=>{const file=scriptFile.files?.[0];if(!file)return;const text=await file.text();if(text.length>160000){showNotice('Сценарий должен быть не больше 160 000 символов.',true);return;}textarea.value=text;textarea.dispatchEvent(new Event('input'));};storyBox.append(scriptFile);}storyBox.append(textarea,counter);if(!locked){const importButton=button('↑ Загрузить промпты',startPromptImport,'small-button','import-prompts');importButton.title='Создать проект из готовых промптов TXT или JSON';importButton.classList.add('story-import-button');storyBox.append(importButton);}controls.append(storyBox);if(!locked)controls.prepend(titleBox,storyBox);
   const previousAnalysis=locked?[...project.generations].reverse().find(g=>g.purpose==='analysis'):null;
-  const shownTarget=locked?(project.scenes.length||clampSceneCount(previousAnalysis?.snapshot?.target??draftTarget)):draftTarget;const countBox=el('section',undefined,'control-section');countBox.append(sectionLabel('Количество кадров'));const rangeWrap=el('div',undefined,'range-wrap'),head=el('div',undefined,'range-head'),numInput=el('input');numInput.type='number';numInput.min='1';numInput.max=String(MAX_SCENES);numInput.value=String(shownTarget);numInput.disabled=locked;numInput.style.cssText='width:64px;background:#181c2b;border:1px solid #3d4560;border-radius:6px;color:#fff;text-align:center;font-weight:700;padding:2px 4px;font-size:14px;';numInput.dataset.testid='scene-count-number';head.append(el('span','Кадры (до '+MAX_SCENES+')'),numInput);const range=el('input');range.type='range';range.min='1';range.max=String(MAX_SCENES);range.value=String(shownTarget);range.disabled=locked;range.dataset.testid='scene-count';const auto=button('Авто',()=>{draftTargetAuto=true;draftTarget=recommendedSceneCount(draftStory);range.value=String(draftTarget);numInput.value=String(draftTarget);updateFrameInfo();},'small-button','auto-scene-count');auto.disabled=locked;const recommendation=el('small',undefined,'muted'),metrics=el('div',undefined,'timing-copy');metrics.style.cssText='margin-top:7px;font-size:12px;color:#aeb6cb';const updateFrameInfo=()=>{const story=locked?project.story:textarea.value;const timing=storyboardTiming(story,locked?shownTarget:draftTarget);counter.textContent=`${textarea.value.length.toLocaleString('ru-RU')} / 160 000`;recommendation.textContent=timing.sentences?`Предварительная оценка по тексту: ${recommendedSceneCount(story)} кадров. Количество можно изменить перед разбором.`:'Раскадровка появится после добавления сценария.';metrics.textContent=`Длительность чтения: ${timing.duration.toFixed(1)} сек · Предложений/кадр ~${(timing.sentences/(locked?shownTarget:draftTarget)).toFixed(1)} · Секунд/кадр ~${(timing.duration/(locked?shownTarget:draftTarget)).toFixed(2)}. В тексте: ${timing.sentences} предложений · ${timing.words.toLocaleString('ru-RU')} слов.`;if(locked&&project.scenes.length){recommendation.textContent=`Разбор по тексту: ${project.scenes.length} кадров.`;metrics.textContent='Основа каждого кадра — его фрагмент сценария и подтверждённый контекст.';}if(locked&&project.analysis_metadata?.prompt_import){const imported=project.analysis_metadata.prompt_import;recommendation.textContent=`Кадры из TXT: ${project.scenes.length}.`;metrics.textContent=`План: ${imported.seconds_per_scene} сек/кадр · ${formatImportTime(imported.duration_seconds)}. Синхронизация с озвучкой — на монтаже.`;}numInput.value=String(locked?shownTarget:draftTarget);};textarea.addEventListener('input',()=>{draftStory=textarea.value;if(draftTargetAuto){draftTarget=recommendedSceneCount(draftStory);range.value=String(draftTarget);numInput.value=String(draftTarget);}updateFrameInfo();});range.addEventListener('input',()=>{draftTargetAuto=false;draftTarget=clampSceneCount(range.value);numInput.value=String(draftTarget);updateFrameInfo();});numInput.addEventListener('input',()=>{draftTargetAuto=false;const val=clampSceneCount(numInput.value);draftTarget=val;range.value=String(val);updateFrameInfo();});numInput.addEventListener('change',()=>{numInput.value=String(draftTarget);});rangeWrap.append(head,range,auto,recommendation,metrics);countBox.append(rangeWrap);controls.append(countBox);updateFrameInfo();
+  const shownTarget=locked?(project.scenes.length||clampSceneCount(previousAnalysis?.snapshot?.target??draftTarget)):draftTarget;const countBox=el('section',undefined,'control-section');countBox.append(sectionLabel('Количество кадров'));const rangeWrap=el('div',undefined,'range-wrap'),head=el('div',undefined,'range-head'),numInput=el('input');numInput.type='number';numInput.min='1';numInput.max=String(MAX_SCENES);numInput.value=String(shownTarget);numInput.disabled=locked;numInput.setAttribute('aria-label','Количество кадров');numInput.dataset.testid='scene-count-number';head.append(el('span','Кадры (до '+MAX_SCENES+')'),numInput);const range=el('input');range.type='range';range.min='1';range.max=String(MAX_SCENES);range.value=String(shownTarget);range.disabled=locked;range.dataset.testid='scene-count';range.setAttribute('aria-label','Количество кадров, ползунок');const auto=button('Авто',()=>{draftTargetAuto=true;draftTarget=recommendedSceneCount(draftStory);range.value=String(draftTarget);numInput.value=String(draftTarget);updateFrameInfo();},'small-button','auto-scene-count');auto.disabled=locked;const recommendation=el('small',undefined,'muted'),metrics=el('div',undefined,'timing-copy');const updateFrameInfo=()=>{const story=locked?project.story:textarea.value;const timing=storyboardTiming(story,locked?shownTarget:draftTarget);counter.textContent=`${textarea.value.length.toLocaleString('ru-RU')} / 160 000`;recommendation.textContent=timing.sentences?`Предварительная оценка по тексту: ${recommendedSceneCount(story)} кадров. Количество можно изменить перед разбором.`:'Раскадровка появится после добавления сценария.';metrics.textContent=`Длительность чтения: ${timing.duration.toFixed(1)} сек · Предложений/кадр ~${(timing.sentences/(locked?shownTarget:draftTarget)).toFixed(1)} · Секунд/кадр ~${(timing.duration/(locked?shownTarget:draftTarget)).toFixed(2)}. В тексте: ${timing.sentences} предложений · ${timing.words.toLocaleString('ru-RU')} слов.`;if(locked&&project.scenes.length){recommendation.textContent=`Разбор по тексту: ${project.scenes.length} кадров.`;metrics.textContent='Основа каждого кадра — его фрагмент сценария и подтверждённый контекст.';}if(locked&&project.analysis_metadata?.prompt_import){const imported=project.analysis_metadata.prompt_import;recommendation.textContent=`Кадры из TXT: ${project.scenes.length}.`;metrics.textContent=`План: ${imported.seconds_per_scene} сек/кадр · ${formatImportTime(imported.duration_seconds)}. Синхронизация с озвучкой — на монтаже.`;}numInput.value=String(locked?shownTarget:draftTarget);};textarea.addEventListener('input',()=>{draftStory=textarea.value;if(draftTargetAuto){draftTarget=recommendedSceneCount(draftStory);range.value=String(draftTarget);numInput.value=String(draftTarget);}updateFrameInfo();});range.addEventListener('input',()=>{draftTargetAuto=false;draftTarget=clampSceneCount(range.value);numInput.value=String(draftTarget);updateFrameInfo();});numInput.addEventListener('input',()=>{draftTargetAuto=false;const val=clampSceneCount(numInput.value);draftTarget=val;range.value=String(val);updateFrameInfo();});numInput.addEventListener('change',()=>{numInput.value=String(draftTarget);});rangeWrap.append(head,range,auto,recommendation,metrics);countBox.append(rangeWrap);controls.append(countBox);updateFrameInfo();
   if(!locked){
     controls.append(button(`Сгенерировать (${textBackendLabel})`,handleGenerateClick,'primary','generate-project'));
   }
@@ -971,9 +996,9 @@ function renderWelcome(){
     const field=controls.querySelector('.story-input');
     field?.focus();
     field?.scrollIntoView({block:'nearest'});
-  },'primary','start-story');
+  },'primary','start-story','edit');
   const importPrompts=button('Импортировать промпты TXT / JSON',startPromptImport,
-    'secondary','import-prompts');
+    'secondary','import-prompts','upload');
   actions.append(write,importPrompts);
   introduction.append(el('h1','Создайте раскадровку'),
     el('p','Добавьте сценарий, чтобы Mirage разбил его на сцены. Когда кадры будут готовы, соберите ролик в «Монтаже».'),actions);
@@ -1691,7 +1716,7 @@ function renderPropDetail(prop){
   });
   const importanceLabels={story:'важный для непрерывности',standard:'важный для непрерывности',recurring:'важный для непрерывности',key:'важный для непрерывности',high:'важный для непрерывности',primary:'важный для непрерывности',incidental:'одноразовый',wardrobe:'гардероб',set_dressing:'часть локации'};
   const continuityBadge=el('span',importanceLabels[prop.importance]||importanceLabels.story,'status-pill active-badge');
-  continuityBadge.style.cssText='display:inline-block;margin-left:8px;font-size:11px;background:#233554;color:#64ffda;padding:2px 8px;border-radius:10px;';
+  continuityBadge.style.cssText='display:inline-block;margin-left:8px;font-size:11px;background:var(--dialog-control);color:var(--dialog-amber);padding:2px 8px;border-radius:10px;';
   const titleWrap=el('div');
   titleWrap.style.cssText='display:flex;align-items:center;';
   titleWrap.append(el('h3',prop.name), continuityBadge);
@@ -1708,7 +1733,7 @@ function editProp(prop){
   impBox.style.cssText='margin-top:10px;margin-bottom:14px;';
   impBox.append(el('label','Важность реквизита:','field-label'));
   const impSel=el('select');
-  impSel.style.cssText='display:block;width:100%;margin-top:4px;padding:6px 8px;background:#1e2337;border:1px solid #3d4560;border-radius:6px;color:#fff;font-size:12px;';
+  impSel.style.cssText='display:block;width:100%;margin-top:4px;padding:6px 8px;background:var(--dialog-control);border:1px solid var(--dialog-line);border-radius:6px;color:var(--dialog-text);font-size:12px;';
   const options=[
     {val:'story', label:'Сюжетный (story) — постоянный реквизит с референсом'},
     {val:'incidental', label:'Одноразовый (incidental) — текст сцены без референса'},
@@ -2146,7 +2171,7 @@ function renderBatchActionBar(){
   else if(portraits?.ready.length)generateBtnText='✓ Подтвердить портреты и запустить сцены';
   else if(isFlow)generateBtnText=flowComposition(project.id)==='foreground'?'▶ Сгенерировать сцены с параллаксом':'▶ Сгенерировать все сцены во Flow';
   if(project.visual_format==='science_atlas')generateBtnText='▶ Сгенерировать иллюстрации научпопа';
-  const generateBtn = button(generateBtnText, startAllScenes, 'primary batch-generate-btn', 'generate-scenes');
+  const generateBtn = button(generateBtnText, startAllScenes, 'primary batch-generate-btn', 'generate-scenes','play');
   generateBtn.disabled=sceneBatchStarting;
   right.append(generateBtn);
 
@@ -2390,7 +2415,7 @@ function renderCompactAnimationControl(scene,display,anim){
   }
   const row=el('div',undefined,'animation-control-row');
   const [badgeText,badgeClass]=animationBadge(scene,anim);
-  const badge=el('span',badgeText,'scene-anim-badge '+badgeClass); badge.dataset.testid=`scene-anim-badge-${scene.position}`;
+  const badge=setIconLabel(el('span',undefined,'scene-anim-badge '+badgeClass),badgeText); badge.dataset.testid=`scene-anim-badge-${scene.position}`;
   const locked=animationLocked(scene),chosen=omniSelection().has(scene.id);
   const effectiveEngine=locked?(anim.selected_engine||'ken_burns'):selectedAnimationEngine();
   const model=animationModelName(locked?anim.selected_engine:selectedAnimationEngine());
@@ -2642,9 +2667,9 @@ function renderSceneCard(scene){
   animBtn.type='button';
   animBtn.dataset.testid=`animate-scene-${scene.position}`;
   if(scene.video_asset_id){
-    animBtn.innerHTML='<span>▶</span><span>Анимировано</span>';
+    setIconLabel(animBtn,'Анимировано','play');
   } else {
-    animBtn.innerHTML='<span>▷</span><span>Анимировать</span>';
+    setIconLabel(animBtn,'Анимировать','play');
   }
   if(!sceneStillApproved(scene)){animBtn.disabled=true;animBtn.title='Сначала утвердите текущий вариант изображения.';}
   animBtn.addEventListener('click',(e)=>{e.stopPropagation();if(scene.data?.science_atlas){card.querySelector('.scene-animation-control')?.scrollIntoView({behavior:'smooth',block:'nearest'});return;}const control=card.querySelector('.scene-animation-control'),disclosure=control?.querySelector('.animation-disclosure');if(disclosure){disclosure.open=true;control.scrollIntoView({behavior:'smooth',block:'nearest'});}else animateSceneModal(scene);});
@@ -2895,7 +2920,7 @@ function editScene(scene){
   const selectedChars=new Set(data.characters||[]);
   for(const c of (project.characters||[])){
     const lbl=el('label');
-    lbl.style.cssText='display:inline-flex;align-items:center;gap:4px;background:#1e2337;padding:4px 8px;border-radius:6px;font-size:12px;cursor:pointer;';
+    lbl.style.cssText='display:inline-flex;align-items:center;gap:4px;background:var(--dialog-control);padding:4px 8px;border-radius:6px;font-size:12px;cursor:pointer;';
     const chk=el('input');
     chk.type='checkbox';
     chk.checked=selectedChars.has(c.name);
@@ -2913,7 +2938,7 @@ function editScene(scene){
   locSection.style.marginBottom='14px';
   locSection.append(el('strong','Локация:'));
   const locSelect=el('select');
-  locSelect.style.cssText='display:block;width:100%;margin-top:4px;padding:6px 8px;background:#1e2337;border:1px solid #3d4560;border-radius:6px;color:#fff;font-size:12px;';
+  locSelect.style.cssText='display:block;width:100%;margin-top:4px;padding:6px 8px;background:var(--dialog-control);border:1px solid var(--dialog-line);border-radius:6px;color:var(--dialog-text);font-size:12px;';
   const emptyLoc=el('option','(Без фиксированной локации)');
   emptyLoc.value='';
   locSelect.append(emptyLoc);
@@ -2956,7 +2981,7 @@ function editScene(scene){
     for(const p of propList){
       const sp=scenePropsMap.get(p.name);
       const row=el('div');
-      row.style.cssText='display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:#181c2b;padding:8px;border-radius:8px;border:1px solid #2f374e;';
+      row.style.cssText='display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:var(--dialog-panel);padding:8px;border-radius:8px;border:1px solid var(--dialog-line);';
       
       const chk=el('input');
       chk.type='checkbox';
@@ -2968,7 +2993,7 @@ function editScene(scene){
 
       const stateSel=el('select');
       stateSel.dataset.testid=`edit-scene-prop-state-${p.id}`;
-      stateSel.style.cssText='padding:4px 6px;background:#10131e;border:1px solid #3d4560;border-radius:6px;color:#fff;font-size:12px;';
+      stateSel.style.cssText='padding:4px 6px;background:var(--dialog-base);border:1px solid var(--dialog-line);border-radius:6px;color:var(--dialog-text);font-size:12px;';
       for(const st of propStates){
         const opt=el('option',st.label);
         opt.value=st.id;
@@ -2978,7 +3003,7 @@ function editScene(scene){
 
       const holderSel=el('select');
       holderSel.dataset.testid=`edit-scene-prop-holder-${p.id}`;
-      holderSel.style.cssText='padding:4px 6px;background:#10131e;border:1px solid #3d4560;border-radius:6px;color:#fff;font-size:12px;';
+      holderSel.style.cssText='padding:4px 6px;background:var(--dialog-base);border:1px solid var(--dialog-line);border-radius:6px;color:var(--dialog-text);font-size:12px;';
       const noHolder=el('option','(Владелец: авто/нет)');
       noHolder.value='';
       holderSel.append(noHolder);
@@ -3201,7 +3226,7 @@ function showFlowInstructionsModal(scene){
     }
 
     const secPassport=el('div',undefined,'flow-modal-section');
-    secPassport.append(el('h4','📋 Паспорт анимации (Сюжетный контракт)'));
+    secPassport.append(setIconLabel(el('h4'),'Паспорт анимации (Сюжетный контракт)','document'));
     const charsText=(passport.characters||[]).map(c=>`${c.name}${c.locked?' (портрет зафиксирован)':' (НЕТ ПОРТРЕТА)'}`).join(', ')||'Без персонажей';
     const propsText=(passport.active_props||[]).map(p=>`${p.name} (${p.state})`).join(', ')||'Без активного реквизита';
 
@@ -3234,7 +3259,7 @@ function showFlowInstructionsModal(scene){
     copyBtn.onclick=()=>{
       navigator.clipboard.writeText(txtArea.value).then(()=>{
         copyBtn.textContent='✅ Промпт скопирован!';
-        setTimeout(()=>copyBtn.textContent='📋 Скопировать сюжетный промпт',2500);
+        setTimeout(()=>setIconLabel(copyBtn,'Скопировать сюжетный промпт','copy'),2500);
       });
     };
     const flowParamsInfo=el('span','Veo 3.1 Lite · Frames to Video: First · 16:9 · 5s · 10 кр.','flow-params-badge');
@@ -3263,7 +3288,7 @@ function showFlowInstructionsModal(scene){
       flowBtnsRow.append(dlLink);
     }
 
-    const openFlowLink=el('a','Открыть Google Flow ↗','btn secondary');
+    const openFlowLink=setIconLabel(el('a',undefined,'btn secondary'),'Открыть Google Flow ↗');
     openFlowLink.href='https://flow.google.com';
     openFlowLink.target='_blank';
     openFlowLink.rel='noopener';
@@ -3416,7 +3441,7 @@ async function handleBatchAnimate(strategy){
   );
   const actions=el('div',undefined,'inline-actions');
   actions.style.cssText='margin-top:16px;display:flex;flex-direction:column;gap:10px;';
-  const btnKenBurns=button('🎬 Запустить 2.5D анимацию (Ken Burns)',async()=>{
+  const btnKenBurns=button('Запустить 2.5D',async()=>{
     dialog.close();
     await runBatchKenBurns(readyScenes);
   },'primary');
@@ -3461,7 +3486,7 @@ async function animateSceneModal(scene){
 
   // Section 1: 2.5D Ken Burns
   const kbSec=el('div',undefined,'flow-modal-section');
-  kbSec.append(el('h4','📷 2.5D Ken Burns (Мгновенно в браузере · 0 кредитов)'));
+  kbSec.append(el('h4','2.5D Ken Burns · без кредитов'));
   const kbPresetSelect=el('select',undefined,'scene-motion-select');
   kbPresetSelect.dataset.testid=`modal-kb-preset-${scene.position}`;
   const presets=[
@@ -3487,7 +3512,7 @@ async function animateSceneModal(scene){
   kbLabel.style.marginBottom='4px';
   kbSec.append(kbLabel,kbPresetSelect);
 
-  const kbRunBtn=button('🎬 Запустить 2.5D анимацию (Ken Burns)',async()=>{
+  const kbRunBtn=button('Запустить 2.5D',async()=>{
     dialog.close();
     showNotice(`🎬 Создаю 2.5D видео для кадра ${scene.position}...`);
     try{
@@ -3518,7 +3543,7 @@ async function animateSceneModal(scene){
   // Section 2: Veo 3.1 Lite
   const veoSec=el('div',undefined,'flow-modal-section');
   veoSec.style.marginTop='12px';
-  veoSec.append(el('h4','✨ Veo 3.1 Lite (Google Flow · 10 кредитов)'));
+  veoSec.append(el('h4','Veo 3.1 Lite · Google Flow'));
   const veoMotionSelect=el('select',undefined,'scene-motion-select');
   veoMotionSelect.dataset.testid=`modal-veo-motion-${scene.position}`;
   const motions=[
@@ -3541,7 +3566,7 @@ async function animateSceneModal(scene){
 
   const veoBtnRow=el('div',undefined,'inline-actions');
   veoBtnRow.style.cssText='margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;';
-  const btnAnimateVeoModal=button('✨ Отправить анимацию в Veo (10 кр.)',async()=>{
+  const btnAnimateVeoModal=button('Запустить Veo · 10 кредитов',async()=>{
     dialog.close();
     const disp=sceneDisplayGeneration(scene);
     if(!disp?.asset_id){
@@ -3576,7 +3601,7 @@ async function animateSceneModal(scene){
   },'primary');
   btnAnimateVeoModal.dataset.testid=`modal-btn-animate-veo-${scene.position}`;
 
-  const openPassportBtn=button('📋 Сюжетный паспорт',()=>{
+  const openPassportBtn=button('Сюжетный паспорт',()=>{
     dialog.close();
     showFlowInstructionsModal(scene);
   },'secondary');
@@ -3961,7 +3986,7 @@ async function openChannelsModal(includeArchived=false){
   createBtn.style.cssText='width:auto;padding:8px 16px;';
   
   const filterLabel=el('label');
-  filterLabel.style.cssText='display:inline-flex;align-items:center;gap:8px;font-size:13px;color:#cbd5e1;cursor:pointer;margin:0;';
+  filterLabel.style.cssText='display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--dialog-secondary);cursor:pointer;margin:0;';
   const filterCheck=el('input');
   filterCheck.type='checkbox';
   filterCheck.checked=includeArchived;
@@ -4003,7 +4028,7 @@ async function openChannelsModal(includeArchived=false){
     }
 
     const actions=el('div',undefined,'inline-actions');
-    actions.style.cssText='margin-top:auto;padding-top:8px;border-top:1px solid #232a3d;';
+    actions.style.cssText='margin-top:auto;padding-top:8px;border-top:1px solid var(--dialog-line);';
     actions.append(button('Настроить',()=>openChannelEditorModal(ch.id),'small-button',`edit-channel-${ch.id}`));
     actions.append(button('Дублировать',async()=>{
       await action(`/channels/${ch.id}/duplicate`,{name:`${ch.name} (Копия)`},'Канал дублирован');
@@ -4167,7 +4192,7 @@ async function openChannelEditorModal(channelId){
     charListWrap.style.cssText='display:flex;flex-direction:column;gap:8px;';
     for(const c of ch.characters){
       const cRow=el('div');
-      cRow.style.cssText='display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:#141724;border:1px solid #282f45;border-radius:8px;';
+      cRow.style.cssText='display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:var(--dialog-panel);border:1px solid var(--dialog-line);border-radius:8px;';
       const cInfo=el('div');
       cInfo.append(
         el('strong',c.canonical_name),
@@ -4195,7 +4220,7 @@ async function openChannelEditorModal(channelId){
   );
 
   const uploadWrap=el('div');
-  uploadWrap.style.cssText='display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap;background:#141827;padding:12px;border-radius:8px;border:1px solid #2e3650;';
+  uploadWrap.style.cssText='display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap;background:var(--dialog-panel);padding:12px;border-radius:8px;border:1px solid var(--dialog-line);';
   
   const charSelect=el('select');
   const allCharOpt=el('option','Общий стиль канала');
@@ -4375,7 +4400,7 @@ async function openChannelUpdateModal(projectId){
   `;
 
   const affectedInfo=el('div');
-  affectedInfo.style.cssText='margin:14px 0;padding:10px;background:#161c2b;border-radius:8px;border:1px solid #303d5c;font-size:13px;';
+  affectedInfo.style.cssText='margin:14px 0;padding:10px;background:var(--dialog-panel);border-radius:8px;border:1px solid var(--dialog-line);font-size:13px;';
   affectedInfo.append(el('strong',`Затронуто кадров в проекте: ${diff.affected_scenes_count}`));
   if(diff.affected_scenes_count>0){
     const sList=el('div',`Кадры: ${diff.affected_scenes.map(s=>`#${s.position}`).join(', ')}`,'muted');
@@ -4445,7 +4470,7 @@ if(channelsBtn)channelsBtn.addEventListener('click',()=>openChannelsModal().catc
 document.querySelector('#finished-video-button').addEventListener('click', async ()=>{
   try {
     const {openFinishedVideo}=await import('/finished-video.mjs?v=c2pa-clear-1');
-    openFinishedVideo(modal('Очистка готового MP4'),api);
+    openFinishedVideo(modal('Очистка готового MP4','existing-tool-title'),api);
   } catch(error) {showNotice(error.message,true);}
 });
 Promise.all([api('/settings'),api('/components/status')]).then(([config,components])=>{

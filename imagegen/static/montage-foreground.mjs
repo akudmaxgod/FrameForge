@@ -352,7 +352,9 @@ export function foregroundPairDialog(clip, context, apply) {
   dialog.addEventListener('cancel',event=>{if(saving)event.preventDefault();});
   dialog.addEventListener('close',()=>{stop();dialog.remove();},{once:true});
   save.disabled=play.disabled=true;
-  dialog.append(make('h3','Параллакс из двух изображений'),prompts,...rows,format,canvas,
+  const title=make('h2','Параллакс из двух изображений');
+  title.id='montage-foreground-title';dialog.setAttribute('aria-labelledby',title.id);
+  dialog.append(title,prompts,...rows,format,canvas,
     horizontal,vertical,status,play,save,close);
   document.body.append(dialog);
   dialog.showModal();

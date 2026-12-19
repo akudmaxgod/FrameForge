@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/overrides.css?v=mirage-projects-20261217">
   <link rel="stylesheet" href="/mode-camera.css?v=2">
-  <link rel="stylesheet" href="/style-gallery.css?v=20261031_v1">
+  <link rel="stylesheet" href="/style-gallery.css?v=mirage-dialogs">
   <style>
     .frameforge-update:not([hidden]){display:flex;gap:.65rem;align-items:center;flex-wrap:wrap;
       padding:.65rem 1rem;background:#243652;color:#f1f6ff;border-bottom:1px solid #516d99}
@@ -23,33 +23,36 @@
   <header class="topbar">
     <div class="brand"><img class="brand-icon" src="/mirage-icon.svg?v=2" alt="" width="38" height="38"><span>Mirage</span></div>
     <nav class="steps" aria-label="Этапы проекта">
-      <button type="button" class="step active" data-view="studio"><b>1</b> Подготовка</button>
+      <button type="button" class="step active" data-view="studio"><b>1</b> <svg class="mirage-ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/mirage-icons.svg?v=1#grid"></use></svg>Подготовка</button>
       <button type="button" class="step" data-view="queue" style="display:none;"><b>2</b> Генерация</button>
-      <button type="button" class="step" data-view="export"><b>2</b> Монтаж</button>
+      <button type="button" class="step" data-view="export"><b>2</b> <svg class="mirage-ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/mirage-icons.svg?v=1#cinema"></use></svg>Монтаж</button>
     </nav>
     <div class="project-tools">
       <select id="project-select" aria-label="Открыть проект"></select>
-      <button id="new-button" class="icon-button" type="button">＋ Новый</button>
-      <button id="projects-button" class="icon-button" type="button">▦ Проекты</button>
-      <button id="channels-button" class="icon-button" type="button" aria-label="Каналы и стили" data-testid="channels-button" style="display:none;">🎨 Каналы и стили</button>
+      <button id="new-button" class="icon-button" type="button"><svg class="mirage-ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/mirage-icons.svg?v=1#plus"></use></svg>Новый</button>
+      <button id="projects-button" class="icon-button" type="button"><svg class="mirage-ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/mirage-icons.svg?v=1#grid"></use></svg>Проекты</button>
+      <button id="channels-button" class="icon-button" type="button" aria-label="Каналы и стили" data-testid="channels-button" style="display:none;"><svg class="mirage-ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/mirage-icons.svg?v=1#image"></use></svg>Каналы и стили</button>
       <button id="finished-video-button" class="icon-button" type="button">Обработка MP4</button>
-      <button id="settings-button" class="icon-button" type="button" aria-label="Настройки">⚙</button>
-      <button id="close-studio-button" class="icon-button close-studio-button" type="button">Закрыть студию</button>
+      <button id="settings-button" class="icon-button" type="button" aria-label="Настройки"><svg class="mirage-ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/mirage-icons.svg?v=1#settings"></use></svg></button>
+      <button id="close-studio-button" class="icon-button close-studio-button" type="button"><svg class="mirage-ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/mirage-icons.svg?v=1#exit"></use></svg>Закрыть студию</button>
     </div>
   </header>
   <div id="notice" role="status" aria-live="polite"></div>
   <div class="app-shell">
     <aside id="controls" class="control-panel"></aside>
+    <div id="preparation-resizer" class="preparation-resizer" role="separator" tabindex="0"
+         aria-label="Ширина левой панели" aria-controls="controls" aria-orientation="vertical"
+         title="Перетащите границу. Двойной щелчок сбрасывает ширину."><span aria-hidden="true"></span></div>
     <main id="main"></main>
   </div>
-  <dialog id="editor">
+  <dialog id="editor" aria-labelledby="editor-title">
     <form method="dialog"><button class="close">Закрыть</button></form>
     <div id="editor-body"></div>
   </dialog>
-  <script type="module" src="/app.js?v=audio-plaque-20261219"></script>
+  <script type="module" src="/app.js?v=mirage-icons"></script>
   <link rel="stylesheet" href="/montage.css?v=audio-plaque-20261219">
   <link rel="stylesheet" href="/montage-lanes.css?v=montage-tools-20261128">
   <link rel="stylesheet" href="/montage-studio.css?v=1">
-  <link rel="stylesheet" href="/mirage-studio.css?v=6">
+  <link rel="stylesheet" href="/mirage-studio.css?v=8">
 </body>
 </html>

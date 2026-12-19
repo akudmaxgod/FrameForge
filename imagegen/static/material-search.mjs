@@ -1,5 +1,6 @@
+import {setIconLabel} from './mirage-ui-icons.mjs?v=1';
 // FrameForge Material Search & Non-Destructive Overlay UI Component
-import {mountStockSearch} from './media-library-panel.mjs?v=pixabay-in-material-search-20261204';
+import {mountStockSearch} from './media-library-panel.mjs?v=mirage-icons';
 
 function node(tag, text, className) {
   const el = document.createElement(tag);
@@ -9,7 +10,7 @@ function node(tag, text, className) {
 }
 
 function button(text, onClick, className = 'btn-sm') {
-  const b = node('button', text, className);
+  const b = setIconLabel(node('button', undefined, className), text);
   b.type = 'button';
   if (onClick) b.onclick = (e) => { e.preventDefault(); onClick(); };
   return b;
