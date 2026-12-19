@@ -1321,6 +1321,15 @@ function renderSubjectDetail(subject,isObjects){
     }
     for(const [index,generation] of variants.entries()){
       const label=`Вариант ${index+1}`;
+      if(lockedAsset){
+        // With a fixed reference, one click replaces it: no hidden second step.
+        const card=referenceVariant(generation.asset_id,`${subject.name}, ${label.toLowerCase()}`,label,false,
+          ()=>lockCharacter(subject,{portrait:generation.asset_id},isObjects),`candidate-${subject.id}-${index}`);
+        const choice=card.querySelector('button.small-button');
+        if(choice){choice.textContent='Сделать эталоном';choice.classList.add('success-button');}
+        grid.append(card);
+        continue;
+      }
       grid.append(referenceVariant(generation.asset_id,`${subject.name}, ${label.toLowerCase()}`,label,
         choices.portrait===generation.asset_id,()=>{choices.portrait=generation.asset_id;render();},
         `candidate-${subject.id}-${index}`));
