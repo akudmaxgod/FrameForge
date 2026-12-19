@@ -1671,3 +1671,6 @@ body.montage-resizing video {
   border-color: rgba(255, 255, 255, .55);
   outline: none;
 }
+.montage-progress-indeterminate .montage-progress-fill{width:35%;animation:montage-progress-slide 1.2s ease-in-out infinite}
+@keyframes montage-progress-slide{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}
+.montage-progress-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:6px}

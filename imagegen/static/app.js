@@ -1,6 +1,6 @@
 import {createStyleSelectorCard, openStyleGallery} from './style-gallery.mjs?v=20261031_v1';
 import {STYLE_PRESETS, MODES, titleFromStory, clampSceneCount, presetForStyle, MAX_SCENES, SECONDS_PER_FRAME, recommendedSceneCount, storyboardTiming, countStoryWords, readingDurationSeconds} from './ui-config.mjs?v=quiet-horror-20261218';
-import {mountMontage} from './montage-editor.mjs?v=export-name-20261215';
+import {mountMontage} from './montage-editor.mjs?v=audio-plaque-20261219';
 import {smartMotion} from './smart-motion.mjs';
 import {beginAnimationRun,animationRunProgress} from './animation-completion.mjs';
 import {pendingCloudAnimation,animationLaunchPlan} from './animation-launch.mjs';

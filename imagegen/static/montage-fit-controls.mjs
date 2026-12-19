@@ -13,7 +13,7 @@ export function mountVoiceFit(host,{id,api,flush,getState,accept,pause,notice,im
  const quick=button('Подогнать озвучку',()=>startJob({
   timing_mode:importedPrompts?'condense':'smooth',short_video_policy:'hold'
  },true));
- quick.className='montage-action-primary';
+ quick.className='montage-action-primary';quick.dataset.testid='montage-quick-fit';
  actions.append(quick);
  function button(label,action){const b=node('button',label);b.type='button';b.onclick=()=>Promise.resolve().then(action).catch(e=>notice(e.message,true));return b;}
  const select=node('select');select.setAttribute('aria-label','Если видео короче фразы');

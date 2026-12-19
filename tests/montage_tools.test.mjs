@@ -76,6 +76,11 @@ test('montage tools save changes and apply fitting and captions in one click', {
   const voiceChooser=page.waitForEvent('filechooser');
   await button(voice,'Загрузить озвучку').click();
   await (await voiceChooser).setFiles(fixture.voice);
+  // The upload plaque asks whether to fit the voice now; this test fits later.
+  const plaque=page.getByTestId('montage-audio-progress');
+  await plaque.getByText('Озвучка загружена').waitFor();
+  await plaque.getByRole('button',{name:'Позже'}).click();
+  await plaque.waitFor({state:'detached'});
   await voice.getByText(/Длительность файла/).waitFor();
   const volume=voice.getByLabel('Громкость',{exact:true});
   await volume.focus();

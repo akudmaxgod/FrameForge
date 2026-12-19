@@ -5,7 +5,7 @@ import {overlayFootage,segmentDuration,setClipSpeed} from './montage-layers.mjs?
 import {normalize} from './montage-timeline.mjs?v=map-card-20261126';
 import {MontagePlayer} from './montage-player.mjs?v=montage-effects-20261214';
 import {MontageLanes,timelineExtent,timelineTime,detachOverlay,moveOverlay,trimTimelineItem} from './montage-lanes.mjs?v=montage-tools-20261128';
-import {mountVoiceFit} from './montage-fit-controls.mjs?v=montage-tools-20261128';
+import {mountVoiceFit} from './montage-fit-controls.mjs?v=audio-plaque-20261219';
 import {mountTransitionControls} from './montage-transitions.mjs?v=montage-tools-20261128';
 import {mountMediaLibraryButton} from './media-library-panel.mjs?v=pixabay-in-material-search-20261204';
 import {mountMaterialSearchButton} from './material-search.mjs?v=places-review-20261213';
@@ -637,6 +637,36 @@ export async function mountMontage(host,{project,api,downloadZip,notice}){
     value=>edit(doc=>{doc.source_audio=value;}),{type:'checkbox'});
   sourceAudio.parentElement.classList.add('montage-tool-card','montage-source-audio');
   const audioControls=[mountAudioTrack('voice','Озвучка','озвучку'),mountAudioTrack('music','Музыка','музыку')];
+  // Centered plaque in the style of «Идёт добавление сцен»: shows the upload,
+  // then for the voice asks whether to fit it to the frames now.
+  function audioPlaque(objectName,file){
+    const overlay=node('div',undefined,'montage-progress-overlay');overlay.dataset.testid='montage-audio-progress';
+    overlay.setAttribute('role','status');overlay.setAttribute('aria-live','polite');
+    const card=node('div',undefined,'montage-progress-card'),bar=node('div',undefined,'montage-progress-bar montage-progress-indeterminate'),fill=node('div',undefined,'montage-progress-fill');
+    const mb=(file.size/1048576).toFixed(file.size<10485760?1:0);
+    const heading=node('h3','Идёт загрузка '+objectName),detail=node('p',`${file.name} · ${mb} МБ`,'montage-progress-detail');
+    bar.append(fill);card.append(heading,detail,bar);overlay.append(card);root.append(overlay);
+    let closed=false;
+    return {
+      close(){if(!closed){closed=true;overlay.remove();}},
+      ask(){
+        return new Promise(resolve=>{
+          heading.textContent='Озвучка загружена';
+          detail.textContent='Применить подгонку звука к кадрам сейчас? Это можно сделать и позже кнопкой «Подогнать озвучку».';
+          const actions=node('div',undefined,'montage-progress-actions');
+          const later=button('Позже',()=>resolve());
+          const now=button('Подогнать сейчас',()=>{
+            const fit=root.querySelector('[data-testid="montage-quick-fit"]');
+            if(fit&&!fit.disabled){fit.scrollIntoView({behavior:'smooth',block:'center'});fit.click();}
+            else notice('Подгонка сейчас недоступна. Запустите её кнопкой «Подогнать озвучку».',true);
+            resolve();
+          });
+          now.classList.add('montage-action-primary');
+          bar.replaceWith(actions);actions.append(now,later);now.focus();
+        });
+      }
+    };
+  }
   function mountAudioTrack(role,title,objectName){
     const row=node('section',undefined,'montage-track montage-tool-card');row.dataset.audioRole=role;
     const heading=node('div',undefined,'montage-tool-card-head');heading.append(node('h3',title));
@@ -671,6 +701,7 @@ export async function mountMontage(host,{project,api,downloadZip,notice}){
       const file=picker.files[0];
       if(!file||uploading)return;
       uploading=true;refresh();status.textContent='Загружаю '+file.name+'…';
+      const plaque=audioPlaque(objectName,file);
       try{
         const result=await uploadAudio(api,id,file);
         edit(doc=>{
@@ -680,8 +711,10 @@ export async function mountMontage(host,{project,api,downloadZip,notice}){
             fade_in_ms:0,fade_out_ms:0,enabled:true});
         });
         status.textContent='';
+        // Voice is ready: offer the voice fit right away, in the same plaque.
+        if(role==='voice')await plaque.ask();
       }catch(error){status.textContent=error.message;notice(error.message,true);}
-      finally{uploading=false;picker.value='';refresh();}
+      finally{plaque.close();uploading=false;picker.value='';refresh();}
     };
     function refresh(){
       const track=s.doc.audio_tracks.find(item=>item.role===role);
