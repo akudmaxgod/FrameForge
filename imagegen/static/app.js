@@ -3,7 +3,7 @@ import {mirageIcon,setIconLabel} from './mirage-ui-icons.mjs?v=1';
 import {mountPreparationResizer} from './preparation-resizer.mjs?v=1';
 import {createStyleSelectorCard, openStyleGallery} from './style-gallery.mjs?v=mirage-icons';
 import {STYLE_PRESETS, MODES, titleFromStory, clampSceneCount, presetForStyle, MAX_SCENES, SECONDS_PER_FRAME, recommendedSceneCount, storyboardTiming, countStoryWords, readingDurationSeconds} from './ui-config.mjs?v=impasto-epic-20261219';
-import {mountMontage} from './montage-editor.mjs?v=voicegen-1';
+import {mountMontage} from './montage-editor.mjs?v=voicegen-2';
 import {smartMotion} from './smart-motion.mjs';
 import {beginAnimationRun,animationRunProgress} from './animation-completion.mjs';
 import {pendingCloudAnimation,animationLaunchPlan} from './animation-launch.mjs';
@@ -3655,7 +3655,7 @@ function renderExport(){
       const voice=await api(`/projects/${projectId}/voice`);
       if(epoch!==montageRenderId||montageView!==editor)return;
       const chosen=voice.tracks.find(track=>track.id===voice.selected_asset_id);
-      if(chosen)void editor.applyVoiceTrack({asset_id:chosen.id,duration_ms:chosen.duration_ms,name:chosen.name}).catch(error=>{if(epoch===montageRenderId)showNotice(error.message,true);});
+      if(chosen)void editor.applyVoiceTrack({asset_id:chosen.id,duration_ms:chosen.duration_ms,name:chosen.name},undefined,{addScenes:true}).catch(error=>{if(epoch===montageRenderId)showNotice(error.message,true);});
     }catch(error){if(epoch===montageRenderId)showNotice(error.message,true);}
   }).catch(error=>{
     if(epoch===montageRenderId){montageProjectId=null;holder.textContent=error.message;showNotice(error.message,true);}

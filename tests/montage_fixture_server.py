@@ -42,6 +42,17 @@ if '--tools' in sys.argv:
         return {'audio_duration': 24, 'model': 'test-fixture', 'segments': [{'words': words}]}
 
     fixture.app.montage_voice_fit.recognize = recognize
+elif '--voice-first' in sys.argv:
+    # Ready scene images, an empty timeline and a chosen voice: entering the
+    # montage must add the scenes first and only then ask about fitting.
+    from tests.test_montage_voice_fit import audio_bytes
+    from imagegen.voice_generation import VoiceGeneration
+    pid=fixture._create_sample_project(3)
+    fixture._upload_scene_images(pid)
+    staged=fixture.service.root/'staged-voice.wav';staged.write_bytes(audio_bytes(12))
+    imported=fixture.service.editing.import_audio_file(pid,staged,'voice.wav')
+    VoiceGeneration(fixture.service).select(pid,imported['asset_id'])
+    voice=fixture.service.root/'voice.wav';voice.write_bytes(wav())
 else:
     pid=fixture._create_sample_project(3)
     fixture._upload_scene_images(pid)

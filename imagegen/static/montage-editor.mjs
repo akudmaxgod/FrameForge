@@ -254,7 +254,7 @@ export async function mountMontage(host,{project,api,downloadZip,notice}){
       await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,250)));
     }finally{overlay.remove();}
   };
-  mediaTools.append(addFootage,footageInput,button('Добавить готовые сцены',addReadyScenes,'plus'));
+  mediaTools.append(addFootage,footageInput,button('Добавить готовые сцены',async()=>{await addReadyScenes();if(voiceAskPending&&hasActiveClips())await askVoiceFit(voiceAskPending.name);},'plus'));
   function onDocumentChanged(newDoc,newRev,sources,expectedRevision){
       if(newRev===s.revision)return;
       if(s.dirty||s.promise||(expectedRevision!==undefined&&expectedRevision!==s.revision)){
@@ -681,13 +681,30 @@ export async function mountMontage(host,{project,api,downloadZip,notice}){
     });
     return true;
   }
-  async function applyVoiceTrack(result,plaque){
-    if(!assignAudioTrack('voice',result))return;
+  // The fit question only makes sense once there are clips to fit the voice to.
+  // Without clips it waits until scenes are added to the timeline.
+  let voiceAskPending=null;
+  const hasActiveClips=()=>s.doc.clips.some(c=>!c.excluded);
+  const missingReadyScenes=()=>{
+    const present=new Set(s.doc.clips.map(c=>c.scene_id));
+    return project.scenes.some(x=>!present.has(x.id)&&!x.stale&&((x.video_asset_id&&!x.video_stale)||x.active_generation_id));
+  };
+  async function askVoiceFit(name,plaque){
+    if(disposed){plaque?.close();return;}
+    if(!hasActiveClips()){plaque?.close();voiceAskPending={name};return;}
+    voiceAskPending=null;
     pendingVoicePlaque?.close();
-    const prompt=plaque||audioPlaque('озвучки',{name:result.name});
+    const prompt=plaque||audioPlaque('озвучки',{name});
     pendingVoicePlaque=prompt;
     try{await prompt.ask();}
     finally{prompt.close();if(pendingVoicePlaque===prompt)pendingVoicePlaque=null;}
+  }
+  // addScenes: entering the montage with a chosen voice first puts the ready
+  // scenes on the timeline, then asks about fitting.
+  async function applyVoiceTrack(result,plaque,{addScenes=false}={}){
+    if(!assignAudioTrack('voice',result))return;
+    if(addScenes&&missingReadyScenes())await addReadyScenes();
+    await askVoiceFit(result.name,plaque);
   }
   function mountAudioTrack(role,title,objectName){
     const row=node('section',undefined,'montage-track montage-tool-card');row.dataset.audioRole=role;
