@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name FrameForge Flow Bridge (new)
 // @namespace frameforge.local.bridge
-// @version 0.1.161
+// @version 0.1.162
 // @match https://flow.google.com/project/*
 // @match https://flow.google.com/u/*/project/*
 // @grant GM_xmlhttpRequest
@@ -17,7 +17,7 @@
  'use strict';
  const CHANNEL='frameforge.bridge.v1';
  const STORE='ff-flow-v1-state';
- const BUILD='frameforge-userscript/0.1.161';
+ const BUILD='frameforge-userscript/0.1.162';
  // Flow adds /u/N when a Google account is selected. Resolve the project by
  // its route, never by a fixed segment (which would bind every account to N).
  const getFlowProjectId=(pathname=location.pathname)=>
@@ -1023,7 +1023,7 @@
    const scope=needsScope?binding:null, sender=peer, origin=peerOrigin;
    const wireScope=scope?scopeFields(scope):(root?.projectId&&root.flowProject
     ? {project_id:root.projectId,flow_project_id:root.flowProject} : {});
-   const timeoutMs=type==='ping'?5000:type.startsWith('image_result_')?12000:type==='import_source_image'?30000:240000;
+   const timeoutMs=type==='ping'?5000:type.startsWith('image_result_')?12000:type==='import_source_image'?90000:240000;
    const expire=()=>{
     const request=pending.get(job.requestId);
     if(request)request.timedOut=true;
@@ -1034,7 +1034,7 @@
     if(work)signalFlowCapacity();
     if(type.startsWith('image_result_')){pending.delete(job.requestId);reject(Error('Flow пока не вернул файл исходного запроса.'));}
     else if(type==='ping'){pending.delete(job.requestId);reject(Error('Адаптер Flow не ответил на ping (проверьте код инструмента)'));}
-    else if(type==='import_source_image')reject(Error('Flow не ответил на импорт исходного кадра (30 сек)'));
+    else if(type==='import_source_image')reject(Error('Flow не ответил на импорт исходного кадра (90 сек)'));
     else reject(Error('Flow не ответил за 4 минуты. Проверьте результат в Flow.'));
     // Unresolved jobs live in the queue journal. This transient route is only
     // needed for messages from an older iframe instance after a rebind.
@@ -1501,20 +1501,35 @@
             const compKey = `composite_ref:${comp.sha256}`;
             let compMediaId = state.refs[compKey] || state.refs[`composite_ref:${id}:${comp.sha256}`];
             if (!compMediaId) {
-              tell(`Кадр ${item.position}: импорт составного холста в Flow...`);
-              const importRes = await generate({
-                requestId: crypto.randomUUID(),
-                channel: CHANNEL,
-                type: 'import_source_image',
-                prompt: 'import_composite_reference',
-                scene_id: id,
-                scene_revision: item.revision || item.current_revision || 1,
-                source_image_asset_id: compKey,
-                source_image_sha256: comp.sha256,
-                imageDataUrl: comp.data_url,
-                sourceImageDataUrl: comp.data_url,
-                base64: comp.data_url.split(',')[1]
-              }, 'import_source_image');
+              // A busy Flow can be slow to accept the canvas: retry before giving up.
+              let importRes = null, lastImportError = null;
+              for (let attempt = 1; attempt <= 3 && !importRes; attempt++) {
+                if (isPaused()) throw Error('Очередь на паузе. Запрос не отправлен.');
+                tell(`Кадр ${item.position}: импорт составного холста в Flow${attempt > 1 ? ` · попытка ${attempt} из 3` : ''}...`);
+                try {
+                  importRes = await generate({
+                    requestId: crypto.randomUUID(),
+                    channel: CHANNEL,
+                    type: 'import_source_image',
+                    prompt: 'import_composite_reference',
+                    scene_id: id,
+                    scene_revision: item.revision || item.current_revision || 1,
+                    source_image_asset_id: compKey,
+                    source_image_sha256: comp.sha256,
+                    imageDataUrl: comp.data_url,
+                    sourceImageDataUrl: comp.data_url,
+                    base64: comp.data_url.split(',')[1]
+                  }, 'import_source_image');
+                } catch (importError) {
+                  lastImportError = importError;
+                  if (attempt < 3) await sleepFn(5000 * attempt);
+                }
+              }
+              if (!importRes) {
+                const deferred = Error(`Кадр ${item.position}: Flow не принял составной референс после 3 попыток (${lastImportError?.message || 'нет ответа'}).`);
+                deferred.compositeImportFailed = true;
+                throw deferred;
+              }
               compMediaId = importRes?.mediaId || importRes?.id || null;
               if (!compMediaId) {
                 throw Error(`Кадр ${item.position}: не удалось получить mediaId составного холста в Flow`);
@@ -1535,7 +1550,16 @@
           if (compositeImports.get(signature) === preparation) compositeImports.delete(signature);
         });
       }
-      const composite = await preparation;
+      let composite;
+      try {
+        composite = await preparation;
+      } catch (compositeError) {
+        // One slow import must not stop the whole queue: set this frame aside.
+        if (!compositeError?.compositeImportFailed) throw compositeError;
+        options.failedScenePositions?.add(item.position);
+        tell(`${compositeError.message} Кадр отложен, продолжаю очередь.`);
+        return { status: 'reference_import_deferred', reason: compositeError.message };
+      }
       if (composite) {
         referenceImageMediaIds = [composite.mediaId];
         referenceKinds = ['composite'];
