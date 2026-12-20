@@ -144,6 +144,9 @@ class Application:
         self.finished_video = None
         from .montage_voice_fit import MontageVoiceFit
         self.montage_voice_fit = MontageVoiceFit(self.service)
+        from .voice_generation import VoiceGeneration
+        self.voice_generation = VoiceGeneration(self.service)
+        self.voice_generation.resume()
         import sys
         app_root = Path(sys.executable).resolve().parent if getattr(sys, 'frozen', False) else Path(__file__).resolve().parent.parent
         try:
@@ -213,7 +216,7 @@ class Application:
 
     def dispatch(self, method, path, data, query_params=None, client=None):
         applying = method == 'POST' and path == '/api/updates/apply'
-        if method not in ('POST', 'DELETE'):
+        if method not in ('POST', 'PUT', 'DELETE'):
             return self._dispatch(method, path, data, query_params, client)
         with self.update_gate:
             if self.updating or (applying and self.pending_mutations):
@@ -232,6 +235,9 @@ class Application:
                     self.pending_mutations -= 1
 
     def _dispatch(self, method, path, data, query_params=None, client=None):
+        from .voice_routes import is_voice_route, dispatch_voice
+        if is_voice_route(path):
+            return dispatch_voice(self.voice_generation, method, path, data, query_params or {})
         if path.startswith('/api/components/') or path == '/api/setup/deepseek':
             from .components import (ROOT, detect, face_status, installed_profile, legacy_inventory,
                                      remove_faces, remove_legacy, remove_voice, runtime_python, voice_status)
@@ -1649,7 +1655,7 @@ def make_server(app, port=8765):
             self.send_header('X-Content-Type-Options', 'nosniff')
             self.send_header('Access-Control-Allow-Origin', '*')
             self.send_header('Access-Control-Allow-Private-Network', 'true')
-            self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+            self.send_header('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS')
             self.send_header('Access-Control-Allow-Headers', 'Content-Type, X-Session-Token, X-Client, X-File-Name')
             self.send_header('Content-Security-Policy', "default-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://*.pixabay.com https://pixabay.com https://*.vimeocdn.com https://*.wikimedia.org https://commons.wikimedia.org https://upload.wikimedia.org https://*.wikipedia.org; media-src 'self' blob: data: https://*.pixabay.com https://pixabay.com; frame-ancestors 'none'")
             for key, value in (extra or {}).items():
@@ -1664,7 +1670,7 @@ def make_server(app, port=8765):
             self.send_response(200)
             self.send_header('Access-Control-Allow-Origin', '*')
             self.send_header('Access-Control-Allow-Private-Network', 'true')
-            self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+            self.send_header('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS')
             self.send_header('Access-Control-Allow-Headers', 'Content-Type, X-Session-Token, X-Client, X-File-Name')
             self.send_header('Access-Control-Max-Age', '86400')
             self.end_headers()
@@ -1674,6 +1680,9 @@ def make_server(app, port=8765):
 
         def do_POST(self):
             self.handle_request('POST')
+
+        def do_PUT(self):
+            self.handle_request('PUT')
 
         def do_DELETE(self):
             self.handle_request('DELETE')
@@ -1716,6 +1725,13 @@ def make_server(app, port=8765):
                         raise DomainError('Подтверждение DeepSeek доступно только в интерфейсе FrameForge.', 403)
                     if method == 'POST' and self.headers.get('X-Session-Token') != app.token:
                         raise DomainError('Недействительная сессия. Перезагрузите страницу.', 403)
+                from .voice_routes import is_voice_route
+                voice_route = is_voice_route(path)
+                if voice_route and origin and origin not in {'http://' + value for value in allowed}:
+                    raise DomainError('Озвучка доступна только в Mirage.', 403)
+                # Paid VoiceGen actions need the page's session token, like DeepSeek approvals.
+                if voice_route and method in ('POST', 'PUT') and self.headers.get('X-Session-Token') != app.token:
+                    raise DomainError('Недействительная сессия. Перезагрузите страницу.', 403)
                 query_params = parse_qs(parsed.query)
                 data = {}
                 if method == 'POST' and path == '/api/shutdown':
@@ -1727,8 +1743,8 @@ def make_server(app, port=8765):
                     threading.Thread(target=self.server.shutdown, daemon=True).start()
                     return
 
-                if method == 'POST':
-                    is_flow = (
+                if method in ('POST', 'PUT'):
+                    is_flow = not voice_route and method == 'POST' and (
                         (origin and origin.startswith('https://flow.google.com')) or
                         self.headers.get('X-Client') == 'google-flow' or
                         path.endswith('/upload') or
@@ -2050,7 +2066,11 @@ def make_server(app, port=8765):
                             result = app.dispatch(method, path, data, query_params=query_params, client=self.headers.get('X-Client'))
                     else:
                         result = app.dispatch(method, path, data, query_params=query_params, client=self.headers.get('X-Client'))
-                    self.send_body(200, dump(result).encode())
+                    from .voice_routes import VoiceMedia
+                    if isinstance(result, VoiceMedia):
+                        self.send_body(200, result.data, result.mime, result.headers)
+                    else:
+                        self.send_body(200, dump(result).encode())
                     return
                 if method == 'GET':
                     clean_path = path.lstrip('/')

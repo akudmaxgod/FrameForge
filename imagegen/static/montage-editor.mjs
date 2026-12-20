@@ -640,18 +640,20 @@ export async function mountMontage(host,{project,api,downloadZip,notice}){
   const audioControls=[mountAudioTrack('voice','Озвучка','озвучку'),mountAudioTrack('music','Музыка','музыку')];
   // Centered plaque in the style of «Идёт добавление сцен»: shows the upload,
   // then for the voice asks whether to fit it to the frames now.
+  let pendingVoicePlaque=null;
   function audioPlaque(objectName,file){
     const overlay=node('div',undefined,'montage-progress-overlay');overlay.dataset.testid='montage-audio-progress';
     overlay.setAttribute('role','status');overlay.setAttribute('aria-live','polite');
     const card=node('div',undefined,'montage-progress-card'),bar=node('div',undefined,'montage-progress-bar montage-progress-indeterminate'),fill=node('div',undefined,'montage-progress-fill');
-    const mb=(file.size/1048576).toFixed(file.size<10485760?1:0);
-    const heading=node('h3','Идёт загрузка '+objectName),detail=node('p',`${file.name} · ${mb} МБ`,'montage-progress-detail');
+    const mb=file.size===undefined?'':` · ${(file.size/1048576).toFixed(file.size<10485760?1:0)} МБ`;
+    const heading=node('h3','Идёт загрузка '+objectName),detail=node('p',`${file.name||'Озвучка'}${mb}`,'montage-progress-detail');
     bar.append(fill);card.append(heading,detail,bar);overlay.append(card);root.append(overlay);
-    let closed=false;
+    let closed=false,complete;
     return {
-      close(){if(!closed){closed=true;overlay.remove();}},
+      close(){if(!closed){closed=true;overlay.remove();complete?.();}},
       ask(){
         return new Promise(resolve=>{
+          complete=resolve;
           heading.textContent='Озвучка загружена';
           detail.textContent='Применить подгонку звука к кадрам сейчас? Это можно сделать и позже кнопкой «Подогнать озвучку».';
           const actions=node('div',undefined,'montage-progress-actions');
@@ -667,6 +669,25 @@ export async function mountMontage(host,{project,api,downloadZip,notice}){
         });
       }
     };
+  }
+  function assignAudioTrack(role,result){
+    if(disposed||!result.asset_id||!Number.isFinite(result.duration_ms)||result.duration_ms<=0)return false;
+    if(s.doc.audio_tracks.some(track=>track.role===role&&track.asset_id===result.asset_id))return false;
+    edit(doc=>{
+      doc.audio_tracks=doc.audio_tracks.filter(track=>track.role!==role);
+      doc.audio_tracks.push({role,asset_id:result.asset_id,source_duration_ms:result.duration_ms,
+        trim_in_ms:0,trim_out_ms:result.duration_ms,offset_ms:0,volume:role==='music'?.25:1,
+        fade_in_ms:0,fade_out_ms:0,enabled:true});
+    });
+    return true;
+  }
+  async function applyVoiceTrack(result,plaque){
+    if(!assignAudioTrack('voice',result))return;
+    pendingVoicePlaque?.close();
+    const prompt=plaque||audioPlaque('озвучки',{name:result.name});
+    pendingVoicePlaque=prompt;
+    try{await prompt.ask();}
+    finally{prompt.close();if(pendingVoicePlaque===prompt)pendingVoicePlaque=null;}
   }
   function mountAudioTrack(role,title,objectName){
     const row=node('section',undefined,'montage-track montage-tool-card');row.dataset.audioRole=role;
@@ -705,15 +726,9 @@ export async function mountMontage(host,{project,api,downloadZip,notice}){
       const plaque=audioPlaque(objectName,file);
       try{
         const result=await uploadAudio(api,id,file);
-        edit(doc=>{
-          doc.audio_tracks=doc.audio_tracks.filter(track=>track.role!==role);
-          doc.audio_tracks.push({role,asset_id:result.asset_id,source_duration_ms:result.duration_ms,
-            trim_in_ms:0,trim_out_ms:result.duration_ms,offset_ms:0,volume:role==='music'?.25:1,
-            fade_in_ms:0,fade_out_ms:0,enabled:true});
-        });
         status.textContent='';
-        // Voice is ready: offer the voice fit right away, in the same plaque.
-        if(role==='voice')await plaque.ask();
+        if(role==='voice')await applyVoiceTrack(result,plaque);
+        else assignAudioTrack(role,result);
       }catch(error){status.textContent=error.message;notice(error.message,true);}
       finally{plaque.close();uploading=false;picker.value='';refresh();}
     };
@@ -847,6 +862,6 @@ export async function mountMontage(host,{project,api,downloadZip,notice}){
   }
   const last=s.lastExport||localStorage.getItem(key(id)+':job');if(last){job={id:last};poll();}
   let updating=false;
-  return {projectId:id,buildFullScienceVideo,async prepareMaintenance(){player.pause();await flush(s);},async updateProject(next){if(updating||disposed)return;updating=true;project=next;sceneMap.clear();for(const scene of next.scenes)sceneMap.set(scene.id,scene);try{const result=await api(`/projects/${id}/edit`);if(!disposed){s.sources=result.sources;if(!s.dirty&&!s.promise&&!player.playing&&result.revision!==s.revision){s.history=[...s.history,copy(s.doc)].slice(-60);s.doc=result.document;s.revision=result.revision;s.future=[];render();showJob();}else renderInspector(normalize(s.doc));if(result.last_export_id&&result.last_export_id!==s.lastExport&&!['queued','running'].includes(job?.status)){s.lastExport=result.last_export_id;job={id:s.lastExport,announce:true};poll();}}}catch{}finally{updating=false;}},dispose(){disposed=true;document.removeEventListener('keydown',keyboard);fit.dispose();if(s.notify===saveStatus)s.notify=null;clearTimeout(timer);observeTimelineHeight.disconnect();lanes.dispose();player.dispose();window.removeEventListener('beforeunload',unload);if(s.dirty)flush(s).catch(()=>{});}};
+  return {projectId:id,buildFullScienceVideo,applyVoiceTrack,async prepareMaintenance(){player.pause();await flush(s);},async updateProject(next){if(updating||disposed)return;updating=true;project=next;sceneMap.clear();for(const scene of next.scenes)sceneMap.set(scene.id,scene);try{const result=await api(`/projects/${id}/edit`);if(!disposed){s.sources=result.sources;if(!s.dirty&&!s.promise&&!player.playing&&result.revision!==s.revision){s.history=[...s.history,copy(s.doc)].slice(-60);s.doc=result.document;s.revision=result.revision;s.future=[];render();showJob();}else renderInspector(normalize(s.doc));if(result.last_export_id&&result.last_export_id!==s.lastExport&&!['queued','running'].includes(job?.status)){s.lastExport=result.last_export_id;job={id:s.lastExport,announce:true};poll();}}}catch{}finally{updating=false;}},dispose(){disposed=true;pendingVoicePlaque?.close();document.removeEventListener('keydown',keyboard);fit.dispose();if(s.notify===saveStatus)s.notify=null;clearTimeout(timer);observeTimelineHeight.disconnect();lanes.dispose();player.dispose();window.removeEventListener('beforeunload',unload);if(s.dirty)flush(s).catch(()=>{});}};
 }
 

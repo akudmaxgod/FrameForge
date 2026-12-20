@@ -565,7 +565,7 @@ class Editing:
             temporary.write_bytes(raw)
             return self.import_audio_file(project_id, temporary, data.get('filename', 'audio.wav'))
 
-    def import_audio_file(self, project_id, source, filename):
+    def import_audio_file(self, project_id, source, filename, *, on_import=None):
         """Validate a staged upload and move it into project storage."""
         self.project(project_id)
         size = source.stat().st_size
@@ -589,15 +589,21 @@ class Editing:
         target = self.service.root / path
         target.parent.mkdir(parents=True, exist_ok=True)
         source.replace(target)
+        sidecar = target.with_suffix('.srt') if on_import else None
         try:
             with self.db.transaction() as conn:
+                metadata = dump({'filename': Path(filename.replace('\\', '/')).name, 'duration_ms': duration})
                 conn.execute(
-                    "INSERT INTO generations(id,project_id,purpose,state,snapshot,seed,asset_id,created_at) VALUES(?,?,'edit_audio','succeeded','{}',0,?,?)",
-                    (gid, project_id, aid, now()),
+                    "INSERT INTO generations(id,project_id,purpose,state,snapshot,seed,asset_id,created_at) VALUES(?,?,'edit_audio','succeeded',?,0,?,?)",
+                    (gid, project_id, metadata, aid, now()),
                 )
                 conn.execute('INSERT INTO assets VALUES(?,?,?,?,?,?,?,?)',
                              (aid, project_id, gid, str(path), digest, 0, 0, size))
+                if on_import:
+                    on_import(conn, aid, duration, target)
         except Exception:
+            if sidecar is not None:
+                sidecar.unlink(missing_ok=True)
             target.unlink(missing_ok=True)
             raise
         return {'asset_id': aid, 'duration_ms': duration}

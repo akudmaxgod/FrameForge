@@ -149,6 +149,8 @@ def public_settings(settings, root=None):
     deepseek_key_configured = bool(settings.get('deepseek_api_key') or os.environ.get('DEEPSEEK_API_KEY'))
     result = dict(settings)
     result['deepseek_api_key'] = ''
+    result['voicegen_api_key'] = ''
+    result['voicegen_key_configured'] = bool((settings.get('voicegen_api_key') or os.environ.get('VOICEGEN_API_KEY', '')).strip())
     result['google_api_key'] = ''
     result['deepseek_key_configured'] = deepseek_key_configured
     if root:
@@ -439,6 +441,7 @@ class Service:
                     'text_backend': 'deepseek',
                     'deepseek_api_key': os.environ.get('DEEPSEEK_API_KEY', ''),
                     'deepseek_model': 'deepseek-flash',
+                    'voicegen_api_key': os.environ.get('VOICEGEN_API_KEY', ''),
                     'unet': 'flux-2-klein-4b-Q4_K_M.gguf', 'clip': 'Qwen3-4B-Q4_K_M.gguf',
                     'vae': 'flux2-klein-vae.safetensors', 'width': 1024, 'height': 576,
                     'job_timeout_seconds': 1800,
@@ -474,6 +477,8 @@ class Service:
                 settings['text_backend'] = 'deepseek'
             if not settings.get('deepseek_api_key'):
                 settings['deepseek_api_key'] = os.environ.get('DEEPSEEK_API_KEY', '')
+            if not settings.get('voicegen_api_key'):
+                settings['voicegen_api_key'] = defaults['voicegen_api_key']
             # The RTX 3070 bundle is validated at 1024×576. Do not resume an
             # old 1536×864 setting after a restart: it can exceed the safety
             # margin even when ComfyUI runs in low-VRAM mode.
@@ -492,6 +497,12 @@ class Service:
         values = dict(values)
         if 'deepseek_api_key' in values and not values['deepseek_api_key']:
             values.pop('deepseek_api_key')
+        if 'voicegen_api_key' in values:
+            key = values.pop('voicegen_api_key')
+            if not isinstance(key, str):
+                raise DomainError('Некорректный ключ VoiceGen.')
+            if key.strip():
+                values['voicegen_api_key'] = key.strip()
         if 'pixabay_api_key' in values:
             pix_val = values.pop('pixabay_api_key')
             if pix_val and isinstance(pix_val, str) and pix_val.strip():
@@ -503,7 +514,7 @@ class Service:
         JsonHTTP(settings['comfy_url'])
         if 'gemini_visual_review' in values:
             settings['gemini_visual_review'] = values['gemini_visual_review'] is True
-        for key in ('unet', 'clip', 'vae', 'pollinations_model', 'google_api_key', 'google_extra_api_keys', 'google_model', 'google_text_model', 'flow_project_url', 'flow_backup_project_url', 'flow_image_model', 'deepseek_api_key', 'deepseek_model'):
+        for key in ('unet', 'clip', 'vae', 'pollinations_model', 'google_api_key', 'google_extra_api_keys', 'google_model', 'google_text_model', 'flow_project_url', 'flow_backup_project_url', 'flow_image_model', 'deepseek_api_key', 'deepseek_model', 'voicegen_api_key'):
             if key in settings and (not isinstance(settings[key], str) or len(settings[key]) > 2000):
                 raise DomainError(f'Неверное значение для {key}.')
         settings['text_backend'] = 'deepseek'
@@ -1666,6 +1677,7 @@ class Service:
 
     def profile(self):
         settings = self.settings()
+        settings.pop('voicegen_api_key', None)
         if not all(settings.get(key) for key in ('unet', 'clip', 'vae')):
             raise DomainError('Сначала выберите установленные модели в настройках.', 409)
         return settings

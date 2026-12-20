@@ -1,0 +1,92 @@
+/* Voice studio uses the graphite surfaces and amber actions of Mirage. */
+.app-shell.voice-layout { display: block; }
+.voice-layout > :is(#controls, #preparation-resizer) { display: none; }
+.voice-layout > #main { min-width: 0; }
+.voice-studio {
+  display: grid;
+  grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
+  gap: clamp(16px, 3vw, 36px);
+  max-width: 1280px;
+  margin: 0 auto;
+  align-items: start;
+}
+.voice-studio h2 { margin: 0 0 8px; font-size: 21px; font-weight: 600; }
+.voice-studio h3 { margin: 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.voice-form, .voice-drop, .voice-track {
+  padding: 16px;
+  border: 1px solid var(--dialog-line);
+  border-radius: 8px;
+  background: var(--dialog-panel);
+}
+.voice-form { display: grid; gap: 12px; }
+.voice-form :is(p, small) { margin: 0; }
+.voice-field { display: grid; gap: 6px; margin: 0; min-width: 0; }
+.voice-field > span { margin: 0; font-weight: 600; font-size: 13px; }
+.voice-field output { float: right; color: var(--dialog-secondary); font-variant-numeric: tabular-nums; }
+.voice-field :is(select, textarea, input[type=number]), .voice-dialog input[type=search] {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--dialog-line);
+  border-radius: 6px;
+  background: var(--dialog-base);
+  padding: 8px 10px;
+  color: var(--dialog-text);
+  font: inherit;
+}
+.voice-field textarea { resize: vertical; min-height: 180px; }
+.voice-studio :is(input[type=range], input[type=radio], progress) { accent-color: var(--dialog-amber); }
+.voice-form progress { width: 100%; }
+.voice-form details > .voice-field { margin-top: 8px; }
+.voice-inline, .voice-tabs { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.voice-counter { color: var(--dialog-secondary); justify-self: end; }
+.voice-main { min-width: 0; }
+.voice-track-list { display: grid; gap: 12px; }
+.voice-track { display: grid; gap: 8px; min-width: 0; }
+.voice-track > header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.voice-track-selection { display: flex; align-items: center; gap: 6px; flex: none; }
+.voice-track canvas { width: 100%; height: 40px; border-radius: 4px; background: var(--dialog-base); color: var(--dialog-amber); }
+.voice-track small { color: var(--dialog-secondary); }
+.voice-drop { border-style: dashed; margin-top: 16px; }
+.voice-drop.is-over { border-color: var(--dialog-amber); }
+.voice-studio :is(a, summary), .voice-dialog button[aria-pressed=true] { color: var(--dialog-amber); }
+.voice-studio a { overflow-wrap: anywhere; }
+.voice-studio button:disabled, .voice-dialog button:disabled { opacity: .5; }
+.voice-task-status:empty { display: none; }
+
+.voice-dialog {
+  width: min(740px, calc(100vw - 24px));
+  max-height: 85dvh;
+  border: 1px solid var(--dialog-line);
+  border-radius: 12px;
+  padding: 0;
+  color: var(--dialog-text);
+  background: var(--dialog-base);
+  color-scheme: dark;
+}
+.voice-dialog[open] { display: flex; flex-direction: column; }
+.voice-dialog::backdrop { background: rgb(0 0 0 / 70%); }
+.voice-dialog header { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  border-bottom: 1px solid var(--dialog-line); padding: 12px 16px; }
+.voice-dialog h2 { font-size: 19px; margin: 0; }
+.voice-dialog-body { min-height: 0; overflow-y: auto; display: grid; gap: 12px; padding: 16px; }
+.voice-dialog button { font: inherit; font-size: 13px; border: 1px solid var(--dialog-line); border-radius: 6px;
+  background: var(--dialog-control); color: var(--dialog-text); padding: 7px 10px; cursor: pointer; }
+.voice-dialog button.primary { width: auto; background: var(--dialog-amber); color: #211a12; }
+.voice-dialog :is(input, button):focus-visible { outline: 2px solid var(--dialog-amber); outline-offset: 2px; }
+.voice-results { display: grid; gap: 6px; }
+.voice-choice { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center;
+  gap: 8px; padding: 8px; background: var(--dialog-panel); border: 1px solid var(--dialog-line); border-radius: 6px; }
+.voice-choice small { overflow-wrap: anywhere; color: var(--dialog-secondary); }
+.voice-choice > button:first-child { text-align: left; overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+  .voice-studio { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 520px) {
+  .voice-choice { grid-template-columns: minmax(0, 1fr) auto; }
+}
+
+/* Keep the three-step navigation reachable between the desktop breakpoints. */
+@media (min-width: 761px) and (max-width: 1050px) {
+  body:not(:has(#main .montage)) .topbar { flex-wrap: wrap; }
+  body:not(:has(#main .montage)) .topbar > .steps { display: flex; }
+}

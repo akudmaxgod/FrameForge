@@ -1,8 +1,9 @@
+import {mountVoiceStudio} from './voice-studio.mjs?v=voicegen-4';
 import {mirageIcon,setIconLabel} from './mirage-ui-icons.mjs?v=1';
 import {mountPreparationResizer} from './preparation-resizer.mjs?v=1';
 import {createStyleSelectorCard, openStyleGallery} from './style-gallery.mjs?v=mirage-icons';
 import {STYLE_PRESETS, MODES, titleFromStory, clampSceneCount, presetForStyle, MAX_SCENES, SECONDS_PER_FRAME, recommendedSceneCount, storyboardTiming, countStoryWords, readingDurationSeconds} from './ui-config.mjs?v=impasto-epic-20261219';
-import {mountMontage} from './montage-editor.mjs?v=mirage-icons';
+import {mountMontage} from './montage-editor.mjs?v=voicegen-1';
 import {smartMotion} from './smart-motion.mjs';
 import {beginAnimationRun,animationRunProgress} from './animation-completion.mjs';
 import {pendingCloudAnimation,animationLaunchPlan} from './animation-launch.mjs';
@@ -532,10 +533,10 @@ async function refreshSessionToken(){
   }
   return sessionRefreshPromise;
 }
-async function api(path,data,retried=false){
+async function api(path,data,method=data===undefined?'GET':'POST',retried=false){
   const binary=data instanceof Blob;
   const response=await fetch('/api'+path,{
-    method:data===undefined?'GET':'POST',
+    method,
     headers:data===undefined?{}:{'Content-Type':binary?'application/octet-stream':'application/json','X-Session-Token':token,...(binary?{'X-File-Name':encodeURIComponent(data.name||'footage.mp4')}:{})},
     body:data===undefined?undefined:binary?data:JSON.stringify(data)
   });
@@ -553,7 +554,7 @@ async function api(path,data,retried=false){
     // an animation click does not force the user to reload the whole project.
     if(response.status===403&&!retried&&/недействительная сессия/i.test(message)){
       await refreshSessionToken();
-      return api(path,data,true);
+      return api(path,data,method,true);
     }
     const error=Error(message);error.status=response.status;error.code=result.code;throw error;
   }
@@ -718,7 +719,32 @@ async function refreshChannels(includeArchived=false){try{channelsList=await api
 async function listProjects(){const list=await api('/projects');projectSelect.replaceChildren();const empty=el('option','Открыть проект');empty.value='';projectSelect.append(empty);for(const item of list){const option=el('option',item.title);option.value=item.id;option.selected=item.id===current;projectSelect.append(option);}}
 function resetDraft(){current=null;project=null;view='studio';selectedSubject=null;selectedLocation=null;selectedProp=null;selectedChannelId='';draftStory='';draftTitle='';draftTarget=12;draftTargetAuto=true;selectedPreset=getInitialPreset();selectedMode=getInitialMode();selectedCameraMode=getInitialCameraMode();selectedCameraCustom=getInitialCameraCustom();selectedCameraPacing='steady';selectedAspectRatio='16:9';projectSelect.value='';render();}
 
-function render(){rememberAnimationDisclosures();updateAnimationCompletion();renderAnimationBudget();document.querySelectorAll('.step').forEach(item=>item.classList.toggle('active',item.dataset.view===view));if(view==='export'&&project&&montageProjectId===project.id){montageView?.updateProject(project);return;}montageRenderId++;montageView?.dispose();montageView=null;montageProjectId=null;renderControls();stopScenePreviews();main.replaceChildren();if(!project){renderWelcome();return;}if(view==='queue')renderOperationProgress();if(view==='queue')renderQueue();else if(view==='export')renderExport();else renderStudio();}
+let voiceStudio=null,voiceProjectId=null;
+function render(){
+  rememberAnimationDisclosures();
+  updateAnimationCompletion();
+  renderAnimationBudget();
+  document.querySelectorAll('.step').forEach(item=>{
+    const active=item.dataset.view===view;
+    item.classList.toggle('active',active);
+    if(active)item.setAttribute('aria-current','step');else item.removeAttribute('aria-current');
+  });
+  if(view==='audio'&&project&&voiceProjectId===project.id)return;
+  voiceStudio?.dispose();voiceStudio=null;voiceProjectId=null;
+  if(view==='export'&&project&&montageProjectId===project.id){montageView?.updateProject(project);return;}
+  montageRenderId++;montageView?.dispose();montageView=null;montageProjectId=null;
+  const audio=view==='audio'&&Boolean(project);
+  main.parentElement.classList.toggle('voice-layout',audio);
+  if(!audio)renderControls();
+  stopScenePreviews();main.replaceChildren();
+  if(!project){renderWelcome();return;}
+  if(audio){
+    voiceProjectId=project.id;
+    voiceStudio=mountVoiceStudio(main,{project,api,notice:showNotice,goMontage:()=>{view='export';render();}});
+  }else if(view==='queue'){renderOperationProgress();renderQueue();}
+  else if(view==='export')renderExport();
+  else renderStudio();
+}
 
 const flowComposition=pid=>{
   const saved=pid&&project?.id===pid?project.flow_composition:null;
@@ -3618,7 +3644,23 @@ async function animateSceneModal(scene){
   body.append(veoSec);
 }
 function renderQueue(){const queueGenerations=project.generations.filter(g=>!g.purpose.startsWith('edit_'));renderHead('Состояние генерации');const box=workspace('Очередь задач','◌'),controls=batchControls(true),list=el('div',undefined,'queue-list');if(controls){box.append(controls,el('p','Пауза завершит сохранение текущего кадра и остановит следующие задачи.','muted'));}if(!queueGenerations.length)list.append(el('p','Задач пока нет.','muted'));for(const generation of [...queueGenerations].reverse()){const item=el('div',undefined,'queue-item'),scene=project.scenes.find(s=>s.id===generation.scene_id),subject=project.characters.find(c=>c.id===generation.character_id),location=project.locations?.find(item=>item.id===generation.location_id),prop=project.props?.find(item=>item.id===generation.prop_id),title=scene?`Кадр ${scene.position}`:subject?subject.name:location?`Эталон: ${location.name}`:prop?`Эталон: ${prop.name}`:'Разбор сценария',copy=el('div'),failed=Boolean(generation.error);copy.append(el('strong',title),el('div',failed?generation.error:(generation.progress.stage||generation.purpose),failed?'error':'muted'));if(isActiveGeneration(generation))copy.append(progressMeter(generation,true));item.append(copy,el('span',labels[generation.state]||generation.state,generation.state==='failed'?'error':''));list.append(item);}box.append(list);main.append(box);}
-function renderExport(){renderHead('Монтаж и сохранение ролика');const holder=el('div');main.append(holder);const epoch=montageRenderId;montageProjectId=project.id;montageReady=mountMontage(holder,{project,api,downloadZip:downloadExport,notice:showNotice}).then(editor=>{if(epoch!==montageRenderId){editor.dispose();return;}montageView=editor;}).catch(error=>{if(epoch===montageRenderId){montageProjectId=null;holder.textContent=error.message;showNotice(error.message,true);}});}
+function renderExport(){
+  renderHead('Монтаж и сохранение ролика');
+  const holder=el('div'),epoch=montageRenderId,projectId=project.id;
+  main.append(holder);montageProjectId=projectId;
+  montageReady=mountMontage(holder,{project,api,downloadZip:downloadExport,notice:showNotice}).then(async editor=>{
+    if(epoch!==montageRenderId){editor.dispose();return;}
+    montageView=editor;
+    try{
+      const voice=await api(`/projects/${projectId}/voice`);
+      if(epoch!==montageRenderId||montageView!==editor)return;
+      const chosen=voice.tracks.find(track=>track.id===voice.selected_asset_id);
+      if(chosen)void editor.applyVoiceTrack({asset_id:chosen.id,duration_ms:chosen.duration_ms,name:chosen.name}).catch(error=>{if(epoch===montageRenderId)showNotice(error.message,true);});
+    }catch(error){if(epoch===montageRenderId)showNotice(error.message,true);}
+  }).catch(error=>{
+    if(epoch===montageRenderId){montageProjectId=null;holder.textContent=error.message;showNotice(error.message,true);}
+  });
+}
 // Check first (errors become a notice), then let the browser's own download
 // manager save the archive straight to disk: large projects no longer break.
 async function downloadExport(){const checked=await api('/export/'+current+'?check=1');const link=el('a');link.href='/api/export/'+current;link.download='';document.body.append(link);link.click();link.remove();showNotice(`Архив из ${checked.scenes} кадров собирается. Скачивание начнётся само, на большом проекте через минуту-другую.`);}
@@ -3849,6 +3891,14 @@ async function settings(){
 
   const dsHint=el('p','Используется модель deepseek-flash: 2 логических прохода (реестр сущностей и сцены), кэширование по SHA-256 текста. Ключ также считывается из .env.','muted');
   textSection.append(fields['deepseek_api_key'].box, dsHint);
+  const voiceSection=el('section',undefined,'text-settings ff-settings-card');
+  const voiceKey=field('VoiceGen API Key','');
+  fields.voicegen_api_key=voiceKey;
+  voiceKey.input.type='password';
+  voiceKey.input.autocomplete='new-password';
+  voiceKey.input.placeholder=config.voicegen_key_configured?'Ключ сохранён…':'Введите ключ VoiceGen';
+  voiceSection.append(el('h3','Озвучка VoiceGen'),voiceKey.box);
+  body.append(voiceSection);
   body.append(textSection);
 
   const reviewSection=el('div',undefined,'text-settings');
@@ -3961,7 +4011,7 @@ async function settings(){
     };
     for(const[key,item]of Object.entries(fields)){
       if(key==='job_timeout_seconds') data[key]=Number(item.input.value);
-      else if(key==='deepseek_api_key'||key==='google_api_key'){
+      else if(key==='deepseek_api_key'||key==='google_api_key'||key==='voicegen_api_key'){
         if(item.input.value.trim()) data[key]=item.input.value.trim();
       }
       else if(key==='pixabay_api_key'){
@@ -4525,6 +4575,7 @@ closeStudioButton?.addEventListener('click',async()=>{
   clearInterval(flowStatusTimer);
   clearInterval(projectRefreshTimer);
   stopPaidPassWatch();
+  voiceStudio?.dispose();voiceStudio=null;voiceProjectId=null;
   montageRenderId++;
   montageView?.dispose();
   montageView=null;

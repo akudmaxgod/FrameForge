@@ -276,6 +276,18 @@ CREATE TABLE IF NOT EXISTS assets(
  path TEXT NOT NULL UNIQUE, sha256 TEXT NOT NULL, width INTEGER NOT NULL,
  height INTEGER NOT NULL, bytes INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS assets_generation ON assets(generation_id);
+CREATE TABLE IF NOT EXISTS voice_jobs(
+ id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+ client_task_id TEXT NOT NULL UNIQUE, remote_task_id TEXT,
+ state TEXT NOT NULL CHECK(state IN ('queued','running','downloading','done','error','cancelled')),
+ text_chars INTEGER NOT NULL, voice_id TEXT NOT NULL, voice_name TEXT NOT NULL, model_id TEXT,
+ settings_json TEXT NOT NULL, asset_id TEXT REFERENCES assets(id) ON DELETE SET NULL,
+ srt_path TEXT, duration_ms INTEGER, error TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+ progress INTEGER NOT NULL DEFAULT 0, cancel_requested INTEGER NOT NULL DEFAULT 0, retryable INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS voice_jobs_project ON voice_jobs(project_id,created_at);
+CREATE TABLE IF NOT EXISTS voice_selection(
+ project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+ asset_id TEXT NOT NULL REFERENCES assets(id) ON DELETE CASCADE);
 CREATE TABLE IF NOT EXISTS reviews(
  generation_id TEXT PRIMARY KEY REFERENCES generations(id),
  accepted INTEGER NOT NULL, note TEXT NOT NULL, created_at TEXT NOT NULL,
