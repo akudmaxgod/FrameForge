@@ -104,6 +104,9 @@ class LocalAnimationRequestTests(unittest.TestCase):
         self.assertTrue(local_animation_request(self.service, self.path, {'scene_ids': ['a', 'b']}))
         self.assertFalse(local_animation_request(self.service, self.path, {'scene_ids': ['a', 'v']}))
         self.assertFalse(local_animation_request(self.service, self.path, {'scene_ids': ['x']}))
+        rebuild = '/api/projects/p1/animation/regenerate-local'
+        self.assertTrue(local_animation_request(self.service, rebuild, {'scene_ids': ['a']}))
+        self.assertFalse(local_animation_request(self.service, rebuild, {'scene_ids': ['v']}))
 
     def test_whole_project_unknown_scene_and_other_paths_keep_the_lock(self):
         self.assertFalse(local_animation_request(self.service, self.path, {}))

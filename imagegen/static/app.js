@@ -124,6 +124,8 @@ function stopScenePreviews(){for(const video of main.querySelectorAll('.scene-vi
 function olderProjectSnapshot(next,shown){if(!shown||shown.id!==next.id)return false;if(next.version<shown.version)return true;const versions=new Map((next.scenes||[]).map(s=>[s.id,s.current_revision]));return shown.scenes?.some(s=>versions.has(s.id)&&versions.get(s.id)<s.current_revision);}
 let animationRunBusy=false;
 let localAnimationBatchProject=null,localAnimationStop=false;
+// Matches the GPU slots in ken_burns.py: more requests would only wait there.
+const LOCAL_ANIMATION_CONCURRENCY=6;
 const animationRuns=new Map();
 function animationRunFor(pid){
   if(!animationRuns.has(pid)){let saved;try{saved=JSON.parse(localStorage.getItem('frameforge-animation-run:'+pid));}catch{}animationRuns.set(pid,Array.isArray(saved?.targets)&&saved.targets.length?{...saved,failures:saved.failures||{}}:null);}
@@ -376,7 +378,7 @@ async function runUnselectedLocalAnimations(){
     project=latest;
     const scenes=unselectedLocalAnimationScenes(latest.scenes,selection);planned=scenes.length;
     if(!planned){showNotice('Нет неотмеченных кадров с готовыми изображениями без анимации.');return;}
-    const concurrency=Math.min(4,scenes.length);
+    const concurrency=Math.min(LOCAL_ANIMATION_CONCURRENCY,scenes.length);
     let next=0;
     async function worker(){
       while(current===pid&&!localAnimationStop&&next<scenes.length){
@@ -407,14 +409,20 @@ async function runUnselectedLocalAnimations(){
 async function rebuildLocalAnimations(){
   if(animationRunBusy)return;
   const pid=current,scenes=project.scenes.filter(s=>s.data.animation?.selected_engine==='ken_burns'&&s.video_asset_id&&!s.stale&&sceneStillApproved(s));
-  watchAnimationRun(pid,scenes,{replaceAssets:true});
-  animationRunBusy=true;render();let completed=0,failed=0;
+  animationRunBusy=true;render();let completed=0,failed=0,next=0;
   try{
-    for(const scene of scenes){
-      if(current!==pid)break;
-      showNotice(`Обновляю плавность 2.5D: ${completed+failed+1} из ${scenes.length}…`);
-      try{await api(`/projects/${pid}/animation/regenerate-local`,{scene_ids:[scene.id]});completed++;}catch(error){failed++;animationRunFailed(pid,scene,error.message);}
+    // Each clip joins the run only when its request starts: an interrupted rebuild
+    // (reload, project switch) leaves the remaining clips untouched, not "failed".
+    const concurrency=Math.min(LOCAL_ANIMATION_CONCURRENCY,scenes.length);
+    async function worker(){
+      while(current===pid&&next<scenes.length){
+        const scene=scenes[next++];
+        watchAnimationRun(pid,[scene],{replaceAssets:true});
+        showNotice(`Обновляю плавность 2.5D: готово ${completed} из ${scenes.length} · параллельно: ${concurrency}…`);
+        try{await api(`/projects/${pid}/animation/regenerate-local`,{scene_ids:[scene.id]});completed++;}catch(error){failed++;animationRunFailed(pid,scene,error.message);}
+      }
     }
+    await Promise.all(Array.from({length:concurrency},()=>worker()));
     if(current===pid){await refresh(true);showNotice(`Обновлено 2.5D: ${completed}.`+(failed?` Не удалось обновить: ${failed}.`:''),failed>0);}
   }finally{animationRunBusy=false;render();updateAnimationCompletion();}
 }

@@ -318,7 +318,7 @@ def _render_ken_burns_video(image_bytes_or_path, output_path, preset_name='slow_
 
 _gpu_available = None
 _gpu_lock = __import__('threading').Lock()
-_gpu_slots = __import__('threading').BoundedSemaphore(4)
+_gpu_slots = __import__("threading").BoundedSemaphore(6)
 
 def render_ken_burns_video(image_bytes_or_path, output_path, preset_name='slow_zoom_in',
                            duration=5.0, fps=24, target_size=(1280,720)):

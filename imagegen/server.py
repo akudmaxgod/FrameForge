@@ -90,9 +90,9 @@ def download_disposition(project, suffix='.mp4'):
 import base64
 
 def local_animation_request(service, path, data):
-    """True for POST /api/projects/<id>/animation/generate naming only local 2.5D (ken_burns) scenes."""
+    """True for POST /api/projects/<id>/animation/generate or regenerate-local naming only local 2.5D (ken_burns) scenes."""
     parts = path.strip('/').split('/')
-    if len(parts) != 5 or parts[:2] != ['api', 'projects'] or parts[3:] != ['animation', 'generate']:
+    if len(parts) != 5 or parts[:2] != ['api', 'projects'] or parts[3] != 'animation' or parts[4] not in ('generate', 'regenerate-local'):
         return False
     ids = (data or {}).get('scene_ids') if isinstance(data, dict) else None
     if not isinstance(ids, list) or not ids or not all(isinstance(i, str) for i in ids):
