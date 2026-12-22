@@ -130,3 +130,23 @@
 @media(max-width:640px){.niche-dialog .niche-gallery{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .niche-hit-channel { display:block; margin-top:4px; font-size:12.5px; color:#d8d3ca; }
 .niche-table tr[data-verdict="мало данных"] { background:#29292c; }
+
+/* Микрониши и ролики-доказательства */
+.niche-screen h3 { margin:0; font-size:15px; font-weight:600; }
+.niche-micro { display:grid; gap:14px; min-width:0; }
+.niche-micro-note { color:#a9a49c; font-size:13px; }
+.niche-micro-card { display:grid; gap:10px; min-width:0; padding:18px 20px; border:1px solid #3a3a3c; border-left:3px solid #8f8b85; border-radius:12px; background:#1e1e20; overflow-wrap:anywhere; }
+.niche-micro-card[data-micro-verdict="БРАТЬ"] { border-left-color:#6fbf86; }
+.niche-micro-card[data-micro-verdict="смотреть"] { border-left-color:#efba68; }
+.niche-micro-card > header { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.niche-micro-card h3 { font-size:17px; }
+.niche-badge { padding:3px 10px; border-radius:99px; background:#2c2c2f; color:#c6c3bd; font-size:12.5px; }
+[data-micro-verdict="БРАТЬ"] .niche-badge { background:#20372b; color:#a7dfb6; }
+[data-micro-verdict="смотреть"] .niche-badge { background:#352d1f; color:#efba68; }
+.niche-facts { color:#bdb8b0; font-size:13px; }
+.niche-micro-card ul { margin:8px 0 0; padding-left:20px; }
+.niche-micro-card summary { cursor:pointer; }
+.niche-proof { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:10px; }
+.niche-proof .niche-hit { font-size:13px; }
+.niche-proof .niche-hit strong { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.niche-insight { display:grid; gap:10px; }

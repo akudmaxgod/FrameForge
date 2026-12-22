@@ -50,8 +50,13 @@ test('Mirage keeps the story workspace, lazily loads niches and supports URL nav
     {'Канал':'Звёзды','Ниши':'Космос','Возраст, дн.':60}];
   const hits=[{'Ниша':'Русская история','Канал':'История','Название':'Летопись','Дата':stamp,
     'Просмотры':1600,'Ссылка на видео':'https://www.youtube.com/watch?v=abcdefghijk'}];
+  const proof={'Название':'Как жили писцы','Канал':'Архив','Просмотры':42000,'Подписчики канала':900,'Возраст, дн.':40,
+    'Дата':'2026-12-01','Ссылка на видео':'https://www.youtube.com/watch?v=abcdefghijk'};
+  const micro=['Русская история','Космос'].map((near,index)=>({'Микрониша':['Быт писцов','Жизнь на орбите'][index],'Вердикт':'смотреть',
+    'Почему':'Новички набирают.','Риски':'мало каналов','Новички с хитом':'3 из 9','Хитов новичков за 30 дней':4,'Первый хит на ролике №':2,
+    'Чем цепляет':'Детали быта','Запрос для поиска':'как жили писцы','Идеи роликов':'Один\nДва','_Рядом':[near],'_Доказательства':[proof]}));
   const completed={id:'fixture',state:'done',progress:100,created_at:stamp,keywords:['Русская история','Космос'],
-    options:{period:'week',per_query:120},results:{'Ниши':[row,second],'Все каналы':channels,
+    options:{period:'week',per_query:120},results:{'Ниши':[row,second],'Микрониши':micro,'Все каналы':channels,
       'Свежие растущие':channels,'Выстрелившие видео':hits}};
   let repeated=false;
   await page.route('**/api/niches/jobs/fixture/repeat',route=>{
@@ -77,8 +82,14 @@ test('Mirage keeps the story workspace, lazily loads niches and supports URL nav
   assert.equal(colors['БРАТЬ'],'rgb(32, 55, 43)');
   assert.equal(colors['нет'],'rgb(58, 36, 39)');
   await page.getByRole('button',{name:'Взлетевшие новички (2)',exact:true}).waitFor();
+  assert.equal(await page.locator('.niche-micro-card').count(),2);
+  const card=page.locator('.niche-micro-card').first();
+  await card.getByText('Первый хит обычно на ролике № 2').waitFor();
+  assert.equal(await card.getByRole('link',{name:/Как жили писцы/}).getAttribute('href'),'https://www.youtube.com/watch?v=abcdefghijk');
+  if(process.env.NICHE_SHOT)await page.screenshot({path:process.env.NICHE_SHOT,fullPage:true});
   await page.getByRole('button',{name:'Русская история',exact:true}).click();
   await page.getByText('Слова хитов — летопись').waitFor();
+  assert.deepEqual(await page.locator('.niche-micro-card h3').allInnerTexts(),['Быт писцов']);
   await page.getByRole('button',{name:'Взлетевшие новички (1)',exact:true}).waitFor();
   await page.getByRole('button',{name:'Галерея этой ниши',exact:true}).click();
   const gallery=page.getByRole('dialog',{name:'Галерея — Русская история'});
@@ -92,6 +103,9 @@ test('Mirage keeps the story workspace, lazily loads niches and supports URL nav
   await page.getByRole('button',{name:'Русская история',exact:true}).waitFor();
   assert.equal(repeated,true);
   assert.equal(await page.getByLabel('Роликов на один запрос').inputValue(),'120');
+  await page.getByRole('button',{name:'Искать глубже: как жили писцы'}).first().click();
+  await page.locator('.niche-micro-card').first().waitFor();
+  assert.deepEqual(submit.keywords,['как жили писцы']);
   await page.route('**/api/niches/suggest',route=>route.fulfill({json:{total:1,suggestions:[{query:'новая ниша',weight:9}]}}));
   await page.getByRole('button',{name:'Подобрать запросы',exact:true}).click();
   const suggestions=page.getByRole('dialog',{name:'Подобрать запросы'});

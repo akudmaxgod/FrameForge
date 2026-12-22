@@ -12,7 +12,7 @@ import urllib.parse
 import urllib.request
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field, asdict, fields
+from dataclasses import dataclass, field, asdict, fields, replace
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -82,7 +82,8 @@ def thumb(video_id: str) -> str:
     return f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg"
 
 
-from .verdict import Topic, assess, is_newcomer, upload_hits
+from .microniches import find_groups, find_sellers, pick_hits
+from .verdict import FROM_HITS, Topic, assess, is_newcomer, upload_hits
 
 # ----------------------------------------------------------------------------- data
 
@@ -556,7 +557,7 @@ def write_xlsx(path: Path, sheets: list[tuple[str, list[dict]]]):
         if not rows:
             ws.append(["нет данных"])
             continue
-        heads = [head for head in rows[0] if head != "_Запросы"]
+        heads = [head for head in rows[0] if not head.startswith("_")]
         ws.append(heads)
         for c in ws[1]:
             c.font = Font(bold=True, color="FFFFFF")
@@ -578,12 +579,13 @@ def write_xlsx(path: Path, sheets: list[tuple[str, list[dict]]]):
                         cell.font = Font(color="0563C1", underline="single")
         ws.freeze_panes = "A2"
         ws.auto_filter.ref = ws.dimensions
-        if name == "Ниши":
+        if name in ("Ниши", "Микрониши"):
             fills = {"БРАТЬ": "C6EFCE", "смотреть": "FFEB9C", "нет": "FFC7CE", "мало данных": "D9D9D9"}
             for rr in range(2, ws.max_row + 1):
-                v = ws.cell(rr, 2).value
+                cell = ws.cell(rr, heads.index("Вердикт") + 1)
+                v = cell.value
                 if v in fills:
-                    ws.cell(rr, 2).fill = PatternFill("solid", fgColor=fills[v])
+                    cell.fill = PatternFill("solid", fgColor=fills[v])
     wb.save(path)
 
 
@@ -599,7 +601,7 @@ SEED_KEYWORDS = [
 ]
 
 
-def analyze(keywords, options, key, progress, check_cancel, judge=None):
+def analyze(keywords, options, key, progress, check_cancel, judge=None, scout=None):
     """Collect public search results and score channels with the original rules."""
     a = options
     rules = Rules(max_age_days=a['max_age'], min_subs_fresh=a['min_subs'],
@@ -629,9 +631,9 @@ def analyze(keywords, options, key, progress, check_cancel, judge=None):
 
     for index, keyword in enumerate(keywords):
         check_cancel()
-        progress(int(index * 44 / len(keywords)), f'Ищу видео: {keyword}', search=(index, len(keywords)))
+        progress(int(index * 38 / len(keywords)), f'Ищу видео: {keyword}', search=(index, len(keywords)))
         add(search(keyword, a['period'], a['per_query']))
-        progress(int((index + .5) * 44 / len(keywords)), f'Отсеиваю ролики не по теме: {keyword}')
+        progress(int((index + .5) * 38 / len(keywords)), f'Отсеиваю ролики не по теме: {keyword}')
         learn(keyword)
         best = sorted((v for v in videos if v.keyword == keyword and topic.has(keyword, v.id)),
                       key=lambda v: -v.views)[:a['expand']]
@@ -641,19 +643,23 @@ def analyze(keywords, options, key, progress, check_cancel, judge=None):
         learn(keyword)
         total = sum(v.keyword == keyword for v in videos)
         kept = sum(v.keyword == keyword and topic.has(keyword, v.id) for v in videos)
-        progress(int((index + 1) * 44 / len(keywords)), f'«{keyword}»: по теме {kept} из {total} роликов',
+        progress(int((index + 1) * 38 / len(keywords)), f'«{keyword}»: по теме {kept} из {total} роликов',
                  search=(index + 1, len(keywords)))
     found = Counter(v.keyword for v in videos)
     videos = [v for v in videos if topic.has(v.keyword, v.id)]
-    names = {v.channel_id: v.channel for v in videos if v.channel_id}
-    chans = {identifier: Channel(id=identifier, name=name) for identifier, name in names.items()}
-    remaining = list(chans.values())
-    total_channels = len(remaining)
-    completed = 0
-    progress(45, f'Каналов для анализа: {total_channels}', channels=(0, total_channels))
-    if api:
-        progress(46, 'Загрузка статистики через API YouTube')
-        while remaining:
+    chans: dict[str, Channel] = {}
+
+    def enrich(low, high):
+        """Load statistics of the channels that appeared since the previous call."""
+        names = {v.channel_id: v.channel for v in videos if v.channel_id and v.channel_id not in chans}
+        remaining = [Channel(id=identifier, name=name) for identifier, name in names.items()]
+        chans.update({c.id: c for c in remaining})
+        new, total, completed = list(remaining), len(remaining), 0
+        if not total:
+            return
+        share = lambda: low + int(completed * (high - low) / total)
+        progress(low, f'Каналов для анализа: {total}', channels=(0, total))
+        while api and remaining:
             check_cancel()
             batch = remaining[:50]
             try:
@@ -662,46 +668,100 @@ def analyze(keywords, options, key, progress, check_cancel, judge=None):
                 break
             remaining = remaining[len(batch):]
             completed += sum(not channel.error for channel in batch)
-            progress(46 + int(completed * 43 / total_channels), f'Обработано каналов через API: {completed}',
-                     channels=(completed, total_channels))
-    fallback = [c for c in chans.values() if c in remaining or c.error]
-    with ThreadPoolExecutor(max_workers=a['workers']) as executor:
-        for start in range(0,len(fallback),a['workers']):
-            check_cancel()
-            for channel in executor.map(web_enrich, fallback[start:start+a['workers']]):
+            progress(share(), f'Обработано каналов через API: {completed}', channels=(completed, total))
+        fallback = [c for c in new if c in remaining or c.error]
+        with ThreadPoolExecutor(max_workers=a['workers']) as executor:
+            for start in range(0, len(fallback), a['workers']):
                 check_cancel()
-                chans[channel.id] = channel
-                completed += 1
-                progress(46 + int(completed * 43 / total_channels),
-                         'Канал обработан' if not channel.error else 'Статистика канала недоступна',
-                         channels=(completed, total_channels))
-    check_cancel()
-    progress(92, 'Оценка конкуренции')
+                for channel in executor.map(web_enrich, fallback[start:start + a['workers']]):
+                    check_cancel()
+                    chans[channel.id] = channel
+                    completed += 1
+                    progress(share(), 'Канал обработан' if not channel.error else 'Статистика канала недоступна',
+                             channels=(completed, total))
+
     r = rules
-    # 4. разбор
-    ok = {cid: c for cid, c in chans.items() if not c.error}
-    stats = {cid: channel_stats(c, r) for cid, c in ok.items()}
-    niches = []
-    for kw in keywords:
+    ok: dict[str, Channel] = {}
+    stats: dict[str, dict] = {}
+    sellers: set[str] = set()
+
+    def refresh():
+        """Statistics and the seller check for channels that are not processed yet."""
+        fresh_ones = [c for c in chans.values() if not c.error and c.id not in ok]
+        ok.update({c.id: c for c in fresh_ones})
+        stats.update({c.id: channel_stats(c, r) for c in fresh_ones})
+        sellers.update(find_sellers(scout, topic, [c for c in fresh_ones if is_newcomer(c, r)]))
+
+    def niche_row(kw):
         kv = [v for v in videos if v.keyword == kw]
         ids = {v.channel_id for v in kv}
         members = [ok[cid] for cid in ids if cid in ok]
-        # Повторный успех засчитывается только по роликам на эту же тему.
+        # Успех засчитывается только по роликам на эту же тему.
         topic.learn(kw, ((u["id"], u["title"]) for c in members if is_newcomer(c, r) for u in upload_hits(c)))
-        niche = assess(kw, kv, ok, topic, r, found[kw])
+        niche = assess(kw, kv, ok, topic, r, found[kw], sellers)
         titles = [o["title"] for c in members for o in stats[c.id]["outliers"] if not topic.rejected(kw, o["id"])]
         titles += [v.title for v in sorted(kv, key=lambda v: -v.views)[:15]]
         words, patterns = title_insights([t for t in dict.fromkeys(titles) if CYR.search(t)])
         pace = [stats[c.id]["per_week"] for c in members if stats[c.id]["per_week"] is not None]
-        niches.append({**niche, "Свежих растущих": sum(bool(is_fresh(c, r)) for c in members),
-                       "Медиана просмотров": int(statistics.median(v.views for v in kv)) if kv else 0,
-                       "Макс. просмотров": max((v.views for v in kv), default=0),
-                       "Видео/нед. у конкурентов": round(statistics.median(pace), 1) if pace else None,
-                       "Частые слова (выстрелившие)": words, "Шаблоны заголовков": patterns})
+        return {**niche, "Свежих растущих": sum(bool(is_fresh(c, r)) for c in members),
+                "Медиана просмотров": int(statistics.median(v.views for v in kv)) if kv else 0,
+                "Макс. просмотров": max((v.views for v in kv), default=0),
+                "Видео/нед. у конкурентов": round(statistics.median(pace), 1) if pace else None,
+                "Частые слова (выстрелившие)": words, "Шаблоны заголовков": patterns}
+
+    enrich(40, 70)
+    check_cancel()
+    progress(71, 'Оценка конкуренции')
+    refresh()
+    niches = [niche_row(kw) for kw in keywords]
+
+    # Что на самом деле растёт у этих новичков: темы рядом с запросом, каждая проверяется своим поиском.
+    asked: dict[str, set] = {}
+    for v in videos:
+        asked.setdefault(v.channel_id, set()).add(v.keyword)
+
+    def russian(u):
+        return bool(CYR.search(u["title"])) and (a['allow_ukrainian'] or not UKR_ONLY.search(u["title"])) and (
+            not u.get("published") or days_since(u["published"]) <= r.hit_max_age)
+
+    micro = []
+    if scout:
+        progress(73, 'Ищу микрониши, где растут новички')
+        hits = pick_hits([c for c in ok.values() if is_newcomer(c, r) and c.id not in sellers],
+                         lambda cid: asked.get(cid, ()), a['min_duration'] * 60, russian)
+        groups = find_groups(scout, topic, keywords, hits, stems)
+        for index, group in enumerate(groups):
+            check_cancel()
+            name, low = group['name'], 74 + int(index * 20 / len(groups))
+            progress(low, f'Проверяю микронишу: {name}')
+            before = len(videos)
+            add(replace(v, keyword=name) for v in search(group['query'], a['period'], a['per_query']))
+            add(Video(u["id"], u["title"], u["views"], u.get("duration") or a['min_duration'] * 60,
+                      c.id, c.name, name, FROM_HITS) for c, u in group['hits'])
+            learn(name)
+            found[name] = len(videos) - before
+            videos = [v for v in videos if topic.has(v.keyword, v.id)]
+            enrich(low, 74 + int((index + .8) * 20 / len(groups)))
+            refresh()
+            row = niche_row(name)
+            if row['Вердикт'] == 'нет' or len({e['Канал'] for e in row['_Доказательства']}) < 2:
+                progress(low, f'«{name}»: проверка не подтвердила рост новичков')
+                videos = [v for v in videos if v.keyword != name]
+                continue
+            near = sorted({q for c, _ in group['hits'] for q in asked.get(c.id, ())})
+            micro.append({**row, 'Микрониша': name, 'Запрос для поиска': group['query'],
+                          'Чем цепляет': group['hook'], 'Идеи роликов': '\n'.join(group['ideas']),
+                          'Рядом с запросами': ', '.join(near), '_Рядом': near})
+            progress(low, f'«{name}»: {row["Вердикт"]}')
+        micro.sort(key=lambda x: x["_score"], reverse=True)
+        if not micro:
+            progress(94, 'Микрониши, где растут сразу несколько новичков, не найдены')
+    for n in niches:
+        n['Рядом растёт'] = ', '.join(m['Микрониша'] for m in micro if n['Ниша (запрос)'] in m['_Рядом'])
     niches.sort(key=lambda x: x["_score"], reverse=True)
     if topic.cost:
         progress(96, f'Проверка темы через DeepSeek: ${topic.cost:.4f}')
-    for n in niches:
+    for n in niches + micro:
         n.pop("_score")
 
     best_video: dict[str, Video] = {}
@@ -731,6 +791,7 @@ def analyze(keywords, options, key, progress, check_cancel, judge=None):
             "Данные": c.data_source,
         }
 
+    ok = {cid: c for cid, c in ok.items() if cid in best_video}  # без каналов отклонённых микрониш
     fresh = sorted((c for c in ok.values() if is_fresh(c, r)),
                    key=lambda c: -((c.subs or 0) / max(c.age_days or 9999, 1) + (c.views_per_video or 0) / 100))
     fresh_rows = [chan_row(c) for c in fresh]
@@ -775,5 +836,5 @@ def analyze(keywords, options, key, progress, check_cancel, judge=None):
                   for v in sorted(videos, key=lambda v: -v.views) if v.channel_id in young]
 
 
-    return [("Ниши", niches), ("Свежие растущие", fresh_rows), ("Выстрелившие видео", outlier_rows),
+    return [("Ниши", niches), ("Микрониши", micro), ("Свежие растущие", fresh_rows), ("Выстрелившие видео", outlier_rows),
             ("Все каналы", chan_rows), ("Видео", video_rows)]

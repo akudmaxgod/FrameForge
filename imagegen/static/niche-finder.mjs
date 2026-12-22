@@ -2,8 +2,8 @@ const active=new Set(['queued','running','cancelling']);
 const labels={niches:'Ниши',fresh:'Взлетевшие новички',hits:'Выстрелившие видео',young:'Все новички',history:'История',log:'Журнал'};
 const sheets={niches:'Ниши',fresh:'Свежие растущие',hits:'Выстрелившие видео',young:'Все каналы'};
 const columns={
-  niches:['Вердикт','Ниша (запрос)','Почему',['Новички с регулярным успехом','Успешных новичков'],
-    ['Обычный новичок, просмотров','Обычный новичок'],'На кого смотреть','Риски',['1. Нет суперконкуренции','Конкуренция'],['2. Новые набирают','Новые'],
+  niches:['Вердикт','Ниша (запрос)','Почему','Рядом растёт','Риски',['Новички с хитом','Новичков с хитом'],
+    ['Новички с регулярным успехом','Успех повторили'],['Обычный новичок, просмотров','Обычный новичок'],'На кого смотреть',['1. Нет суперконкуренции','Конкуренция'],['2. Новые набирают','Новые'],
     ['3. Старые набирают','Старые'],['Свежих растущих','Взлетели'],'Каналов','Медиана просмотров',
     'Роликов по теме','Макс. просмотров','Видео/нед. у конкурентов',
     'Частые слова (выстрелившие)','Шаблоны заголовков'],
@@ -96,6 +96,7 @@ export function mount(root,api){
   const filterBar=node('div',undefined,'niche-actions niche-filter');
   const selection=node('select');
   const details=node('section',undefined,'niche-insight');
+  const micro=node('section',undefined,'niche-micro');micro.setAttribute('aria-label','Микрониши, где растут новички');
   const nicheGallery=button('Галерея этой ниши',()=>openGallery(filter));
   filterBar.append(field('Показать нишу',selection),button('Все ниши',()=>setFilter('')),nicheGallery);
   selection.onchange=()=>setFilter(selection.value);
@@ -104,7 +105,7 @@ export function mount(root,api){
     tabButtons[id]=button(label,()=>openTab(id));
     tabs.append(tabButtons[id]);
   }
-  results.append(shown,filterBar,tabs,content,details);
+  results.append(shown,filterBar,tabs,micro,content,details);
   grid.append(form,results);
   const headerActions=node('div',undefined,'niche-actions');
   headerActions.append(apiLabel,button('Ключ API',()=>keyDialog.showModal()));
@@ -410,7 +411,7 @@ export function mount(root,api){
     }else if(state?.state==='done'){
       const paid=(state.activity?.log??[]).map(item=>item.message).find(text=>text.startsWith('Проверка темы'));
       const take=rows('niches','').filter(entry=>String(entry['Вердикт']||'').toUpperCase()==='БРАТЬ').length;
-      progressStep.textContent=`Готово: ниш ${rows('niches','').length}, из них «БРАТЬ» — ${take}`;
+      progressStep.textContent=`Готово: ниш ${rows('niches','').length}, из них «БРАТЬ» — ${take}`+(job?.results?.['Микрониши']?`. Растущих микрониш рядом — ${microRows().length}`:'');
       progressCounts.textContent=`Взлетевших новичков: ${rows('fresh','').length} · Выстреливших видео: ${rows('hits','').length} · Всех новичков: ${rows('young','').length}`+(paid?' · '+paid:'');
     }else{
       progressStep.textContent=state?.message||({failed:'Поиск завершился с ошибкой',cancelled:'Поиск остановлен',interrupted:'Поиск прерван'}[state?.state]||'');
@@ -433,13 +434,17 @@ export function mount(root,api){
   }
 
   function updateFilter(){
-    const names=rows('niches').map(entry=>entry['Ниша (запрос)']);
+    const names=[...rows('niches').map(entry=>entry['Ниша (запрос)']),...microRows().map(entry=>entry['Микрониша'])];
     selection.replaceChildren(new Option('Все ниши',''),...names.map(name=>new Option(name,name)));
     selection.value=filter;filterBar.hidden=!names.length;
     const focus=rows('niches').find(entry=>entry['Ниша (запрос)']===filter);
     details.replaceChildren();
     if(focus){
-      details.append(node('h2',filter),node('p','Слова хитов — '+(focus['Частые слова (выстрелившие)']||'—')),
+      details.append(node('h2',filter));
+      const facts=factLine(focus),proof=evidence(focus);
+      if(facts)details.append(node('p',facts));
+      if(proof)details.append(node('h3','Ролики новичков, на которых основан вывод'),proof);
+      details.append(node('p','Слова хитов — '+(focus['Частые слова (выстрелившие)']||'—')),
         node('p','Шаблоны заголовков — '+(focus['Шаблоны заголовков']||'—')));
     }
     for(const row of content.querySelectorAll('[data-niche]')){
@@ -459,6 +464,74 @@ export function mount(root,api){
       else renderTable();
     }
     updateFilter();
+    renderMicro();
+  }
+
+  function microRows(){return job?.results?.['Микрониши']??[];}
+
+  function factLine(entry){
+    const known=value=>value!==undefined&&value!==null&&value!=='';
+    return [
+      known(entry['Новички с хитом'])&&'Новичков с хитом: '+entry['Новички с хитом'],
+      known(entry['Хитов новичков за 30 дней'])&&'Хитов за 30 дней: '+entry['Хитов новичков за 30 дней'],
+      known(entry['Первый хит на ролике №'])&&'Первый хит обычно на ролике № '+entry['Первый хит на ролике №'],
+      known(entry['Длина хитов, мин'])&&'Длина хитов: около '+entry['Длина хитов, мин']+' мин',
+      known(entry['Обычный новичок, просмотров'])&&'Лучший ролик обычного новичка: '+format(entry['Обычный новичок, просмотров'])
+    ].filter(Boolean).join(' · ');
+  }
+
+  function evidence(entry){
+    const items=(entry['_Доказательства']??[]).map(item=>[item,youtube(item['Ссылка на видео'])]).filter(([,target])=>target?.id);
+    if(!items.length)return null;
+    const holder=node('div',undefined,'niche-proof');
+    for(const [item,target] of items){
+      const age=item['Возраст, дн.'],subs=item['Подписчики канала'];
+      const card=link(undefined,target.href,true);card.className='niche-hit';card.title=item['Название'];
+      const image=node('img');image.src='/api/niches/preview/'+target.id;image.alt='';image.loading='lazy';image.width=480;image.height=270;
+      card.append(image,node('strong',item['Название']),
+        node('span',item['Канал']+(typeof age==='number'?' · каналу '+age+' дн.':'')+(typeof subs==='number'?' · '+format(subs)+' подп.':''),'niche-hit-channel'),
+        node('small',format(item['Просмотры'])+' просмотров'+(item['Дата']?' · '+new Date(item['Дата']).toLocaleDateString('ru-RU'):'')));
+      holder.append(card);
+    }
+    return holder;
+  }
+
+  function renderMicro(){
+    const items=microRows().filter(entry=>!filter||entry['Микрониша']===filter||(entry['_Рядом']??[]).includes(filter));
+    micro.replaceChildren();
+    micro.hidden=tab!=='niches'||job?.state!=='done'||!job.results?.['Микрониши'];
+    if(micro.hidden)return;
+    micro.append(node('h2','Микрониши, где растут новички'));
+    if(!items.length){
+      micro.append(node('p','Рядом с '+(filter?'этой нишей':'вашими запросами')+' не нашлось темы, где растут сразу несколько новых каналов. Попробуйте период «Год» или соседние запросы.'));
+      return;
+    }
+    micro.append(node('p','Темы собраны по хитам молодых каналов, и каждая проверена отдельным поиском на YouTube.','niche-micro-note'));
+    for(const entry of items){
+      const card=node('article',undefined,'niche-micro-card');card.dataset.microVerdict=entry['Вердикт'];
+      const heading=node('header');
+      heading.append(node('span',entry['Вердикт'],'niche-badge'),node('h3',entry['Микрониша']));
+      card.append(heading,node('p',entry['Почему']));
+      const line=(title,text)=>{if(!text)return;const item=node('p');item.append(node('b',title+': '),document.createTextNode(text));card.append(item);};
+      line('Чем цепляет',entry['Чем цепляет']);
+      card.append(node('p',factLine(entry),'niche-facts'));
+      line('На кого смотреть',entry['На кого смотреть']);
+      line('Риски',entry['Риски']);
+      const proof=evidence(entry);if(proof)card.append(proof);
+      if(entry['Идеи роликов']){
+        const ideas=node('details'),list=node('ul');
+        for(const idea of entry['Идеи роликов'].split('\n'))list.append(node('li',idea));
+        ideas.append(node('summary','Идеи роликов от ИИ'),list);card.append(ideas);
+      }
+      const deeper=button('Искать глубже: '+entry['Запрос для поиска'],()=>{
+        words.value=entry['Запрос для поиска'];void submit('/niches/search',collect());
+      });
+      deeper.disabled=busy||Boolean(running);
+      const actions=node('div',undefined,'niche-actions');
+      actions.append(deeper,button('Все каналы этой темы',()=>setFilter(entry['Микрониша'],true)));
+      card.append(actions);micro.append(card);
+    }
+    if(!filter)micro.append(node('h2','Ваши запросы'));
   }
 
   function wrapTable(table,label){
@@ -479,7 +552,7 @@ export function mount(root,api){
     const colgroup=node('colgroup');table.prepend(colgroup);table.classList.add('niche-fixed');
     const fit=()=>{table.style.width=[...colgroup.children].reduce((sum,col)=>sum+parseInt(col.style.width),0)+'px';};
     for(const [key,label] of fields){
-      const col=node('col');col.style.width=(saved[key]||(key==='Вердикт'?100:key==='Ниша (запрос)'?170:key==='Почему'?380:/Шаблон|слова|Риски|На кого|Название|Канал|видео в выдаче/i.test(key)?240:130))+'px';colgroup.append(col);
+      const col=node('col');col.style.width=(saved[key]||(key==='Вердикт'?100:key==='Ниша (запрос)'?170:key==='Почему'?340:/Рядом|Шаблон|слова|Риски|На кого|Название|Канал|видео в выдаче/i.test(key)?240:130))+'px';colgroup.append(col);
       const cell=node('th');cell.scope='col';
       const grip=node('span',undefined,'niche-grip');grip.title='Потяните, чтобы изменить ширину. Двойной клик — сброс';
       grip.onclick=event=>event.stopPropagation();
@@ -526,7 +599,7 @@ export function mount(root,api){
         else if(target&&key===(tab==='hits'?'Название':'Канал'))cell.append(link(entry[key],target.href,true));
         else if(tab==='young'&&key==='Лучшее видео в выдаче'&&youtube(entry['Ссылка на видео'])){
           cell.append(link(entry[key],youtube(entry['Ссылка на видео']).href,true));
-        }else{const text=String(format(entry[key])??'');if(key==='Почему'&&!entry[key])cell.textContent='Оценка по старым правилам — повторите поиск.';else if(key==='Почему'||key==='Риски')cell.textContent=text;else if(text.length>40){const clip=node('div',text,'niche-clip');cell.title=text;cell.append(clip);}else cell.textContent=text;}
+        }else{const text=String(format(entry[key])??'');if(key==='Почему'&&!entry[key])cell.textContent='Оценка по старым правилам — повторите поиск.';else if(key==='Почему'||key==='Риски'||key==='Рядом растёт')cell.textContent=text;else if(text.length>40){const clip=node('div',text,'niche-clip');cell.title=text;cell.append(clip);}else cell.textContent=text;}
       }
     }
   }

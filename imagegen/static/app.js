@@ -29,7 +29,7 @@ async function buildFullScienceFromStudio(){
 const main=document.querySelector('#main'), controls=document.querySelector('#controls');
 mountModeShell(document.querySelector('#mode-rail'),main.parentElement,document.querySelector('#mode-content'),api,{
   stories:{title:'Истории',icon:'cinema'},
-  niches:{title:'Поиск ниш',icon:'search',load:()=>import('./niche-finder.mjs?v=11')},
+  niches:{title:'Поиск ниш',icon:'search',load:()=>import('./niche-finder.mjs?v=12')},
 });
 mountPreparationResizer(document.querySelector('#preparation-resizer'));
 const notice=document.querySelector('#notice'), dialog=document.querySelector('#editor');
@@ -169,12 +169,14 @@ function updateAnimationCompletion(){
 }
 function updateInterruptedAnimation(run,progress){
   const existing=document.querySelector('#animation-interrupted'),bridge=flowBridgeStatus;
-  const interrupted=!progress.finished&&!animationRunBusy&&bridge?.connected&&bridge.project_id===current&&!bridge.running&&/ошиб|не удалось|недоступен|таймаут|ERR_/i.test(bridge.status||'');
+  // Hidden stays hidden until Flow works again: only a new stop deserves a new notice.
+  if(run.interruptHidden&&bridge?.connected&&bridge.project_id===current&&bridge.running){run.interruptHidden=false;saveAnimationRun(current,run);}
+  const interrupted=!run.interruptHidden&&!progress.finished&&!animationRunBusy&&bridge?.connected&&bridge.project_id===current&&!bridge.running&&/ошиб|не удалось|недоступен|таймаут|ERR_/i.test(bridge.status||'');
   if(!interrupted){existing?.remove();return;}
   if(existing)return;
   const pid=current,box=el('section',undefined,'animation-completion warning');box.id='animation-interrupted';box.dataset.testid='animation-interrupted';box.setAttribute('role','status');box.setAttribute('aria-live','polite');
   box.append(el('strong','⚠ Анимация приостановлена'),el('p',`Готово ${progress.completed.length} из ${progress.total}. ${bridge.status}. Готовые клипы сохранены.`));
-  const actions=el('div');actions.append(button('Продолжить в Flow',async()=>{await api('/bridge/v1/command',{action:'start',project_id:pid,scene_ids:progress.pending.map(s=>s.scene_id),animations_only:true});box.remove();showNotice('Продолжение очереди отправлено в Flow.');},'primary','animation-interrupted-resume'),button('Скрыть',()=>box.remove(),'secondary'));
+  const actions=el('div');actions.append(button('Продолжить в Flow',async()=>{await api('/bridge/v1/command',{action:'start',project_id:pid,scene_ids:progress.pending.map(s=>s.scene_id),animations_only:true});box.remove();showNotice('Продолжение очереди отправлено в Flow.');},'primary','animation-interrupted-resume'),button('Скрыть',()=>{const live=animationRunFor(pid);if(live){live.interruptHidden=true;saveAnimationRun(pid,live);}box.remove();},'secondary','animation-interrupted-hide'));
   box.append(actions);document.body.append(box);
 }
 let stillApprovalBusy=false,stillApprovalProgress='';

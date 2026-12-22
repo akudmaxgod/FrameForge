@@ -36,6 +36,26 @@ class AdmissionReleaseTests(unittest.TestCase):
         self.assertTrue(self.admission.claim('extra', 'r12', 1, 'scene',
             adapter_project_id='project', adapter_image_concurrency=12)['allowed'])
 
+    def test_a_frame_with_a_spent_reserve_attempt_can_start_over(self):
+        self.assertTrue(self.admission.claim('s','first',1,'scene',recover_unknown=True)['allowed'])
+        self.admission.fail('s','first','RESULT_UNKNOWN')
+        self.assertEqual(self.admission.claim('s','reserve',1,'scene',recover_unknown=True)['recovery_of'],'first')
+        self.admission.fail('s','reserve','RESULT_UNKNOWN')
+        self.assertEqual(self.admission.claim('s','third',1,'scene',recover_unknown=True)['state'],'needs_resolution')
+        self.reserve('other','another')
+        with self.assertRaises(DomainError):self.admission.release_lost('foreign','s',['first'])
+        self.assertEqual(self.admission.release_lost('project','s',['first','reserve'])['released'],2)
+        fresh=self.admission.claim('s','third',1,'scene',recover_unknown=True)
+        self.assertTrue(fresh['allowed']);self.assertIsNone(fresh['recovery_of'])
+        self.assertEqual(self.states()['other'],'reserved')
+        # The lost picture may still arrive and must not be refused.
+        self.admission.validate('s','first')
+
+    def test_a_request_the_bridge_did_not_name_keeps_its_slot(self):
+        self.admission.claim('s','live',1,'scene')
+        self.assertEqual(self.admission.release_lost('project','s',['elsewhere'])['released'],0)
+        self.assertEqual(self.states(),{'live':'reserved'})
+
     def test_specific_remote_failure_releases_only_that_request(self):
         self.reserve('rejected');self.reserve('unknown')
         self.assertEqual(self.admission.fail('s','rejected','FLOW_SERVICE_UNAVAILABLE')['state'],'failed')

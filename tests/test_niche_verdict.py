@@ -1,8 +1,10 @@
 import unittest
 from datetime import date, timedelta
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from imagegen.niche_finder.niche_finder import Channel, Rules, Video, analyze, stems
+from imagegen.niche_finder.niche_finder import Channel, Rules, Video, analyze, stems, write_xlsx
 from imagegen.niche_finder.verdict import Topic, assess
 
 NICHE = 'Медицина СССР'
@@ -14,12 +16,12 @@ def channel(name, age, views, subs=5000):
                                                 'duration': 900} for i, v in enumerate(views)])
 
 
-def verdict(channels, accept=lambda title: True):
+def verdict(channels, accept=lambda title: True, sellers=frozenset()):
     topic = Topic(lambda niche, titles: ([accept(t) for t in titles], .001), stems, lambda: None)
     videos = [Video(c.uploads[0]['id'], c.uploads[0]['title'], c.uploads[0]['views'], 900, c.id, c.name, NICHE)
               for c in channels]
     topic.learn(NICHE, ((u['id'], u['title']) for c in channels for u in c.uploads))
-    return assess(NICHE, videos, {c.id: c for c in channels}, topic, Rules(), len(videos))
+    return assess(NICHE, videos, {c.id: c for c in channels}, topic, Rules(), len(videos), sellers)
 
 
 HITS, LUCK, QUIET = [90_000, 50_000, 20_000], [900_000, 300, 200], [400, 300, 200]
@@ -93,6 +95,110 @@ class VerdictTest(unittest.TestCase):
         self.assertEqual(seen, ['c1'])
         self.assertEqual([row['Название'] for row in sheets['Видео']], ['Советская больница'])
         self.assertEqual(sheets['Ниши'][0]['Роликов по теме'], '1 из 2')
+    def test_one_viral_giant_does_not_close_the_niche(self):
+        channels = field([HITS, HITS, QUIET, QUIET])
+        channels += [channel('viral', 3000, [2_200_000], 1_500_000), channel('giant', 3000, [900], 2_000_000)]
+        result = verdict(channels)
+        self.assertEqual(result['Вердикт'], 'БРАТЬ')
+        self.assertIn('есть миллионники: 2', result['Риски'])
+
+    def test_many_independent_winners_count_without_repeats(self):
+        self.assertEqual(verdict(field([LUCK] * 4 + [QUIET] * 4))['Вердикт'], 'БРАТЬ')
+
+    def test_sellers_are_not_an_example(self):
+        channels = field([HITS, HITS, QUIET, QUIET, QUIET, QUIET])
+        result = verdict(channels, sellers={'new0'})
+        self.assertEqual(result['На кого смотреть'], 'new1')
+        self.assertIn('что-то продают: new0', result['Риски'])
+
+    def test_evidence_season_and_first_hit(self):
+        channels = field([HITS, HITS, QUIET, QUIET])
+        for item in channels[:2]:
+            item.video_count = 3
+            for number, upload in enumerate(item.uploads):
+                upload['title'] = f'Новогодний стол {number}'
+                upload['published'] = f'{date.today() - timedelta(days=5 - number)}T10:00:00Z'
+        result = verdict(channels)
+        self.assertIn('сезонность: 6 из 6', result['Риски'])
+        self.assertEqual(result['Первый хит на ролике №'], 1)
+        self.assertEqual(result['Хитов новичков за 30 дней'], 6)
+        self.assertEqual([e['Канал'] for e in result['_Доказательства'][:2]], ['new0', 'new1'])
+
+
+class FakeScout:
+    def __init__(self, query='быт колхозов'):
+        self.query = query
+
+    def groups(self, queries, videos):
+        numbers = [n for n, v in videos.items() if 'колхоз' in v['title'].lower()]
+        return [{'name': 'Быт колхозов', 'query': self.query, 'hook': 'Узнавание', 'videos': numbers + [999],
+                 'ideas': ['Как жили доярки']}], .001
+
+    def sellers(self, channels):
+        return [], .0001
+
+
+class MicroNicheTest(unittest.TestCase):
+    OPTIONS = dict(period='month', per_query=5, expand=0, min_duration=10, max_age=120, young_days=365,
+                   min_subs=10_000, hit_max_age=180, workers=2, history_pages=1, allow_ukrainian=False, no_api=True)
+
+    def run_search(self, scout, judge=None, neighbours=3):
+        def make(cid, title, views):
+            return Video(f'{cid}-search'.ljust(11, '0')[:11], title, views, 900, cid, cid, '')
+        first = [make(f'n{i}', 'Очередь за колбасой', 500) for i in range(8)]
+        second = [make(f'x{i}', 'Колхоз: трудодни', 700) for i in range(6)]
+
+        def search(query, period, count):
+            found = second if query == 'быт колхозов' else first
+            return [Video(v.id, v.title, v.views, v.duration, v.channel_id, v.channel, query) for v in found]
+
+        def enrich(item):
+            item.joined = (date.today() - timedelta(days=40)).isoformat()
+            item.data_source, item.subs = 'web', 100
+            rising = item.id in [f'n{i}' for i in range(neighbours)]
+            item.uploads = [{'id': f'{item.id}-kolhoz{k}'.ljust(11, '0')[:11] if not rising else f'{item.id}kolhoz-{k:02}'[:11],
+                             'title': f'Как жили в колхозе {k}', 'views': 40_000 if rising else 100,
+                             'duration': 900, 'published': None} for k in range(3)]
+            return item
+        judge = judge or (lambda niche, titles: (
+            [('колхоз' in t.lower()) == ('колхоз' in niche.lower()) for t in titles], .0001))
+        with patch('imagegen.niche_finder.niche_finder.search', side_effect=search), \
+             patch('imagegen.niche_finder.niche_finder.web_enrich', side_effect=enrich):
+            return dict(analyze(['дефицит ссср'], self.OPTIONS, '', lambda *a, **k: None, lambda: None,
+                                judge=judge, scout=scout))
+
+    def test_growing_neighbour_is_found_checked_and_linked(self):
+        sheets = self.run_search(FakeScout())
+        micro = sheets['Микрониши'][0]
+        self.assertEqual((micro['Микрониша'], micro['Вердикт']), ('Быт колхозов', 'смотреть'))
+        self.assertEqual(micro['Новички с регулярным успехом'], '3 из 9')
+        self.assertEqual(micro['Обычный новичок, просмотров'], 700)     # only channels met in the search
+        self.assertEqual(micro['_Рядом'], ['дефицит ссср'])
+        self.assertEqual(sheets['Ниши'][0]['Вердикт'], 'нет')            # the neighbour's hits are not its own
+        self.assertEqual(sheets['Ниши'][0]['Рядом растёт'], 'Быт колхозов')
+        self.assertIn('Быт колхозов', {row['Ниша'] for row in sheets['Видео']})
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'niches.xlsx'
+            write_xlsx(path, list(sheets.items()))
+            self.assertTrue(path.stat().st_size)
+
+    def test_unconfirmed_micro_niche_is_dropped(self):
+        sheets = self.run_search(FakeScout(), judge=lambda niche, titles: (['колхоз' not in t.lower() for t in titles], 0))
+        self.assertEqual(sheets['Микрониши'], [])
+        self.assertEqual({row['Ниша'] for row in sheets['Видео']}, {'дефицит ссср'})
+        self.assertTrue(all(row['Ниши'] for row in sheets['Все каналы']))
+
+    def test_one_channel_or_a_repeated_query_is_not_a_micro_niche(self):
+        self.assertEqual(self.run_search(FakeScout(), neighbours=1)['Микрониши'], [])
+        self.assertEqual(self.run_search(FakeScout('дефицит в СССР'))['Микрониши'], [])
+
+    def test_scout_failure_keeps_the_report(self):
+        class Broken:
+            def groups(self, *args):
+                raise RuntimeError('offline')
+            sellers = groups
+        sheets = self.run_search(Broken())
+        self.assertEqual((len(sheets['Ниши']), sheets['Микрониши']), (1, []))
 
 
 if __name__ == '__main__':

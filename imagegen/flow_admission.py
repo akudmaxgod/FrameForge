@@ -254,6 +254,33 @@ class FlowAdmission:
                                     (request_id,)).fetchone()
             return recovery['previous_request'] if recovery else None
 
+    def release_lost(self,project_id,scene_id,request_ids=()):
+        """Forget lost attempts of a frame without a picture so it can be made anew.
+
+        The bridge calls this once Flow has confirmed that it neither works on
+        those requests nor holds their files.  A late upload is still accepted.
+        """
+        ids=[value for value in (request_ids if isinstance(request_ids,(list,tuple)) else ())
+             if isinstance(value,str) and 1<=len(value)<=100][:50]
+        scene=self.service.scene(scene_id)
+        if scene['project_id']!=project_id:
+            raise DomainError('Кадр принадлежит другому проекту.',409)
+        if scene.get('active_generation_id'):
+            return {'ok':True,'released':0,'has_image':True}
+        revision=scene['current_revision']
+        marks=','.join('?'*len(ids)) or 'NULL'
+        with self.db() as db:
+            released=db.execute(f'''UPDATE admissions SET state='abandoned'
+                WHERE project=? AND scene=? AND revision=?
+                  AND (state='uncertain' OR (state='reserved' AND request_id IN ({marks})))''',
+                (project_id,scene_id,revision,*ids)).rowcount
+            # A replacement still being generated keeps its link and its slot.
+            if not db.execute("""SELECT 1 FROM admissions WHERE project=? AND scene=? AND revision=?
+                                 AND state='reserved'""",(project_id,scene_id,revision)).fetchone():
+                db.execute('DELETE FROM recovery_requests WHERE project=? AND scene=? AND revision=?',
+                           (project_id,scene_id,revision))
+        return {'ok':True,'released':released,'has_image':False}
+
     def finish(self,scene_id,request_id,outcome):
         self.validate(scene_id,request_id)
         if outcome not in ('uploaded','rejected'):

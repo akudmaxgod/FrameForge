@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name FrameForge Flow Bridge (new)
 // @namespace frameforge.local.bridge
-// @version 0.1.162
+// @version 0.1.163
 // @match https://flow.google.com/project/*
 // @match https://flow.google.com/u/*/project/*
 // @grant GM_xmlhttpRequest
@@ -17,7 +17,7 @@
  'use strict';
  const CHANNEL='frameforge.bridge.v1';
  const STORE='ff-flow-v1-state';
- const BUILD='frameforge-userscript/0.1.162';
+ const BUILD='frameforge-userscript/0.1.163';
  // Flow adds /u/N when a Google account is selected. Resolve the project by
  // its route, never by a fixed segment (which would bind every account to N).
  const getFlowProjectId=(pathname=location.pathname)=>
@@ -683,6 +683,7 @@
  function recordFailedScene(root,job,error) {
    const failure={requestId:job.requestId,sceneId:job.id,position:job.position,
      sceneRevision:job.scene_revision,
+     prompt:job.sourcePrompt||job.admissionPrompt||job.prompt,fixedPrompt:Boolean(job.flowEpisodeHash||job.recoveryOf),
      code:error?.flow?.code||job.remoteFailure?.code||'REMOTE_REJECTED',
      reason:String(error?.message||error||''),admissionEnabled:job.admissionEnabled,status:'failed_remote',at:new Date().toISOString()};
    root.failedScenes=root.failedScenes||{};
@@ -1688,7 +1689,7 @@
                 unresolved.push({id,position:item.position,deferred:true});
               state.job=null;state.result=null;save();
               tell(`Кадр ${item.position}: исход прежней попытки неизвестен. Продолжаю остальные кадры.`);
-              return {status:'result_unknown',reason:slot.reason};
+              return {status:'result_unknown',reason:slot.reason,notSent:true};
             }
             if(slot.state!=='capacity_wait'&&Date.now()>=admissionDeadline)throw Error(`Кадр ${item.position}: ${slot.reason||'Нет свободного разрешения Flow.'} Ожидание остановлено, кадр не пропущен.`);
             if(['fail','uncertain','needs_resolution','error_response','error_access','error_request','transport_unknown'].includes(slot.state))throw Error(slot.reason||'Промпт требует решения. Генерация не запущена.');
@@ -1704,7 +1705,7 @@
           state.job.retryPending=true;state.job.submissionPhase='prepared';save();
           return {status:'paused'};
         }
-        state.job.retryPending = false; state.job.submissionPhase='dispatching'; save();
+        state.job.retryPending = false; state.job.submissionPhase='dispatching'; state.job.sentAt=Date.now(); save();
         const result = await generateImageFn(state.job,{state,save,tell,generate});
         if(kind==='scenes'&&options.parkUnconfirmed&&!result){
           throw Error('Flow вернул ответ без файла изображения. Исход запроса не подтверждён.');
@@ -1721,7 +1722,7 @@
               await api('POST','/api/bridge/v1/admission/failure',{
                 scene_id:id,request_id:state.job.requestId,code:'RESULT_UNKNOWN'});
             }
-            return {status:'transfer_wait'};
+            return {status:'transfer_wait',reason:'Flow не передал файл изображения.'};
           }
         }
       } catch (error) {
@@ -1756,7 +1757,7 @@
             if(options.parkUnconfirmed){
               options.failedScenePositions?.add(item.position);
               tell(`Кадр ${item.position} ждёт места в Flow. Продолжаю остальные кадры.`);
-              return {status:'capacity_deferred'};
+              return {status:'capacity_deferred',reason:'инструмент Flow занят'};
             }
             const busy=Error(`Кадр ${item.position}: инструмент Flow всё ещё занят. Кадр ждёт повторной отправки.`);
             busy.flow=error.flow;
@@ -1981,7 +1982,7 @@
     }
     const requiresResume=recovered.find(f=>admissionFailureCode(f)!=='FLOW_BUSY'&&
       !promptRejection({message:f.reason,flow:{code:f.code}},true));
-    if(requiresResume)throw Error(`Кадр ${requiresResume.position}: подтверждён отказ Flow: ${requiresResume.reason}. Старая попытка снята с ожидания; повтор не запускался. Нажмите «Старт / продолжить» для новой попытки.`);
+    if(requiresResume&&!options.fillMissing)throw Error(`Кадр ${requiresResume.position}: подтверждён отказ Flow: ${requiresResume.reason}. Старая попытка снята с ожидания; повтор не запускался. Нажмите «Старт / продолжить» для новой попытки.`);
     const fileWaiting=[];
     // A scoped run leaves all cached attempts from other scenes available for
     // a later full run, including images that have already arrived.
@@ -2070,7 +2071,27 @@
         (!flowRestriction(task.error)||currentRestriction()===false)&&!promptRejection(task.error,true)&&
         (!pending.has(job.requestId)||pending.get(job.requestId)?.timedOut)})));
   }
+  // Flow sometimes goes silent for many frames at once. Pushing the rest of the
+  // plan into it only loses them all, so the pool stops sending after a run of
+  // failures; processBridgeQueue waits and returns for every missing frame.
+  const FILL_DELAYS=[15000,30000,60000,120000,180000,300000];
+  const FILL_STALL_LIMIT=24;
+  const HUNG_REQUEST_MS=10*60*1000;
+  const FLOW_LOSSES=['result_unknown','scene_failed','capacity_deferred','transfer_wait','sdk_failed',
+    'ref_import_failed','reference_import_failed','reference_import_deferred'];
+  function noteFlowOutcome(outage,result,limit,tell){
+    if(!outage)return;
+    if(result?.status==='succeeded'){outage.streak=0;outage.probe=false;return;}
+    if(result?.notSent||!FLOW_LOSSES.includes(result?.status))return;
+    outage.reason=String(result.reason||result.error||outage.reason||'');
+    outage.streak++;
+    if(!outage.open&&outage.streak>=(outage.probe?2:Math.max(4,limit))){
+      outage.open=true;
+      tell('Flow не отдаёт изображения. Новые кадры пока не отправляю, сохраняю уже начатые.');
+    }
+  }
   async function processScenePool(items,options) {
+    const {outage}=options;
     const {state,save,tell,isPaused=()=>false,processItem=processBridgeItem}=options;
     const selected=items.filter(item=>!options.sceneIds||options.sceneIds.includes(item.scene_id));
     if(new Set(selected.map(item=>item.scene_id)).size!==selected.length)
@@ -2114,7 +2135,10 @@
           }else if(result?.status==='episode_blocked'){
             options.episodeBlocked?.add(item.scene_id);
           }
-          if(['blocked','sdk_failed','reference_import_failed','ref_import_failed'].includes(result?.status))
+          if(outage)noteFlowOutcome(outage,result,limit,tell);
+          if(options.fillMissing&&result?.status&&!['succeeded','already_has_image'].includes(result.status))
+            options.failedScenePositions?.add(item.position);
+          else if(['blocked','sdk_failed','reference_import_failed','ref_import_failed'].includes(result?.status))
             throw Error(`Кадр ${item.position}: ${result.reason||result.error||'Изображение не создано'}`);
         }catch(error){task.error=String(error.message||error);firstError=firstError||error;save();}
         finally{
@@ -2126,8 +2150,9 @@
     // Drain already launched requests on both pause and error. Never race a
     // rejecting Promise.all against live results that still need to be saved.
     const runningTasks=new Set();
-    while(runningTasks.size||(!firstError&&!isPaused()&&cursor<ready.length)){
-      while(!firstError&&!isPaused()&&cursor<ready.length&&runningTasks.size<limit){
+    const maySend=()=>!firstError&&!isPaused()&&!outage?.open&&cursor<ready.length;
+    while(runningTasks.size||maySend()){
+      while(maySend()&&runningTasks.size<(outage?.probe?Math.min(2,limit):limit)){
         const task=processNext().finally(()=>runningTasks.delete(task));
         runningTasks.add(task);
       }
@@ -2293,7 +2318,7 @@
         for(const item of waiting)options.continuityWaiting?.add(item.position);
         if(waiting.length&&!isPaused())tell('Связанные кадры ждут предыдущих изображений: '+waiting.length+'.');
       };
-      if(options.imageConcurrency>1||items.some(item=>item.continuity_previous||item.continuity_contract)){
+      if(options.fillMissing||options.imageConcurrency>1||items.some(item=>item.continuity_previous||item.continuity_contract)){
         waiting=await processScenePool(items,passOptions);
       }
       else for(const item of items){
@@ -2390,7 +2415,7 @@
       }
       reportWaiting();
     };
-    const runScenes=async()=>{
+    const runScenesOnce=async()=>{
       const {scenes,items}=await readScenes();
       if(sceneIds)return processScenes(items);
       let lastSaved=0;
@@ -2432,8 +2457,14 @@
         !episodeBlocked.has(item.scene_id)&&!(item.continuity_contract&&item.ready_for_flow===false));
       if(stillMissing.length){
         for(const item of stillMissing)options.failedScenePositions?.add(item.position);
-        tell(`Пропуски требуют продолжения · осталось ${stillMissing.length}. Дальше по плану пока не иду.`);
-        return;
+        // With automatic filling one stubborn frame no longer holds the plan:
+        // the later frames go first and the gap is retried afterwards.
+        if(!options.fillMissing){
+          tell(`Пропуски требуют продолжения · осталось ${stillMissing.length}. Дальше по плану пока не иду.`);
+          return;
+        }
+        if(options.outage?.open)return;
+        tell(`Кадров пока без изображения: ${stillMissing.length}. Продолжаю план и вернусь к ним сам.`);
       }
       const later=after.scenes.filter(item=>!item.has_image&&!first.has(item.scene_id)).map(item=>item.scene_id);
       if(later.length){
@@ -2445,6 +2476,131 @@
           return true;
         });
         await processScenes(independent,later);
+      }
+    };
+    // Only a changed prompt or reference can help these frames; time cannot.
+    const blockedReason=item=>{
+      if(item.source_fidelity_retry?.exhausted)return item.source_fidelity_retry.reason||'варианты отклонены проверкой';
+      if(item.ready_for_flow===false)return item.flow_error||'не закреплён эталон персонажа';
+      const prior=state.failedScenes?.['scenes:'+item.scene_id];
+      if(prior?.softenExhausted&&prior.sceneRevision===(item.revision||item.current_revision||1))return prior.reason;
+      if(episodeBlocked.has(item.scene_id))return state.blockedScenes?.['scenes:'+item.scene_id]?.reason||'изменился набор эталонов';
+      return null;
+    };
+    const readMissing=async()=>{
+      const scope=sceneIds&&new Set(sceneIds);
+      const scenes=(await api('GET',promptsPath)).scenes||[];
+      options.confirmProgress?.(scenes,sceneIds);
+      const missing=scenes.filter(item=>!item.has_image&&!item.active_generation_id&&(!scope||scope.has(item.scene_id)))
+        .sort((a,b)=>a.position-b.position);
+      const blocked=new Map();
+      for(const item of missing){
+        const previous=item.continuity_previous;
+        const reason=blockedReason(item)||(previous&&blocked.has(previous.scene_id)?`ждёт кадр ${previous.position}`:null);
+        if(reason)blocked.set(item.scene_id,{position:item.position,reason:String(reason)});
+      }
+      return {retry:missing.filter(item=>!blocked.has(item.scene_id)),blocked:[...blocked.values()]};
+    };
+    // A lost answer used to spend the only reserve attempt of a frame and leave
+    // a hole. Once Flow no longer works on the request, start over instead.
+    const releaseLostAttempts=async retry=>{
+      const unresolved=options.unresolvedScenes||[];
+      const left=await recoverSceneTasks({...options,parkUnknownAdmission:true});
+      const held=new Set();
+      const running=attempt=>{
+        const request=pending.get(attempt.job.requestId);
+        return Boolean(request&&!request.timedOut)||(attempt.job.recoveryStatus==='running'&&
+          Date.now()-(attempt.job.sentAt||0)<HUNG_REQUEST_MS);
+      };
+      for(const item of retry){
+        if(isPaused())return;
+        const key=item.scene_id+':'+(item.revision||item.current_revision||1),task=state.sceneTasks?.[key];
+        const attempts=[task,task?.previousUnknown].filter(attempt=>attempt?.job);
+        if(attempts.some(attempt=>imageResult(attempt.result)))continue;
+        if(attempts.some(running)){held.add(item.scene_id);continue;}
+        const lost=attempts.some(attempt=>attempt.result||
+          !attempt.job.retryPending&&['dispatching','sent'].includes(attempt.job.submissionPhase));
+        if(!lost&&!unresolved.some(scene=>scene.id===item.scene_id))continue;
+        if(item.google_queue_enabled===true)await api('POST','/api/bridge/v1/admission/release-lost',{
+          project_id:state.projectId||project_id,scene_id:item.scene_id,request_ids:attempts.map(attempt=>attempt.job.requestId)});
+        if(state.sceneTasks)delete state.sceneTasks[key];
+        save();
+      }
+      unresolved.splice(0,unresolved.length,...left.filter(candidate=>held.has(candidate.id)));
+    };
+    // Flow may refuse one frame again and again while the others work. Its
+    // wording is then the likely cause: rewrite it, at most twice.
+    const refusals=new Map();
+    const softenStubborn=async(retry,since)=>{
+      for(const item of retry){
+        const key='scenes:'+item.scene_id,prior=state.failedScenes?.[key];
+        if(isPaused()||prior?.code!=='ERR_GEN_FAILED'||Date.parse(prior.at)<since)continue;
+        const count=(refusals.get(item.scene_id)||0)+1;refusals.set(item.scene_id,count);
+        const attempt=(state.safePrompts?.[key]?.attempt||0)+1;
+        if(count<2||attempt>2||prior.fixedPrompt||!prior.prompt)continue;
+        try{
+          const {prompt:safer}=await api('POST','/api/bridge/v1/soften-prompt',{prompt:prior.prompt,reason:prior.reason,attempt});
+          if(!safer||safer.length>4000||safer===prior.prompt)continue;
+          state.safePrompts=state.safePrompts||{};
+          state.safePrompts[key]={from:prior.prompt,to:safer,attempt};
+          refusals.set(item.scene_id,0);save();
+          tell(`Кадр ${item.position}: Flow отказывает повторно, переписываю промпт мягче (${attempt} из 2).`);
+        }catch(error){console.warn('[FF Bridge] Could not soften a refused prompt:',error);}
+      }
+    };
+    const runScenes=async()=>{
+      if(!options.fillMissing)return runScenesOnce();
+      const outage=options.outage=options.outage||{streak:0,open:false,probe:false,reason:''};
+      const sleep=options.sleepFn||(ms=>new Promise(resolve=>setTimeout(resolve,ms)));
+      let lastError='',repeats=0;
+      const attempt=async work=>{
+        try{const value=await work();lastError='';repeats=0;return value;}
+        catch(error){
+          const text=String(error?.message||error);
+          if(isPaused()||currentRestriction()||flowRestriction(error)||flowRateLimited(error)||/проект\S* измени/i.test(text))throw error;
+          outage.reason=text;
+          if(transientRecoveryError(error)||flowBusy(error))return null;
+          // The same non-network error three times in a row is a real stop.
+          const kind=text.replace(/[0-9a-f-]{8,}|\d+/gi,'#');
+          repeats=kind===lastError?repeats+1:1;lastError=kind;
+          if(repeats>=3)throw error;
+          return null;
+        }
+      };
+      let started=Date.now(),known=Infinity,stalled=0,rounds=0;
+      await attempt(runScenesOnce);
+      for(;;){
+        if(isPaused()||currentRestriction())return;
+        const left=await attempt(readMissing);
+        const done=left&&!left.retry.length;
+        if(left){
+          if(left.retry.length<known)stalled=0;else stalled++;
+          known=left.retry.length;
+        }else stalled++;
+        if(done||stalled>=FILL_STALL_LIMIT){
+          options.failedScenePositions?.clear();options.continuityWaiting?.clear();
+          const gaps=[...(left?.retry||[]),...(left?.blocked||[])];
+          for(const item of gaps)options.failedScenePositions?.add(item.position);
+          options.unresolvedScenes?.splice(0);
+          options.fillReport={rounds,reason:outage.reason,waiting:(left?.retry||[]).map(item=>item.position),blocked:left?.blocked||[]};
+          return;
+        }
+        if(left&&!outage.open)await softenStubborn(left.retry,started);
+        rounds++;
+        const names=left?left.retry.map(item=>item.position):[];
+        const list=names.slice(0,12).join(', ')+(names.length>12?` и ещё ${names.length-12}`:'');
+        for(let rest=FILL_DELAYS[Math.min(stalled,FILL_DELAYS.length-1)];rest>0&&!isPaused();rest-=15000){
+          save();
+          tell(`Без изображения пока ${names.length||'часть'} кадр.${list?' ('+list+')':''} Повторю сам через ${Math.ceil(rest/1000)} сек.`+
+            (outage.reason?' Ответ Flow: '+outage.reason.slice(0,160):''));
+          await sleep(Math.min(15000,rest));
+        }
+        if(isPaused()||currentRestriction())return;
+        // After an outage two frames test the water before the full stream.
+        outage.probe=outage.open||outage.probe;outage.open=false;outage.streak=0;
+        started=Date.now();
+        options.failedScenePositions?.clear();options.continuityWaiting?.clear();
+        await attempt(async()=>{if(left)await releaseLostAttempts(left.retry);await runScenesOnce();});
       }
     };
     if(Array.isArray(options.generationIds)){
@@ -3000,6 +3156,8 @@
    const capabilities=!animationsOnly&&batchStage!=='portraits'&&!generationIds&&!directLayers
      ?await queueApi('GET','/api/editorial-capabilities'):{};
    const parkUnconfirmed=capabilities.flow_unknown_frame_recovery===true;
+   // An older server cannot free lost attempts; keep the previous behaviour there.
+   const fillMissing=parkUnconfirmed&&capabilities.flow_release_lost===true;
    const failedScenePositions=new Set(),continuityWaiting=new Set(),readRequests=new Set();
    const retrieveSavedImageFn=job=>{
     if(readRequests.has(job.requestId))return null;
@@ -3009,7 +3167,7 @@
    tell('Проверяю сохранённые результаты…');
    const unresolvedScenes=!animationsOnly&&batchStage!=='portraits'
      ?await recoverSceneTasks({state,sceneIds,generationIds,save,tell,api,uploadSavedFn:uploadSaved,
-       parkUnknownAdmission:capabilities.park_unknown_flow_admission===true,parkUnconfirmed,
+       parkUnknownAdmission:capabilities.park_unknown_flow_admission===true,parkUnconfirmed,fillMissing,
        retrieveSavedImageFn,retrieveImageBatchFn:capabilitiesForRecovery(),isPaused:()=>pauseRequested}):[];
    if(unresolvedScenes.length)tell(`Сохранены неподтверждённые запросы кадров ${unresolvedScenes.map(s=>s.position||s.id).join(', ')}. Продолжаю остальные кадры.`);
    // A cached rejected image from an earlier browser session must be discarded.
@@ -3029,8 +3187,8 @@
     Object.assign(sceneTaskState(state,{scene_id:job.id,revision:job.scene_revision}).task,{job,result:null,error:null});
     state.job=null;save();
    }
-    const referenceSummary=!animationsOnly&&!directLayers?await processBridgeQueue({
-      project_id,unresolvedScenes,parkUnconfirmed,failedScenePositions,continuityWaiting,
+    const queueOptions={
+      project_id,fillMissing,unresolvedScenes,parkUnconfirmed,failedScenePositions,continuityWaiting,
       sceneIds,
       generationIds,
       batchStage,
@@ -3053,7 +3211,8 @@
       retrieveImageBatchFn:capabilitiesForRecovery(),
       confirmProgress,
       isPaused: () => pauseRequested
-    }):null;
+    };
+    const referenceSummary=!animationsOnly&&!directLayers?await processBridgeQueue(queueOptions):null;
    let layerSummary=null;
    if(!pauseRequested&&foregroundPairs)layerSummary=await processForegroundLayers({
     projectId:project_id,expectedRevision:montageRevision,state,save,tell,api,generate,direct:directLayers,isPaused:()=>pauseRequested
@@ -3281,6 +3440,12 @@
     else if(unresolvedVideos.length)tell(`Остальные выбранные видео обработаны. Неподтверждённых попыток: ${unresolvedVideos.length} (кадры ${unresolvedVideos.map(t=>t.position||t.scene_id).join(', ')}). Мост проверит их при следующем запуске.`);
     else if(continuityWaiting.size){
      tell('Ждут предыдущих изображений кадры: '+[...continuityWaiting].sort((a,b)=>a-b).join(', ')+'. Готовые кадры сохранены.');
+    }
+    else if(queueOptions.fillReport&&failedScenePositions.size){
+     const {waiting,blocked,reason,rounds}=queueOptions.fillReport;
+     tell((waiting.length?`Flow не отдал кадры ${waiting.join(', ')} после ${rounds} повторов.${reason?' Последний ответ: '+reason.slice(0,200)+'.':''} Нажмите «ФФ: старт / продолжить» — попытки начнутся заново. `:'')+
+      (blocked.length?'Без правки не создать: '+blocked.map(item=>`кадр ${item.position} (${item.reason.slice(0,120)})`).join('; ')+'. ':'')+
+      'Готовые изображения сохранены.');
     }
     else if(unresolvedScenes.length||failedScenePositions.size){
      const missing=new Set([...failedScenePositions,...unresolvedScenes.map(s=>s.position||s.id)]);

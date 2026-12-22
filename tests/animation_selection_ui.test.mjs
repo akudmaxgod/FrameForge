@@ -94,6 +94,19 @@ test('a stopped Flow bridge offers continuation without marking queued clips rea
   assert.equal(await page.getByTestId('animation-completion').count(),0);
   await page.getByTestId('animation-interrupted-resume').click();assert.deepEqual(commands[0].scene_ids,[source.scenes[0].id]);
 });
+test('a hidden stop notice stays hidden until Flow runs and stops again',{timeout:60000},async t=>{
+  const f=await fixture();t.after(()=>f.child.kill());const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});t.after(()=>browser.close());
+  const source=await (await fetch(f.url+'/api/projects/'+f.pid)).json(),page=await browser.newPage();let running=false;
+  await page.route(f.url+'/api/projects/'+f.pid,async route=>{const p=structuredClone(source);p.scenes[0].data.animation={selected_engine:'omni_flash',status:'queued_omni'};await route.fulfill({json:p});});
+  await page.route('**/api/settings',async route=>{const settings=await (await route.fetch()).json();settings.image_backend='flow';await route.fulfill({json:settings});});
+  await page.route('**/api/bridge/v1/status',route=>route.fulfill({json:{connected:true,running,project_id:f.pid,status:running?'Работает':'ФФ недоступен: Таймаут ответа ФФ.'}}));
+  const box=page.getByTestId('animation-interrupted'),nextStatus=()=>page.waitForResponse('**/api/bridge/v1/status');
+  await page.goto(f.url);await page.locator('#project-select').selectOption(f.pid);await box.waitFor({timeout:15000});
+  await page.getByTestId('animation-interrupted-hide').click();
+  await nextStatus();await nextStatus();await page.waitForTimeout(300);assert.equal(await box.count(),0);
+  running=true;await nextStatus();await nextStatus();await page.waitForTimeout(300);running=false;
+  await box.waitFor({timeout:15000});
+});
 test('cloud model picker keeps choices, persists Veo, and scopes Flow commands',{timeout:90000},async t=>{
   const f=await fixture();t.after(()=>f.child.kill());const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});t.after(()=>browser.close());
   const page=await browser.newPage({viewport:{width:1500,height:1050}}),errors=[];page.on('pageerror',e=>errors.push(e.message));

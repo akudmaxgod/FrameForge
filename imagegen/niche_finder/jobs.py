@@ -8,6 +8,7 @@ from urllib.request import Request, urlopen
 
 from ..db import dump, now, uid
 from ..domain import DomainError
+from .microniches import make_scout
 from .verdict import make_judge
 from .niche_finder import SEED_KEYWORDS, YouTubeAPI, analyze, suggest_queries, write_xlsx
 
@@ -36,7 +37,8 @@ class NicheJobs:
                          ('Поиск прерван перезапуском Mirage.', now()))
 
     def _analyze(self, words, options, key, progress, check):
-        return analyze(words, options, key, progress, check, judge=make_judge(self.service))
+        return analyze(words, options, key, progress, check, judge=make_judge(self.service),
+                       scout=make_scout(self.service))
 
     def configured(self):
         key = self.service.settings().get('niche_api_key', '')
@@ -230,6 +232,7 @@ class NicheJobs:
     def _summary(sheets):
         sources = sorted({row.get('Данные') for row in sheets.get('Все каналы', []) if row.get('Данные')})
         return {'take': [row['Ниша (запрос)'] for row in sheets.get('Ниши', []) if row.get('Вердикт') == 'БРАТЬ'],
+                'micro': [row['Микрониша'] for row in sheets.get('Микрониши', [])],
                 'fresh': len(sheets.get('Свежие растущие', [])), 'hits': len(sheets.get('Выстрелившие видео', [])),
                 'sources': sources}
 

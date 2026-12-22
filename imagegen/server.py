@@ -359,7 +359,7 @@ class Application:
             owner=service.db.one('SELECT project_id FROM '+parts[1]+' WHERE id=?',(parts[2],))
             if owner:service.project(owner['project_id'])
         if method == 'GET' and path == '/api/editorial-capabilities':
-            return {'version': 2, 'scoped_scene_batches': True, 'park_unknown_flow_admission': True, 'science_recovery': True, 'bridge_version': '0.1.111', 'flow_unknown_frame_recovery': True}
+            return {'version': 2, 'scoped_scene_batches': True, 'park_unknown_flow_admission': True, 'science_recovery': True, 'bridge_version': '0.1.111', 'flow_unknown_frame_recovery': True, 'flow_release_lost': True}
         if method == 'GET' and path == '/api/session':
             return {'token': self.token}
         if parts==['api','deepseek','approvals'] and method=='GET':
@@ -803,6 +803,9 @@ class Application:
             if project_id != service.active_project_id:
                 raise DomainError('Открыт другой проект FrameForge.', 409)
             return {'allowed': FlowAdmission(service).authorize_missing_recovery_retry(project_id, scene_id, request_id)}
+        if path == '/api/bridge/v1/admission/release-lost' and method == 'POST':
+            from .flow_admission import FlowAdmission
+            return FlowAdmission(service).release_lost(data.get('project_id'),data.get('scene_id'),data.get('request_ids'))
         if path == '/api/bridge/v1/admission/failure' and method == 'POST':
             from .flow_admission import FlowAdmission
             return FlowAdmission(service).fail(data.get('scene_id'),data.get('request_id'),data.get('code'))

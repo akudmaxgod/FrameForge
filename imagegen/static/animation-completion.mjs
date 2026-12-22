@@ -5,7 +5,8 @@ export function beginAnimationRun(previous,scenes,{replaceAssets=false}={}){
     targets.set(scene.id,{scene_id:scene.id,position:scene.position,previous_asset_id:replaceAssets?scene.video_asset_id:null});
     delete failures[scene.id];
   }
-  return {id:Date.now()+':'+Math.random().toString(36).slice(2),targets:[...targets.values()],failures,finished:false,notified:false,dismissed:false};
+  return {id:Date.now()+':'+Math.random().toString(36).slice(2),targets:[...targets.values()],failures,finished:false,notified:false,dismissed:false,
+    interruptHidden:Boolean(previous&&!previous.finished&&previous.interruptHidden)};
 }
 
 export function animationRunProgress(run,scenes){
