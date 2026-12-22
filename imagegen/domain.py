@@ -1,6 +1,7 @@
 """Validation, immutable input snapshots and prompt construction."""
 from dataclasses import dataclass, field
 import difflib
+import functools
 import hashlib
 import json
 import re
@@ -1893,7 +1894,12 @@ _INLINE_DOMAIN_ATTRIBUTION = re.compile(
 
 def story_segments(story):
     """Return exact, nonempty narrative spans without source-attribution lines."""
-    text = str(story or '')
+    return list(_story_segments(str(story or '')))
+
+
+@functools.lru_cache(maxsize=8)
+def _story_segments(text):
+    # Preflight asks for the same story once per scene.
     lines = text.splitlines()
     heading_index = next((index for index, line in enumerate(lines)
                           if _STORY_SECTION_HEADING.match(line)), None)
@@ -1917,7 +1923,7 @@ def story_segments(story):
             segment = segment[split:].strip()
         if segment:
             segments.append(segment)
-    return segments
+    return tuple(segments)
 
 
 _DASH_RE = re.compile(r'[\u2010-\u2015\u2212\ufe58\ufe63\uff0d]|\-{2,}')

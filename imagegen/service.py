@@ -1241,6 +1241,11 @@ class Service:
         return project
 
     def detail(self, project_id, *, for_prompts=False, references_only=False, _with_episode=False):
+        with self.db.shared_reads():
+            return self._build_detail(project_id, for_prompts=for_prompts, references_only=references_only,
+                                      _with_episode=_with_episode)
+
+    def _build_detail(self, project_id, *, for_prompts, references_only, _with_episode):
         result = self.project(project_id)
         result['scene_continuity_supported'] = result.get('visual_format') != 'science_atlas'
         result['cast_bible'] = json.loads(result.get('cast_bible') or '{}')
@@ -5472,14 +5477,16 @@ class Service:
         # narrative/source audit of all images for each selected frame.
         project = self.project(project_id)
         project['animation_settings'] = json.loads(project.get('animation_settings') or '{}')
-        project['scenes'] = [self.scene(row['id']) for row in self.db.all(
-            'SELECT id FROM scenes WHERE project_id=? ORDER BY position',(project_id,))]
+        # Batches call this once per frame: loading every scene here made each call take seconds.
+        scene_count = self.db.one('SELECT COUNT(*) AS n FROM scenes WHERE project_id=?', (project_id,))['n']
         settings = validate_animation_settings(project.get('animation_settings'))
 
         if settings['plan_mode'] == 'economy' and engine == 'veo_lite':
             veo_count = sum(
-                1 for s in project['scenes']
-                if s['id'] != scene_id and s['data'].get('animation', {}).get('selected_engine') == 'veo_lite'
+                1 for row in self.db.all('''SELECT r.data FROM scenes s JOIN scene_revisions r
+                    ON r.scene_id=s.id AND r.revision=s.current_revision
+                    WHERE s.project_id=? AND s.id<>?''', (project_id, scene_id))
+                if (json.loads(row['data']).get('animation') or {}).get('selected_engine') == 'veo_lite'
             )
             if veo_count >= settings['max_veo_frames']:
                 raise DomainError(
@@ -5495,7 +5502,7 @@ class Service:
             if current_anim.get('status') in ('generating_omni', 'generating_veo'):
                 raise DomainError('Для кадра уже выполняется задание Flow. Его параметры сохранены; дождитесь результата перед изменением.', 409)
         score, reasons, default_camera = score_scene_for_animation(
-            scene['data'], scene['position'], len(project['scenes'])
+            scene['data'], scene['position'], scene_count
         )
 
         current_anim['mode'] = 'manual'

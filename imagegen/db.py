@@ -1,10 +1,14 @@
 """SQLite repositories. Transactions never span provider calls."""
 import json
 import sqlite3
+import threading
 from contextlib import contextmanager, closing
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
+
+
+_shared = threading.local()
 
 
 def uid():
@@ -555,7 +559,27 @@ class Database:
         finally:
             connection.close()
 
+    @contextmanager
+    def shared_reads(self):
+        """Let every all()/one() of this thread reuse one connection inside the block.
+
+        Each statement still reads the latest committed data; only the cost of opening
+        a connection per query disappears (thousands of queries for a large project)."""
+        if getattr(_shared, 'readers', {}).get(id(self)):
+            yield
+            return
+        readers = _shared.__dict__.setdefault('readers', {})
+        connection = readers[id(self)] = self.connect()
+        try:
+            yield
+        finally:
+            readers.pop(id(self), None)
+            connection.close()
+
     def all(self, sql, parameters=()):
+        shared = getattr(_shared, 'readers', {}).get(id(self))
+        if shared is not None:
+            return [dict(row) for row in shared.execute(sql, parameters)]
         connection = self.connect()
         try:
             return [dict(row) for row in connection.execute(sql, parameters)]

@@ -658,9 +658,11 @@ async function refreshFlowBridgeStatus(){
       &&(previous?.running||previous?.status!==flowBridgeStatus.status))void montageView.updateProject(project);
   updateAnimationCompletion();renderAnimationBudget();
 }
+// A huge project takes seconds to assemble; polling it back to back starved 2.5D rendering.
+let autoRefreshAfter=0;
 async function refresh(force=false){
   if(!current||refreshing)return;
-  refreshing=true;const pid=current;
+  refreshing=true;const pid=current,startedAt=Date.now();
   try{
     const next=await api('/projects/'+pid);
     if(current!==pid||olderProjectSnapshot(next,project))return;
@@ -675,7 +677,7 @@ async function refresh(force=false){
       deferredProjectRender=true;
     }
     if(deferredProjectRender&&(force||!editing)){deferredProjectRender=false;render();}
-  }finally{refreshing=false;updateAnimationCompletion();}
+  }finally{refreshing=false;autoRefreshAfter=Date.now()+4*(Date.now()-startedAt);updateAnimationCompletion();}
 }
 async function action(path,data,message='Готово'){const result=await api(path,data);showNotice(message);await refresh(true);return result;}
 
@@ -4584,7 +4586,7 @@ const flowStatusTimer=setInterval(()=>{
   refreshFlowLink().catch(()=>{}).finally(()=>{flowLinkPollRunning=false;});
 },3500);
 const stopPaidPassWatch=watchPaidPassApprovals(api);
-const projectRefreshTimer=setInterval(()=>{const watching=current&&animationRunFor(current)&&!animationRunFor(current).finished;if(current&&!dialog.open&&(watching||!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName)))refresh().catch(error=>{if(!studioClosing)showNotice('Не удалось обновить: '+error.message,true);});},2500);
+const projectRefreshTimer=setInterval(()=>{const watching=current&&animationRunFor(current)&&!animationRunFor(current).finished;if(current&&Date.now()>=autoRefreshAfter&&!dialog.open&&(watching||!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName)))refresh().catch(error=>{if(!studioClosing)showNotice('Не удалось обновить: '+error.message,true);});},2500);
 
 let studioClosing=false;
 const closeStudioButton=document.querySelector('#close-studio-button');
