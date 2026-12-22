@@ -18,6 +18,7 @@
     body:has(#main .montage) .brand-icon{width:30px;height:30px}
   </style>
   <style>.text-settings button,.text-settings a{margin:4px 8px 4px 0}</style>
+  <link rel="stylesheet" href="/niche-finder.css?v=11">
 </head>
 <body>
   <header class="topbar">
@@ -31,30 +32,41 @@
     <div class="project-tools">
       <select id="project-select" aria-label="Открыть проект"></select>
       <button id="new-button" class="icon-button" type="button"><svg class="mirage-ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/mirage-icons.svg?v=1#plus"></use></svg>Новый</button>
-      <button id="projects-button" class="icon-button" type="button"><svg class="mirage-ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/mirage-icons.svg?v=1#grid"></use></svg>Проекты</button>
       <button id="channels-button" class="icon-button" type="button" aria-label="Каналы и стили" data-testid="channels-button" style="display:none;"><svg class="mirage-ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/mirage-icons.svg?v=1#image"></use></svg>Каналы и стили</button>
       <button id="finished-video-button" class="icon-button" type="button">Обработка MP4</button>
-      <button id="settings-button" class="icon-button" type="button" aria-label="Настройки"><svg class="mirage-ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/mirage-icons.svg?v=1#settings"></use></svg></button>
       <button id="close-studio-button" class="icon-button close-studio-button" type="button"><svg class="mirage-ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/mirage-icons.svg?v=1#exit"></use></svg>Закрыть студию</button>
     </div>
   </header>
   <div id="notice" role="status" aria-live="polite"></div>
-  <div class="app-shell">
+  <div class="workspace-layout" data-workspace-mode="stories">
+    <aside id="mode-rail" aria-label="Режимы">
+      <div class="mode-rail-heading"><strong>Режимы</strong><button type="button" data-rail-toggle aria-label="Свернуть или развернуть режимы"><svg class="mirage-ui-icon" aria-hidden="true"><use href="/mirage-icons.svg?v=2#grid"></use></svg></button></div>
+      <label class="mode-rail-picker">Режимы <select aria-label="Выбрать рабочий режим"></select></label>
+      <nav aria-label="Рабочие режимы"></nav>
+      <div class="mode-rail-footer">
+        <button id="projects-button" class="icon-button" type="button" aria-label="Проекты" title="Проекты"><svg class="mirage-ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/mirage-icons.svg?v=1#grid"></use></svg><span>Проекты</span></button>
+        <button id="settings-button" class="icon-button" type="button" aria-label="Настройки" title="Настройки"><svg class="mirage-ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/mirage-icons.svg?v=1#settings"></use></svg><span>Настройки</span></button>
+      </div>
+    </aside>
+  <div class="app-shell" data-mode="stories">
     <aside id="controls" class="control-panel"></aside>
     <div id="preparation-resizer" class="preparation-resizer" role="separator" tabindex="0"
          aria-label="Ширина левой панели" aria-controls="controls" aria-orientation="vertical"
          title="Перетащите границу. Двойной щелчок сбрасывает ширину."><span aria-hidden="true"></span></div>
-    <main id="main"></main>
+    <main id="main" data-mode="stories"></main>
+  </div>
+    <main id="mode-content" hidden></main>
   </div>
   <dialog id="editor" aria-labelledby="editor-title">
     <form method="dialog"><button class="close">Закрыть</button></form>
     <div id="editor-body"></div>
   </dialog>
-  <script type="module" src="/app.js?v=2d-speed-1"></script>
+  <script type="module" src="/app.js?v=mode-shell-8"></script>
   <link rel="stylesheet" href="/montage.css?v=audio-plaque-20261219">
   <link rel="stylesheet" href="/montage-lanes.css?v=montage-tools-20261128">
   <link rel="stylesheet" href="/montage-studio.css?v=1">
   <link rel="stylesheet" href="/mirage-studio.css?v=8">
   <link rel="stylesheet" href="/voice-studio.css?v=voicegen-1">
+  <link rel="stylesheet" href="/mode-shell.css?v=1">
 </body>
 </html>

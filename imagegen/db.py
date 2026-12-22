@@ -285,6 +285,14 @@ CREATE TABLE IF NOT EXISTS voice_jobs(
  srt_path TEXT, duration_ms INTEGER, error TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
  progress INTEGER NOT NULL DEFAULT 0, cancel_requested INTEGER NOT NULL DEFAULT 0, retryable INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS voice_jobs_project ON voice_jobs(project_id,created_at);
+CREATE TABLE IF NOT EXISTS niche_jobs(
+ id TEXT PRIMARY KEY, state TEXT NOT NULL, keywords TEXT NOT NULL, options TEXT NOT NULL,
+ progress INTEGER NOT NULL DEFAULT 0, message TEXT NOT NULL DEFAULT '',
+ created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS niche_job_activity(
+ job_id TEXT PRIMARY KEY REFERENCES niche_jobs(id) ON DELETE CASCADE, activity_json TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS niche_results(
+ job_id TEXT PRIMARY KEY REFERENCES niche_jobs(id) ON DELETE CASCADE, sheets_json TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS voice_selection(
  project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
  asset_id TEXT NOT NULL REFERENCES assets(id) ON DELETE CASCADE);

@@ -1,3 +1,4 @@
+import {mountModeShell} from './mode-shell.mjs?v=2';
 import {mountVoiceStudio} from './voice-studio.mjs?v=voicegen-4';
 import {mirageIcon,setIconLabel} from './mirage-ui-icons.mjs?v=1';
 import {mountPreparationResizer} from './preparation-resizer.mjs?v=1';
@@ -26,6 +27,10 @@ async function buildFullScienceFromStudio(){
 }
 
 const main=document.querySelector('#main'), controls=document.querySelector('#controls');
+mountModeShell(document.querySelector('#mode-rail'),main.parentElement,document.querySelector('#mode-content'),api,{
+  stories:{title:'Истории',icon:'cinema'},
+  niches:{title:'Поиск ниш',icon:'search',load:()=>import('./niche-finder.mjs?v=11')},
+});
 mountPreparationResizer(document.querySelector('#preparation-resizer'));
 const notice=document.querySelector('#notice'), dialog=document.querySelector('#editor');
 const projectSelect=document.querySelector('#project-select');
@@ -194,7 +199,7 @@ async function approveAllSelectedStills(){
 let animationParameterSave=Promise.resolve();
 function saveCameraParameters(path,data,message){
   const pid=current;
-  animationParameterSave=animationParameterSave.catch(()=>{}).then(async()=>{await api(path,data);let next;try{next=await api(`/projects/${pid}`);}catch(error){if(error.status===404&&current===pid){resetDraft();history.replaceState(null,'','/');await listProjects();showNotice('Проект удалён или недоступен. Его можно восстановить из корзины.');return;}throw error;}if(current===pid&&!olderProjectSnapshot(next,project)){project=next;render();if(message)showNotice(message);}});
+  animationParameterSave=animationParameterSave.catch(()=>{}).then(async()=>{await api(path,data);let next;try{next=await api(`/projects/${pid}`);}catch(error){if(error.status===404&&current===pid){resetDraft();replaceProjectURL(null);await listProjects();showNotice('Проект удалён или недоступен. Его можно восстановить из корзины.');return;}throw error;}if(current===pid&&!olderProjectSnapshot(next,project)){project=next;render();if(message)showNotice(message);}});
   return animationParameterSave;
 }
 function animationLocked(scene){return Boolean(scene.video_asset_id||['completed','queued_omni','generating_omni','queued_veo','generating_veo'].includes(scene.data?.animation?.status));}
@@ -553,7 +558,11 @@ async function api(path,data,method=data===undefined?'GET':'POST',retried=false)
   try{
     result=JSON.parse(text);
   }catch(e){
-    if(!response.ok)throw Error(`HTTP ${response.status}: Сервер недоступен или перезагружается`);
+    if(!response.ok){
+      const error=Error('HTTP '+response.status+': Сервер недоступен или перезагружается');
+      error.status=response.status;
+      throw error;
+    }
     throw Error('Некорректный ответ сервера');
   }
   if(!response.ok){
@@ -3907,6 +3916,14 @@ async function settings(){
   voiceKey.input.placeholder=config.voicegen_key_configured?'Ключ сохранён…':'Введите ключ VoiceGen';
   voiceSection.append(el('h3','Озвучка VoiceGen'),voiceKey.box);
   body.append(voiceSection);
+  const nicheSection=el('section',undefined,'text-settings ff-settings-card');
+  const nicheKey=field('Ключ YouTube Data API','');
+  fields.niche_api_key=nicheKey;
+  nicheKey.input.type='password';
+  nicheKey.input.autocomplete='new-password';
+  nicheKey.input.placeholder=config.niche_key_configured?'Ключ сохранён. Оставьте поле пустым, чтобы сохранить его.':'Введите ключ YouTube Data API';
+  nicheSection.append(el('h3','Поиск ниш'),nicheKey.box);
+  body.append(nicheSection);
   body.append(textSection);
 
   const reviewSection=el('div',undefined,'text-settings');
@@ -4019,7 +4036,7 @@ async function settings(){
     };
     for(const[key,item]of Object.entries(fields)){
       if(key==='job_timeout_seconds') data[key]=Number(item.input.value);
-      else if(key==='deepseek_api_key'||key==='google_api_key'||key==='voicegen_api_key'){
+      else if(key==='deepseek_api_key'||key==='google_api_key'||key==='voicegen_api_key'||key==='niche_api_key'){
         if(item.input.value.trim()) data[key]=item.input.value.trim();
       }
       else if(key==='pixabay_api_key'){
@@ -4516,11 +4533,16 @@ window.addEventListener('paste', async (e) => {
 projectSelect.addEventListener('change',async()=>{notice.textContent='';document.querySelector('#animation-completion')?.remove();document.querySelector('#animation-interrupted')?.remove();document.title='Mirage';window.scrollTo({top:0});if(!projectSelect.value){resetDraft();return;}const pid=projectSelect.value;current=pid;project=null;view='studio';try{await activateProject(pid);if(current===pid)await refresh(true);}catch(error){showNotice(error.message,true);}});
 document.querySelector('#new-button').addEventListener('click',resetDraft);
 function promptImportSettings(){const preset=STYLE_PRESETS.find(item=>item.id===selectedPreset);return {style:preset?.prompt||'',mode:selectedMode,aspect_ratio:selectedAspectRatio};}
-function startPromptImport(){return openPromptImport({dialog,api,notice:showNotice,settings:promptImportSettings,onCreated:async created=>{current=created.id;project=created;view='studio';history.replaceState(null,'',`?project=${created.id}`);await listProjects();render();}});}
+function replaceProjectURL(pid){
+  const url=new URL(location.href);
+  if(pid)url.searchParams.set('project',pid);else url.searchParams.delete('project');
+  history.replaceState(null,'',url);
+}
+function startPromptImport(){return openPromptImport({dialog,api,notice:showNotice,settings:promptImportSettings,onCreated:async created=>{current=created.id;project=created;view='studio';replaceProjectURL(created.id);await listProjects();render();}});}
 function manageProjects(initial='projects',confirmId=null){return openProjectManager({api,currentId:current,initial,confirmId,notice:showNotice,
  prepareDelete:async pid=>{if(montageView&&montageProjectId===pid)await montageView.prepareMaintenance();},
- onChange:async change=>{if(change.deleted_id===current){resetDraft();history.replaceState(null,'','/');}await listProjects();},
- onOpen:async pid=>{current=pid;project=null;view='studio';await activateProject(pid);await listProjects();history.replaceState(null,'',`?project=${pid}`);await refresh(true);}
+ onChange:async change=>{if(change.deleted_id===current){resetDraft();replaceProjectURL(null);}await listProjects();},
+ onOpen:async pid=>{current=pid;project=null;view='studio';await activateProject(pid);await listProjects();replaceProjectURL(pid);await refresh(true);}
 });}
 document.querySelector('#projects-button')?.addEventListener('click',()=>manageProjects());
 const channelsBtn=document.querySelector('#channels-button');

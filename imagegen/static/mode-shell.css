@@ -1,0 +1,40 @@
+.workspace-layout {
+  display: grid;
+  grid-template-columns: var(--rail-width, 168px) minmax(0,1fr);
+  min-height: calc(100vh - 60px);
+}
+.workspace-layout.rail-collapsed { --rail-width: 52px; }
+.workspace-layout > [hidden] { display:none !important; }
+#mode-rail {
+  position: sticky; top: 60px; align-self: start;
+  display:flex; flex-direction:column; gap:12px;
+  min-height: calc(100dvh - 60px); padding:12px 8px;
+  background: #19191b; border-right:1px solid #3a3a3c;
+}
+#mode-rail :is(nav, .mode-rail-footer) { display:grid; gap:4px; }
+#mode-rail .mode-rail-footer { margin-top:auto; }
+#mode-rail button {
+  display:flex; align-items:center; justify-content:flex-start; gap:8px;
+  padding:8px; min-height:36px; width:100%;
+  background:transparent; border:1px solid transparent; border-radius:6px; color:#c6c3bd;
+  font:inherit; font-size:13px; text-align:left;
+}
+#mode-rail button:hover { background:#272729; }
+#mode-rail button[aria-current=page] { color:#efba68; background:#272729; border-color:#3a3a3c; }
+#mode-rail button:focus-visible, #mode-rail select:focus-visible { outline:2px solid #efba68; outline-offset:2px; }
+#mode-rail button .mirage-ui-icon { margin:0; width:16px; height:16px; }
+.mode-rail-picker, .rail-collapsed #mode-rail button span, .rail-collapsed #mode-rail strong { display:none; }
+.rail-collapsed #mode-rail button { justify-content:center; padding-inline:0; }
+#mode-rail .mode-rail-heading { display:flex; align-items:center; gap:4px; padding-inline:3px; }
+#mode-rail .mode-rail-heading button { margin-left:auto; width:auto; min-width:28px; justify-content:center; }
+body:has(.workspace-layout[data-workspace-mode=niches]) .topbar .steps { display:none; }
+#mode-content { min-width:0; padding:clamp(16px,3vw,32px); }
+@media (max-width:899px) {
+  .workspace-layout,.workspace-layout.rail-collapsed { display:block; }
+  #mode-rail { position:static; min-height:0; flex-direction:row; align-items:center; flex-wrap:wrap; border-right:0; border-bottom:1px solid #3a3a3c; }
+  #mode-rail .mode-rail-heading,#mode-rail nav { display:none; }
+  #mode-rail .mode-rail-footer { display:flex; margin:0 0 0 auto; }
+  #mode-rail .mode-rail-footer button { width:auto; padding-inline:6px; }
+  .mode-rail-picker { display:block; }
+  .mode-rail-picker select { padding:6px; color:#efeeea; background:#272729; border:1px solid #3a3a3c; border-radius:6px; }
+}

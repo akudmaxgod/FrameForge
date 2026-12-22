@@ -150,6 +150,8 @@ def public_settings(settings, root=None):
     result = dict(settings)
     result['deepseek_api_key'] = ''
     result['voicegen_api_key'] = ''
+    result['niche_api_key'] = ''
+    result['niche_key_configured'] = bool(settings.get('niche_api_key'))
     result['voicegen_key_configured'] = bool((settings.get('voicegen_api_key') or os.environ.get('VOICEGEN_API_KEY', '')).strip())
     result['google_api_key'] = ''
     result['deepseek_key_configured'] = deepseek_key_configured
@@ -173,6 +175,7 @@ class Service:
         self.root.mkdir(parents=True, exist_ok=True)
         self.db = Database(self.root / 'app.sqlite')
         self.config_path = self.root / 'settings.json'
+        self._settings_write_lock = _threading.Lock()
         from .flow_manifest_cache import ManifestCache
         self._flow_manifest = ManifestCache()
         from .editing import Editing
@@ -441,6 +444,7 @@ class Service:
                     'text_backend': 'deepseek',
                     'deepseek_api_key': os.environ.get('DEEPSEEK_API_KEY', ''),
                     'deepseek_model': 'deepseek-flash',
+                    'niche_api_key': '',
                     'voicegen_api_key': os.environ.get('VOICEGEN_API_KEY', ''),
                     'unet': 'flux-2-klein-4b-Q4_K_M.gguf', 'clip': 'Qwen3-4B-Q4_K_M.gguf',
                     'vae': 'flux2-klein-vae.safetensors', 'width': 1024, 'height': 576,
@@ -487,7 +491,25 @@ class Service:
             return settings
         return defaults
 
+    def set_niche_api_key(self, key):
+        with self._settings_write_lock:
+            current = json.loads(self.config_path.read_text(encoding='utf-8')) if self.config_path.exists() else {}
+            if key:
+                current['niche_api_key'] = key
+            else:
+                current.pop('niche_api_key', None)
+            self._write_settings(current)
+
+    def _write_settings(self, settings):
+        temporary = self.config_path.with_suffix('.tmp')
+        temporary.write_text(dump(settings), encoding='utf-8')
+        temporary.replace(self.config_path)
+
     def save_settings(self, values):
+        with self._settings_write_lock:
+            return self._save_settings(values)
+
+    def _save_settings(self, values):
         from .providers import JsonHTTP
         if self.db.one("SELECT id FROM generations WHERE state IN ('preparing','submitted','running','saving','reconciling')"):
             raise DomainError('Нельзя менять backend во время активной генерации.', 409)
@@ -497,6 +519,12 @@ class Service:
         values = dict(values)
         if 'deepseek_api_key' in values and not values['deepseek_api_key']:
             values.pop('deepseek_api_key')
+        if 'niche_api_key' in values:
+            key = values.pop('niche_api_key')
+            if not isinstance(key, str) or len(key)>2000:
+                raise DomainError('Некорректный ключ YouTube Data API.')
+            if key.strip():
+                values['niche_api_key'] = key.strip()
         if 'voicegen_api_key' in values:
             key = values.pop('voicegen_api_key')
             if not isinstance(key, str):
@@ -556,9 +584,7 @@ class Service:
                          'nvidia_groq_assist', 'story_analyzer_version', 'v3_semantic_first', 'v3_two_layer_audit',
                          'v3_two_layer_audit_mode', 'text_url', 'text_model'}
         clean_settings = {k: v for k, v in settings.items() if k not in obsolete_keys}
-        temporary = self.config_path.with_suffix('.tmp')
-        temporary.write_text(dump(clean_settings), encoding='utf-8')
-        temporary.replace(self.config_path)
+        self._write_settings(clean_settings)
         from .real_people import set_enabled
         set_enabled(settings.get('real_people_enabled'))
         return settings
@@ -1678,6 +1704,7 @@ class Service:
     def profile(self):
         settings = self.settings()
         settings.pop('voicegen_api_key', None)
+        settings.pop('niche_api_key', None)
         if not all(settings.get(key) for key in ('unet', 'clip', 'vae')):
             raise DomainError('Сначала выберите установленные модели в настройках.', 409)
         return settings
@@ -6370,8 +6397,3 @@ class Service:
             'duration': assemble_res['duration'],
             'clips_count': len(clip_paths)
         }
-
-
-
-
-
