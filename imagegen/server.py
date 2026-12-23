@@ -1,5 +1,6 @@
 """Loopback-only HTTP adapter. No internet-facing deployment is supported."""
 import json
+import re
 import logging
 import mimetypes
 import secrets
@@ -89,12 +90,24 @@ def download_disposition(project, suffix='.mp4'):
 
 import base64
 
+def hostname_of(host):
+    return re.sub(r':\d{1,5}$', '', host.lower())
+
+
+def trusted_origin(origin, local_hosts):
+    """The page itself, Google Flow or a browser extension; never a look-alike or a sandboxed page."""
+    return (origin in {'http://' + value for value in local_hosts} or origin == 'https://flow.google.com'
+            or origin.startswith(('chrome-extension://', 'moz-extension://')))
+
+
 def local_animation_request(service, path, data):
     """True for POST /api/projects/<id>/animation/generate or regenerate-local naming only local 2.5D (ken_burns) scenes."""
     parts = path.strip('/').split('/')
     if len(parts) != 5 or parts[:2] != ['api', 'projects'] or parts[3] != 'animation' or parts[4] not in ('generate', 'regenerate-local'):
         return False
     ids = (data or {}).get('scene_ids') if isinstance(data, dict) else None
+    if ids and data.get('engine') is not None:  # The request itself moves these frames to a Flow model.
+        return False
     if not isinstance(ids, list) or not ids or not all(isinstance(i, str) for i in ids):
         return False
     try:
@@ -167,7 +180,12 @@ class Application:
         self.flow_link_candidate = None
         self.flow_link_auto = None
         self.flow_bridge_v1_lock = threading.Lock()
-        self.flow_bridge_v1 = {'last_seen': 0, 'project_id': None, 'flow_project_id': None, 'status': '', 'running': False, 'adapter_connected': False, 'adapter_instance_id': None, 'script_version': None, 'scoped_scene_start': False, 'command': None, 'last_ack_command_id': None, 'last_ack_at': 0}
+        from .flow_queue import FlowQueue, blank_lane
+        self.flow_bridge_v1 = blank_lane()
+        # Other Flow accounts by their Flow project: used while several projects are generated at once.
+        self.flow_bridge_extra = {}
+        self.flow_queue = FlowQueue(self.service)
+        self.flow_queue.restore(self)
         self.flow_bridge = {
             'last_seen': 0.0,
             'status': 'Ожидание подключения Google Flow...',
@@ -194,6 +212,40 @@ class Application:
                 self.updates = Updates(self.app_root)
             return self.updates
 
+    def flow_queue_route(self, method, path, data):
+        """Projects waiting for a Flow account: list, add, reorder, pause."""
+        queue, service = self.flow_queue, self.service
+        if method == 'POST' and path == '/api/flow-queue/add':
+            ids = data.get('project_ids')
+            if not isinstance(ids, list) or not 1 <= len(ids) <= 100 or not all(isinstance(item, str) for item in ids):
+                raise DomainError('Выберите проекты для очереди.', 400)
+            for project_id in ids:
+                service.project(project_id)
+            with self.flow_bridge_v1_lock:
+                queue.add(self, list(dict.fromkeys(ids)))
+                queue.page_until = time.time() + 5
+        elif method == 'POST' and path == '/api/flow-queue/act':
+            with self.flow_bridge_v1_lock:
+                queue.act(self, data.get('action'), data.get('id'))
+                if data.get('action') in ('resume', 'continue'):
+                    queue.page_until = time.time() + 5
+        elif method == 'POST' and path == '/api/flow-queue/open':
+            opened, failed = data.get('opened', []), data.get('failed', [])
+            if not all(isinstance(roles, list) and all(isinstance(role, str) for role in roles) for roles in (opened, failed)):
+                raise DomainError('Некорректный список вкладок.', 400)
+            settings = service.settings()
+            with self.flow_bridge_v1_lock:
+                now = time.time()
+                queue.tick(self, settings, now)
+                result = queue.open_from_page(self, settings, now, opened, failed)
+                return {**queue.view(self, settings, now), 'open': result}
+        elif method != 'GET' or path != '/api/flow-queue':
+            raise DomainError('Не найдено.', 404)
+        settings = service.settings()
+        with self.flow_bridge_v1_lock:
+            queue.tick(self, settings, time.time())
+            return queue.view(self, settings, time.time())
+
     def update_busy(self):
         process = getattr(self, 'component_install', None)
         if process is not None and process.poll() is None:
@@ -208,12 +260,13 @@ class Application:
         if self.montage_voice_fit.running:
             return 'подгонка озвучки'
         with self.flow_bridge_v1_lock:
-            bridge = self.flow_bridge_v1
-            if bridge['command'] or (
-                time.time() - bridge['last_seen'] < BRIDGE_ADAPTER_TTL and
-                (bridge['running'] or bridge.get('active_image_requests') or bridge.get('active_import_requests'))
-            ):
-                return 'очередь Google Flow'
+            from .flow_queue import all_lanes
+            for bridge in all_lanes(self):
+                if (bridge['command'] or (
+                    time.time() - bridge['last_seen'] < BRIDGE_ADAPTER_TTL and
+                    (bridge['running'] or bridge.get('active_image_requests') or bridge.get('active_import_requests'))
+                )):
+                    return 'очередь Google Flow'
         return None
 
     def dispatch(self, method, path, data, query_params=None, client=None):
@@ -467,10 +520,55 @@ class Application:
             return {'status': 'ok', 'received': True}
 
 
-        if path == '/api/bridge/v1/status' and method == 'GET':
+        if path.startswith('/api/flow-queue'):
+            return self.flow_queue_route(method, path, data or {})
+        if path == '/api/activity' and method == 'GET':
+            from .activity import snapshot
+            return snapshot(self, service, time.time())
+        if path == '/api/bridge/v1/failover' and method == 'POST':
+            from .flow_accounts import hand_over
+            from .flow_queue import hand_to_queue, lanes, project_on
+            settings = service.settings()
             with self.flow_bridge_v1_lock:
-                bridge = self.flow_bridge_v1.copy()
+                if len(lanes(self, settings)) > 1:
+                    result = hand_to_queue(self, settings, data or {}, time.time())
+                else:
+                    bridge = self.flow_bridge_v1
+                    bound = project_on(bridge) if bridge.get('assigned') or bridge.get('own_project') else None
+                    result = hand_over(bridge, settings, data or {},
+                                       bound or getattr(service, 'active_project_id', None), time.time())
+                if result.get('open_url'):
+                    from .flow_accounts import project_of
+                    self.flow_queue.note_opened(project_of(result['open_url']), time.time())
+            log.info('Flow account handover: %s', dump({k: v for k, v in result.items() if k != 'open_url'}))
+            return result
+        if path == '/api/bridge/v1/beat' and method == 'GET':
+            # A clock for bridge tabs the browser has slowed down in the background.
+            time.sleep(1)
+            return {'ok': True}
+        if path == '/api/bridge/v1/status' and method == 'GET':
+            from .flow_accounts import describe, links, role_of
+            from .flow_queue import lane_of_project, lanes, project_on
+            settings = service.settings()
+            with self.flow_bridge_v1_lock:
+                accounts = describe(self.flow_bridge_v1, settings, time.time())
+                every = lanes(self, settings)
+                if len(every) > 1:
+                    at_work = {role_of(settings, lane.get('key')) for lane in every if project_on(lane)}
+                    for item in accounts:
+                        item['active'] = item['role'] in at_work
+                bridge = lane_of_project(self, getattr(service, 'active_project_id', None))
+                if client == 'google-flow' and query_params and query_params.get('adapter'):
+                    # A tab asks about its own account, not about the open project.
+                    bridge = next((lane for lane in lanes(self, settings)
+                                   if lane['adapter_instance_id'] == query_params['adapter'][0]), bridge)
+                bridge = bridge.copy()
+                bound_project = project_on(bridge)
+                role = role_of(settings, bridge.get('key') or (bridge['flow_project_id'] if len(every) == 1 else None))
             return {
+                'accounts': accounts,
+                'account': next((item['name'] for item in accounts if item['role'] == role and len(links(settings)) > 1), ''),
+                'bound_project_id': bound_project,
                 'connected': time.time() - bridge['last_seen'] < BRIDGE_ADAPTER_TTL and bridge['adapter_connected'],
                 'project_id': bridge['project_id'],
                 'flow_project_id': bridge['flow_project_id'],
@@ -504,14 +602,37 @@ class Application:
                 raise DomainError('Некорректный проект моста.', 400)
             if adapter_instance_id is not None and (not isinstance(adapter_instance_id, str) or len(adapter_instance_id) > 100):
                 raise DomainError('Некорректный экземпляр моста.', 400)
+            from .flow_accounts import NAMES, may_adopt, note_tab, role_of, take_back, user_chose
+            from .flow_queue import lane_of_flow, lanes
+            pace = service.settings()
+            queue = getattr(self, 'flow_queue', None)
             with self.flow_bridge_v1_lock:
-                bridge = self.flow_bridge_v1
+                registry = self.flow_bridge_v1
+                bridge = lane_of_flow(self, pace, flow_project_id)
+                several = len(lanes(self, pace)) > 1
                 adapter_connected = bool(data.get('adapter_connected'))
                 # A Flow project can be open in several tabs.  The user selects
                 # the live adapter through “Проверить связь”; only that tab can
                 # consume commands.  A legacy script has no instance id and is
                 # deliberately unable to replace an explicitly selected adapter.
                 current_id = adapter_instance_id or f'legacy:{flow_project_id}'
+                account = data.get('account_index')
+                account = account if type(account) is int and 0 <= account < 100 else None
+                note_tab(registry, current_id, flow_project_id, adapter_connected, time.time(), account,
+                         data.get('can_open_tabs') is True, data.get('running') is True)
+                if not several:
+                    take_back(bridge, current_id, time.time())
+                may_take = several or may_adopt(bridge, pace, current_id, flow_project_id, time.time())
+                if (data.get('own_project') is True and adapter_connected and adapter_instance_id
+                        and bridge['adapter_instance_id'] not in (None, current_id)
+                        and bridge['flow_project_id'] == flow_project_id and not bridge['running']
+                        and not bridge.get('active_image_requests') and not bridge.get('active_import_requests')
+                        and not bridge.get('provider_hold') and time.time() - bridge['last_seen'] >= 10
+                        and not (bridge['command'] and bridge.get('delivered') == bridge['command']['id']
+                                 and time.time() - bridge.get('delivered_at', 0) < BRIDGE_ADAPTER_TTL)):
+                    # The same Flow project was reloaded or reopened while idle. A command the
+                    # old tab may already have read is left to it: two tabs must not start one project.
+                    bridge['adapter_instance_id'] = None
                 current_is_live = (bridge['adapter_connected']
                                    and time.time() - bridge['last_seen'] < BRIDGE_ADAPTER_TTL)
                 command = bridge['command']
@@ -523,7 +644,8 @@ class Application:
                         draining = bridge['running'] or bridge.get('active_image_requests') or command
                         if draining:
                             other_project = (bridge['project_id'] != project_id or
-                                             project_id != getattr(service, 'active_project_id', None))
+                                             project_id != getattr(service, 'active_project_id', None)
+                                             and (bridge.get('assigned') or {}).get('project_id') != project_id)
                             if other_project and data.get('force_claim'):
                                 # The user confirmed in this tab that the old one is gone:
                                 # drop its lease instead of waiting for it to drain.
@@ -544,10 +666,13 @@ class Application:
                             return {'command': None, 'owns_adapter': False, 'handoff_pending': True,
                                     'takeover_available': True}
                     bridge['adapter_instance_id'] = adapter_instance_id
-                elif (bridge['adapter_instance_id'] is None or time.time() - bridge['last_seen'] >= BRIDGE_ADAPTER_TTL) and adapter_connected:
+                    user_chose(registry, flow_project_id)
+                    if queue is not None:
+                        queue.remember_home(project_id, flow_project_id)
+                elif may_take and (bridge['adapter_instance_id'] is None or time.time() - bridge['last_seen'] >= BRIDGE_ADAPTER_TTL) and adapter_connected:
                     bridge['adapter_instance_id'] = adapter_instance_id or f'legacy:{flow_project_id}'
                 owns_adapter = adapter_connected and bridge['adapter_instance_id'] == current_id
-                if owns_adapter or bridge['adapter_instance_id'] is None or time.time() - bridge['last_seen'] >= BRIDGE_ADAPTER_TTL:
+                if owns_adapter or may_take and (bridge['adapter_instance_id'] is None or time.time() - bridge['last_seen'] >= BRIDGE_ADAPTER_TTL):
                     if owns_adapter and bridge.get('animation_scope_started') and not data.get('running'):
                         bridge['animation_scene_ids'] = None
                         bridge['animation_scope_started'] = False
@@ -561,6 +686,14 @@ class Application:
                                   reference_casting=data.get('reference_casting') is True)
                     bridge['character_casting']=data.get('character_casting') is True
                     bridge['provider_hold']=data.get('provider_hold') is True
+                    # The tab keeps its own project whatever is open in Mirage.
+                    bridge['own_project']=data.get('own_project') is True
+                    bridge['account_index']=account
+                    bridge['will_resume']=data.get('will_resume') is True
+                    if data.get('running') is True:
+                        bridge['last_running']=project_id
+                        if queue is not None:
+                            queue.remember_home(project_id, flow_project_id)
                     bridge['quota_admission']=data.get('quota_admission') is True
                     bridge['images_only']=data.get('images_only') is True
                     bridge['animations_only']=data.get('animations_only') is True
@@ -578,7 +711,7 @@ class Application:
                     imports=data.get('active_import_requests',0)
                     bridge['active_import_requests']=min(MAX_FLOW_IMAGE_CONCURRENCY,max(0,imports)) if type(imports) is int else 0
                 command = bridge['command'] if owns_adapter else None
-                acknowledged = False
+                acknowledged, open_url = False, None
                 if command and data.get('ack_command_id') == command['id']:
                     bridge['last_ack_command_id'] = command['id']
                     bridge['last_ack_at'] = time.time()
@@ -603,15 +736,30 @@ class Application:
                                     command['generation_ids'] = ids
                                     deferred.remove(item)
                             break
+                if queue is not None:
+                    try:
+                        queue.tick(self, pace, time.time())
+                    except Exception:
+                        log.exception('Flow project queue failed to advance')
+                    if owns_adapter and not acknowledged:
+                        command = bridge['command']
+                    if data.get('can_open_tabs') is True and adapter_connected:
+                        open_url = queue.open_from_tab(self, pace, current_id, time.time())
+                if command:
+                    bridge.update(delivered=command['id'], delivered_at=time.time())
                 # These versions cleared an unresolved attempt before resuming
                 # a provider hold. Wait for the bridge that keeps its record.
                 old_hold = bridge.get('provider_hold') and bridge['script_version'] in ('0.1.107', '0.1.108')
                 if owns_adapter and old_hold:
                     bridge['status'] = 'Для продолжения после проверки Flow обновите мост до 0.1.109.'
-                pace = service.settings()
+                title = service.db.one('SELECT title FROM projects WHERE id=?', (project_id,))
                 return {'command': command, 'owns_adapter': owns_adapter and not old_hold,
+                        **({'open_url': open_url} if open_url else {}),
+                        'project_title': (title or {}).get('title') or '',
+                        'account_name': NAMES[role_of(pace, flow_project_id)] if several else '',
                         'image_concurrency_limit': min(MAX_FLOW_IMAGE_CONCURRENCY,
                                                        int(pace.get('flow_image_concurrency') or MAX_FLOW_IMAGE_CONCURRENCY)),
+                        'video_concurrency_limit': int(pace.get('flow_video_concurrency') or 5),
                         'batch_pause_seconds': int(pace.get('flow_batch_pause_seconds') or 0),
                         'long_pause_every': int(pace.get('flow_long_pause_every') or 0),
                         'long_pause_seconds': int(pace.get('flow_long_pause_seconds') or 0)}
@@ -715,8 +863,17 @@ class Application:
             active = getattr(service, 'active_project_id', None)
             if project_id != active:
                 raise DomainError('Откройте выбранный проект ФФ перед проверкой моста.', 409)
+            from .flow_queue import lane_of_project, lane_refusal, leave_spent_account, return_home
             with self.flow_bridge_v1_lock:
-                bridge = self.flow_bridge_v1
+                bridge = lane_of_project(self, project_id, work='video' if animations_only else 'image')
+                refusal = action != 'pause' and lane_refusal(self, bridge, project_id)
+                if refusal:
+                    raise DomainError(refusal, 409)
+                if action == 'start':
+                    return_home(self, bridge, project_id, time.time())
+                    if animations_only:
+                        leave_spent_account(self, bridge, time.time())
+                        self.flow_queue.clips.pop(project_id, None)  # This start replaces the waiting one.
                 unavailable = (time.time() - bridge['last_seen'] >= BRIDGE_ADAPTER_TTL or not bridge['adapter_connected'] or not bridge['adapter_instance_id'])
                 if unavailable:
                     raise DomainError('Мост Flow не подключён. Откройте FrameForge Bridge и дождитесь подключения.', 409)
@@ -789,6 +946,8 @@ class Application:
                 if bridge['command'] and bridge['command'].get('reference_batch'):
                     bridge.setdefault('deferred_reference_batches', []).insert(0, bridge['command'])
                 bridge['command'] = command
+                if bridge.get('last_running') != project_id:
+                    bridge['last_running'] = None
                 if action == 'start':
                     bridge['animation_scene_ids'] = scene_ids
                     bridge['animation_scope_started'] = False
@@ -800,7 +959,10 @@ class Application:
             project_id, scene_id, request_id = (data.get(key) for key in ('project_id', 'scene_id', 'request_id'))
             if not all(isinstance(value, str) and value for value in (project_id, scene_id, request_id)):
                 raise DomainError('Некорректный запрос на повтор кадра.', 400)
-            if project_id != service.active_project_id:
+            from .flow_queue import lanes, project_on
+            with self.flow_bridge_v1_lock:
+                bound = {project_on(lane) for lane in lanes(self)}
+            if project_id != service.active_project_id and project_id not in bound:
                 raise DomainError('Открыт другой проект FrameForge.', 409)
             return {'allowed': FlowAdmission(service).authorize_missing_recovery_retry(project_id, scene_id, request_id)}
         if path == '/api/bridge/v1/admission/release-lost' and method == 'POST':
@@ -813,8 +975,12 @@ class Application:
             from .flow_admission import FlowAdmission, DEFAULT_FLOW_IMAGE_CONCURRENCY
             adapter_project = None
             concurrency = DEFAULT_FLOW_IMAGE_CONCURRENCY
+            from .flow_queue import lanes
+            owner = service.db.one('SELECT project_id FROM scenes WHERE id=?', (data.get('scene_id'),)) if isinstance(data.get('scene_id'), str) else None
             with self.flow_bridge_v1_lock:
-                bridge = self.flow_bridge_v1
+                both = lanes(self)
+                bridge = next((lane for lane in both if owner and lane['project_id'] == owner['project_id']
+                               and lane['adapter_connected'] and time.time() - lane['last_seen'] < BRIDGE_ADAPTER_TTL), both[0])
                 if bridge['adapter_connected'] and time.time() - bridge['last_seen'] < BRIDGE_ADAPTER_TTL:
                     adapter_project = bridge['project_id']
                     concurrency = bridge.get('image_concurrency', DEFAULT_FLOW_IMAGE_CONCURRENCY)
@@ -879,6 +1045,11 @@ class Application:
             self.select_project(project_id)
             return {'project_id': project_id}
         if path == '/api/projects/current' and method == 'GET':
+            if client == 'google-flow' and query_params:
+                from .flow_queue import project_for_tab
+                bound = project_for_tab(self, *((query_params.get(name) or [None])[0] for name in ('tab_flow', 'tab_running', 'tab_resume')))
+                if bound:
+                    return {'project_id': bound}
             active = getattr(service, 'active_project_id', None)
             if active and not service.db.one('''
                 SELECT id FROM projects
@@ -1316,7 +1487,8 @@ class Application:
                 if action == 'plan' and method == 'POST':
                     return service.build_animation_plan(project_id, (data or {}).get('plan_mode'))
                 if action == 'generate' and method == 'POST':
-                    return service.start_animation_generation(project_id, scene_ids=(data or {}).get('scene_ids'))
+                    return service.start_animation_generation(project_id, scene_ids=(data or {}).get('scene_ids'),
+                                                              engine=(data or {}).get('engine'))
                 if action == 'regenerate-local' and method == 'POST':
                     return service.start_animation_generation(project_id, scene_ids=(data or {}).get('scene_ids'), regenerate_local=True)
                 if action == 'status' and method == 'GET':
@@ -1326,8 +1498,9 @@ class Application:
                     # Old adapters only filter the image loop of a scoped start.
                     # Apply that scope to their video fetch as well.
                     if client == 'google-flow':
+                        from .flow_queue import lane_of_project
                         with self.flow_bridge_v1_lock:
-                            bridge = self.flow_bridge_v1
+                            bridge = lane_of_project(self, project_id)
                             scope = bridge.get('animation_scene_ids')
                             if scope is not None and (bridge['project_id'] != project_id or time.time() - bridge['last_seen'] >= BRIDGE_ADAPTER_TTL):
                                 raise DomainError('Связь Flow изменилась. Повторите запуск выбранных кадров.', 409)
@@ -1501,6 +1674,9 @@ class Application:
                 return service.recover_scene_composition(parts[2], data.get('revision'),
                     self.worker.validate_external_scene_image)
             if parts[3] == 'upload':
+                sender=data.get('project_id')
+                if sender is not None and service.scene(parts[2])['project_id']!=sender:
+                    raise DomainError('Кадр принадлежит другому проекту. Результат не записан.',409)
                 expected=data.get('expected_scene_revision')
                 if expected is not None and (type(expected) is not int or service.scene(parts[2])['current_revision']!=expected):
                     raise DomainError('Кадр изменился после запуска Flow. Результат сохранён в мосте.',409)
@@ -1721,10 +1897,11 @@ def make_server(app, port=8765):
             try:
                 allowed = {f'127.0.0.1:{self.server.server_port}', f'localhost:{self.server.server_port}', '127.0.0.1', 'localhost'}
                 host = self.headers.get('Host', '')
-                if host not in allowed and not host.startswith('127.0.0.1') and not host.startswith('localhost'):
+                # Compare whole names: «localhost.evil.example» starts with an allowed one.
+                if hostname_of(host) not in ('127.0.0.1', 'localhost'):
                     raise DomainError('Недопустимый Host.', 403)
                 origin = self.headers.get('Origin')
-                if origin and origin not in {'http://' + value for value in allowed} and not origin.startswith('https://flow.google.com') and not origin.startswith('chrome-extension://') and not origin.startswith('moz-extension://') and origin != 'null':
+                if origin and not trusted_origin(origin, allowed):
                     raise DomainError('Доступ с другого сайта запрещён.', 403)
                 parsed = urlparse(self.path)
                 path = parsed.path
@@ -1753,7 +1930,7 @@ def make_server(app, port=8765):
 
                 if method in ('POST', 'PUT'):
                     is_flow = not voice_route and method == 'POST' and (
-                        (origin and origin.startswith('https://flow.google.com')) or
+                        origin == 'https://flow.google.com' or
                         self.headers.get('X-Client') == 'google-flow' or
                         path.endswith('/upload') or
                         path.endswith('/video') or
@@ -2065,6 +2242,12 @@ def make_server(app, port=8765):
                     # Flow frame uploads are concurrency-safe (short BEGIN IMMEDIATE transactions
                     # and in-transaction duplicate/revision checks) and must not queue behind
                     # each other or behind unrelated edits.
+                    if path == '/api/projects/current' and method == 'GET':
+                        # The bridge address stays the same for old servers; the tab describes itself in headers.
+                        query_params = {**query_params, **{name: [value] for name, value in (
+                            (name, self.headers.get(header)) for name, header in (
+                                ('tab_flow', 'X-Flow-Project'), ('tab_running', 'X-Flow-Running'), ('tab_resume', 'X-Flow-Resume')))
+                            if value and len(value) <= 100}}
                     is_scene_upload = path.startswith('/api/scenes/') and path.endswith('/upload')
                     # Local 2.5D clips render on the GPU for seconds. They only touch their own scene through
                     # revision-checked short transactions, so they must run in parallel, not one by one.
@@ -2120,6 +2303,8 @@ def make_server(app, port=8765):
     class SafeServer(ThreadingHTTPServer):
         allow_reuse_address = False
         daemon_threads = True
+        # The default of 5 refuses connections once several bridges and pages ask at once.
+        request_queue_size = 128
 
         def handle_error(self, request, client_address):
             import sys

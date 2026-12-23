@@ -37,8 +37,9 @@ class ProjectMaintenance:
         if self.db.one("SELECT id FROM edit_exports WHERE status IN ('queued','running')"+suffix+' LIMIT 1',args):return 'Идёт экспорт видео. Дождитесь его завершения или отмените экспорт.'
         with self.app.montage_voice_fit.lock:
             if any(pid is None or project==pid for project,event in self.app.montage_voice_fit.running.values()):return 'Сейчас рассчитывается подгонка монтажа. Дождитесь результата или отмените расчёт.'
-        bridge=self.app.flow_bridge_v1
-        if bridge.get('running') and time.time()-bridge.get('last_seen',0)<90 and (pid is None or bridge.get('project_id')==pid):return 'В Flow выполняется задание. Сначала остановите очередь и дождитесь сохранения результата.'
+        from .flow_queue import all_lanes
+        for bridge in all_lanes(self.app):
+            if bridge.get('running') and time.time()-bridge.get('last_seen',0)<90 and (pid is None or bridge.get('project_id')==pid):return 'В Flow выполняется задание. Сначала остановите очередь и дождитесь сохранения результата.'
         return None
 
     def list_projects(self):
@@ -67,8 +68,12 @@ class ProjectMaintenance:
         if getattr(self.service,'active_project_id',None)==pid:
             self.service.active_project_id=None
         with self.app.flow_bridge_v1_lock:
-            if self.app.flow_bridge_v1.get('project_id')==pid:
-                self.app.flow_bridge_v1.update(project_id=None,command=None,running=False)
+            from .flow_queue import all_lanes
+            for bridge in all_lanes(self.app):
+                if bridge.get('project_id')==pid:
+                    bridge.update(project_id=None,command=None,running=False)
+            if getattr(self.app,'flow_queue',None):
+                self.app.flow_queue.forget_project(self.app,pid)
 
         freed_bytes=0
         deleted_files=0

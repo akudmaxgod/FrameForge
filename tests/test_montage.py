@@ -161,6 +161,8 @@ class MontageTests(unittest.TestCase):
             entered.set();release.wait(5)
             if args[4]():raise InterruptedError()
         with patch('imagegen.export_worker.render',side_effect=blocked):
+            with patch('imagegen.export_worker.shutil.disk_usage',return_value=type('Usage',(),{'free':10**6})):
+                with self.assertRaisesRegex(DomainError,'мало места'):self.app.edit_exports.start(self.pid,{'expected_revision':1})
             first=self.app.edit_exports.start(self.pid,{'expected_revision':1});self.assertTrue(entered.wait(2))
             second=self.app.edit_exports.start(self.pid,{'expected_revision':1});self.assertEqual(first['id'],second['id'])
             self.doc['clips'][0]['excluded']=True;self.save(revision=1)

@@ -285,15 +285,16 @@ async function runSelectedAnimations(onlySceneId=null){
     const ready=plan.fresh;
     if(!ready.length&&!plan.resume.length)throw Error('Нет кадров для запуска: проверьте актуальность и утверждение изображений. Готовые видео повторно не запускаются.');
     // Persist only this launch's selected scenes; other frames and running jobs stay untouched.
-    let selectedCount=0;
-    for(const scene of ready){
+    // A server that has not been restarted since the update selects frames one by one.
+    const together=currentSettings?.flow_video_concurrency!==undefined;
+    if(ready.length)showNotice(`Подготовка ${model}: ${ready.length} кадров…`);
+    if(!together)for(const scene of ready){
       if(current!==pid)return;
-      showNotice(`Подготовка ${model}: ${++selectedCount} из ${ready.length}…`);
       await api(`/scenes/${scene.id}/animation/select`,{engine});
     }
     if(current!==pid)return;
     watchAnimationRun(pid,[...ready,...plan.resume]);
-    const result=ready.length?await api(`/projects/${pid}/animation/generate`,{scene_ids:ready.map(s=>s.id)}):{scenes:[]};
+    const result=ready.length?await api(`/projects/${pid}/animation/generate`,{scene_ids:ready.map(s=>s.id),...(together?{engine}:{})}):{scenes:[]};
     const queued=[...plan.resume],failed=[];
     for(const scene of ready){
       const status=result.scenes?.find(s=>s.scene_id===scene.id);
@@ -603,11 +604,13 @@ function syncBridgeUpdateButton(){
 }
 function flowBridgeConnectionLabel(bridge,status=bridge.status){
   if(!bridge.connected)return '○ Мост не подключён. Откройте инструмент Flow.';
+  if(bridge.bound_project_id&&bridge.bound_project_id!==current)return '● Flow делает другой проект. Этот можно поставить в очередь.';
   if(bridge.project_id!==current)return '● Мост открыт для другого проекта ФФ';
   const slots=bridge.image_concurrency||1;
-  return `● Flow · кадров одновременно ${slots}${bridge.running?' · генерирует':''}${status?' · '+status:''}`;
+  const reserve=bridge.account?` · ${bridge.account}`:'';
+  return `● Flow${reserve} · кадров одновременно ${slots}${bridge.running?' · генерирует':''}${status?' · '+status:''}`;
 }
-const SHARED_FLOW_TOOL='https://flow.google.com/shared/tool/76a29090-0bc7-4368-b1dc-245876fb2617';
+const SHARED_FLOW_TOOL='https://flow.google.com/shared/tool/a990d820-a030-4623-b9d2-e6c76a754511';
 const FLOW_TOOL_HINT='Добавьте инструмент в свой аккаунт, затем откройте его в своём проекте Google Flow.';
 function openFlowBridge(){
   // Open synchronously so an asynchronous state read never triggers the popup blocker.
@@ -627,25 +630,131 @@ function flowToolURL(value){
   }catch{}
   throw Error('Укажите действительную HTTPS-ссылку проекта Google Flow.');
 }
+// The shared MirageBridge page opened in a chosen Google account of this browser.
+function sharedToolFor(index){return index?SHARED_FLOW_TOOL.replace('/shared/',`/u/${index}/shared/`):SHARED_FLOW_TOOL;}
+function flowAccountNumber(link){return link?Number(link.match(/flow\.google\.com\/u\/(\d+)\//)?.[1]||0):null;}
+// Main account first, then the others in the user's order.
+function flowAccountLinks(){
+  const extra=currentSettings?.flow_extra_project_urls||[],backup=currentSettings?.flow_backup_project_url?.trim();
+  return [currentSettings?.flow_project_url?.trim()||'',...(backup||extra.length?[backup||'']:[]),...extra];
+}
+function openFlowAccount(role){
+  const index=role==='primary'?0:role==='backup'?1:Number(role.replace('account',''))-1;
+  const link=flowAccountLinks()[index];
+  if(index>0&&link)window.open(flowToolURL(link).href,'_blank','noopener');else openFlowBridge();
+}
+// A window of its own keeps the tab visible: the browser slows hidden tabs down.
+function openFlowWindow(link,index=0,count=1){
+  const wide=screen.availWidth||1280,width=Math.max(720,Math.floor(wide/Math.max(2,count)));
+  const left=(screen.availLeft||0)+Math.min(index*width,Math.max(0,wide-width)),height=Math.floor((screen.availHeight||800)*.8);
+  const opened=window.open(flowToolURL(link).href,'_blank',`popup=1,width=${width},height=${height},left=${left},top=${(screen.availTop||0)+index*40}`);
+  if(opened)opened.opener=null;
+  return Boolean(opened);
+}
 function configureFlowBridges(){
   const body=modal('Мосты для аккаунтов Google Flow');
-  const main=field('Основной мост',currentSettings?.flow_project_url||'');
-  const backup=field('Резервный мост',currentSettings?.flow_backup_project_url||'');
-  body.append(main.box,backup.box,
-    el('p','Для каждого аккаунта укажите отдельный проект Flow. В нужном мосте нажмите «Проверить связь». Когда он подключится, продолжите генерацию кадров из Mirage.','muted'),
+  const list=el('div');list.dataset.testid='flow-accounts-list';
+  const rows=[],most=8;
+  const label=index=>index===0?'Основной аккаунт':index===1?'Резервный аккаунт':`Аккаунт ${index+1}`;
+  const redraw=()=>{
+    rows.forEach((row,index)=>{
+      row.box.firstChild.firstChild.textContent=label(index);
+      row.remove.hidden=index===0;
+    });
+    more.hidden=rows.length>=most;
+  };
+  const addRow=value=>{
+    const row=field(label(rows.length),value||''),line=el('div');
+    row.input.placeholder='Ссылка на инструмент внутри проекта Flow этого аккаунта';row.input.dataset.testid='flow-account-link';
+    const tools=el('div');tools.style.cssText='display:flex;gap:8px;margin:6px 0 14px';
+    row.remove=button('Убрать',()=>{rows.splice(rows.indexOf(row),1);row.box.remove();redraw();},'small-button');
+    tools.append(button('↗ Открыть',()=>window.open(flowToolURL(row.input.value.trim()).href,'_blank','noopener'),'small-button'),row.remove);
+    line.append(row.box,tools);row.box=line;rows.push(row);list.append(line);redraw();
+    return row;
+  };
+  const more=button('＋ Добавить аккаунт',()=>addRow('').input.focus(),'small-button','flow-account-add');
+  const saved=flowAccountLinks();
+  for(const link of saved.length>1?saved:[saved[0],''])addRow(link);
+  const install=el('section'),numbers=el('div'),arrived=el('div'),asked=new Set();install.dataset.testid='flow-install';
+  install.style.cssText='margin:0 0 18px';numbers.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin:10px 0';
+  install.append(el('strong','Добавить MirageBridge в аккаунт Google'),
+    el('p','Нажмите номер аккаунта, на открывшейся странице нажмите «Попробовать в проекте». Мираж увидит мост и сам допишет аккаунт в список. Если номер уже отмечен ✓, так ставится новая версия: ссылка в списке заменится. №1 — тот, с которого вы вошли в Chrome первым.','muted'),numbers,arrived);
+  const drawNumbers=()=>{
+    const listed=new Set(rows.map(row=>flowAccountNumber(row.input.value.trim())));
+    numbers.replaceChildren(...Array.from({length:most},(_,index)=>{
+      const item=button(`№${index+1}${listed.has(index)?' ✓':asked.has(index)?' …':''}`,()=>{
+        asked.add(index);window.open(sharedToolFor(index),'_blank','noopener');drawNumbers();
+      },'small-button');
+      item.title=listed.has(index)?'Уже в списке. Нажмите, чтобы поставить новую версию MirageBridge':asked.has(index)?'Жду мост из этого аккаунта':`Открыть MirageBridge в аккаунте №${index+1}`;
+      return item;
+    }));
+  };
+  const adopt=async url=>{
+    const number=flowAccountNumber(url),old=rows.find(row=>flowAccountNumber(row.input.value.trim())===number);
+    const state=await api('/flow-link',{role:old?'renew':'add',url});
+    Object.assign(currentSettings,{flow_project_url:state.primary,flow_backup_project_url:state.backup,flow_extra_project_urls:state.extra});
+    asked.delete(number);
+    (old||rows.find(row=>!row.input.value.trim())||addRow('')).input.value=url;
+    drawNumbers();showNotice(`MirageBridge в аккаунте №${number+1} ${old?'обновлён':'подключён и добавлен в список'}.`);
+  };
+  const watch=async()=>{
+    if(!install.isConnected||!dialog.open)return;
+    try{
+      const written=rows.map(row=>row.input.value),fresh=(await api('/flow-link')).found?.filter(url=>!written.includes(url))||[];
+      const expected=fresh.find(url=>asked.has(flowAccountNumber(url)));
+      if(expected)await adopt(expected);
+      arrived.replaceChildren(...fresh.filter(url=>url!==expected).map(url=>{
+        const line=el('p',`Найден мост в аккаунте №${flowAccountNumber(url)+1}. `);
+        line.append(button('Добавить в список',()=>adopt(url).then(()=>line.remove()),'small-button'));return line;
+      }));
+    }catch(error){console.warn('Flow accounts:',error);}
+    setTimeout(watch,2500);
+  };
+  const auto=el('input');auto.type='checkbox';auto.checked=currentSettings?.flow_auto_switch!==false;auto.dataset.testid='flow-auto-switch';
+  const autoBox=el('label');autoBox.style.cssText='display:flex;align-items:center;gap:10px;margin:16px 0 10px';auto.style.cssText='width:18px;height:18px;min-height:0;flex:none;margin:0';autoBox.append(auto,el('span','Самому переходить на другой аккаунт, если этот перестал отдавать кадры'));
+  const state=el('ul',undefined,'muted');state.style.cssText='margin:0 0 12px;padding-left:18px;line-height:1.6';state.dataset.testid='flow-accounts-state';
+  const showState=async()=>{
+    const accounts=(await api('/bridge/v1/status')).accounts||[];
+    state.replaceChildren(...accounts.map(item=>el('li',item.name[0].toUpperCase()+item.name.slice(1)+': '+(
+      !item.configured&&!item.open?'ссылка не указана':
+      item.active?'работает сейчас':item.open?'вкладка открыта, готов подхватить':'вкладка закрыта, откроется сама при переходе')+
+      (item.resting_seconds?` · отдыхает ещё ${Math.ceil(item.resting_seconds/60)} мин. (${item.reason||'не отдавал кадры'})`:'')+
+      (item.video_resting_seconds?' · кредиты на видео закончились':''))));
+  };
+  showState().catch(()=>{});
+  body.append(el('p','По одной строке на каждый аккаунт Google. Сколько проектов вести одновременно, выбирается в окне «Очередь проектов»: остальные аккаунты станут запасными.','muted'),install,list,more,autoBox,state,
+    el('p','Переход срабатывает, когда у аккаунта закончился лимит или кредиты на видео либо Flow долго не отдаёт картинки. Недостающие кадры доделает другой аккаунт из списка. Если Google просит проверку на подозрительную активность, очередь ждёт вас: такую проверку Мираж не обходит.','muted'),
     button('Сохранить',async()=>{
-      const primary=main.input.value.trim(),secondary=backup.input.value.trim();
-      const primaryURL=primary?flowToolURL(primary):null;
-      const secondaryURL=secondary?flowToolURL(secondary):null;
-      const projectId=url=>url?.pathname.match(/\/project\/([^/]+)/)?.[1];
-      if(primaryURL&&secondaryURL&&(primaryURL.href===secondaryURL.href||
-          (projectId(primaryURL)&&projectId(primaryURL)===projectId(secondaryURL))))
-        throw Error('Для резервного моста выберите другой проект Flow.');
-      currentSettings=await api('/settings',{flow_project_url:primary,flow_backup_project_url:secondary});
+      const [primary,...others]=rows.map(row=>row.input.value.trim());
+      const links=[primary,...others.filter(Boolean)],seen=new Set();
+      for(const link of links.filter(Boolean)){
+        const url=flowToolURL(link),id=url.pathname.match(/\/project\/([^/]+)/)?.[1]||url.href;
+        if(seen.has(id))throw Error('Два аккаунта указывают на один проект Flow. У каждого аккаунта должен быть свой.');
+        seen.add(id);
+      }
+      currentSettings=await api('/settings',{flow_project_url:primary,flow_backup_project_url:links[1]||'',
+        flow_extra_project_urls:links.slice(2),flow_auto_switch:auto.checked});
       dialog.close();render();
     },'primary'));
+  drawNumbers();void watch();
+}
+let flowQueuePromise=null;
+function flowQueue(){
+  return flowQueuePromise??=import('./flow-queue.mjs?v=5').then(({createFlowQueue})=>{
+    const queue=createFlowQueue({api,modal,dialog,showNotice,currentProject:()=>project,settings:()=>currentSettings,
+      saveSettings:async changes=>{currentSettings=await api('/settings',changes);},configure:configureFlowBridges,
+      openFlow:openFlowAccount,openWindow:openFlowWindow});
+    queue.onChange(()=>{const line=document.querySelector('#flow-queue-line');if(line)line.textContent=queue.summary();});
+    return queue;
+  }).catch(error=>{flowQueuePromise=null;throw error;});
+}
+async function enqueueCurrentProject(){
+  if(!project?.id)throw Error('Сначала откройте проект.');
+  await (await flowQueue()).enqueue(project.id,project.title);
+  await refreshFlowBridgeStatus();
 }
 async function refreshFlowBridgeStatus(){
+  if(document.querySelector('#flow-queue-line'))void flowQueue().then(queue=>queue.load()).catch(()=>{});
   const previous=flowBridgeStatus;
   try{flowBridgeStatus=await api('/bridge/v1/status');}
   catch(error){flowBridgeStatus={connected:false,status:error.message};}
@@ -809,6 +918,13 @@ function renderControls(){controls.replaceChildren();const locked=Boolean(projec
     const concurrency=el('select',undefined,'flow-model-select');
     concurrency.dataset.testid='flow-image-concurrency';
     for(let n=1;n<=12;n++){const o=el('option',String(n));o.value=String(n);o.selected=n===(currentSettings?.flow_image_concurrency||12);concurrency.append(o);}
+    const videos=el('select',undefined,'flow-model-select');
+    videos.dataset.testid='flow-video-concurrency';
+    videos.title='Сколько анимаций Flow делает сразу. Нужен инструмент MirageBridge 3.3 или новее; прежний делает по одной.';
+    for(let n=1;n<=5;n++){const o=el('option',String(n));o.value=String(n);o.selected=n===(currentSettings?.flow_video_concurrency||5);videos.append(o);}
+    videos.addEventListener('change',()=>api('/settings',{flow_video_concurrency:Number(videos.value)}).then(saved=>{
+      currentSettings=saved;showNotice(`Flow: до ${videos.value} анимаций одновременно.`);
+    }).catch(error=>showNotice(error.message,true)));
     const pause=el('input',undefined,'flow-pace-seconds');
     pause.type='number';pause.min='0';pause.max='3600';pause.step='5';
     pause.value=String(currentSettings?.flow_batch_pause_seconds||0);
@@ -828,7 +944,7 @@ function renderControls(){controls.replaceChildren();const locked=Boolean(projec
     };
     concurrency.addEventListener('change',()=>savePace().catch(error=>showNotice(error.message,true)));
     for(const input of [pause,longEvery,longSeconds])input.addEventListener('change',()=>savePace().catch(error=>showNotice(error.message,true)));
-    pace.append(paceField('Кадров одновременно',concurrency),paceField('Короткая пауза, сек',pause),
+    pace.append(paceField('Кадров одновременно',concurrency),paceField('Анимаций одновременно',videos),paceField('Короткая пауза, сек',pause),
       paceField('Длинная пауза после, кадров',longEvery),paceField('Длинная пауза, сек',longSeconds));
     pause.title='Ждать столько секунд после каждой пачки кадров. 0 — без паузы.';
     longEvery.title='Через сколько отправленных кадров делать длинную паузу. 0 — выключена.';
@@ -843,7 +959,7 @@ function renderControls(){controls.replaceChildren();const locked=Boolean(projec
     const checkBridgeBtn=button('Проверить мост',async()=>{
       if(!current)throw Error('Сначала откройте проект ФФ.');
       await refreshFlowBridgeStatus();
-      if(!flowBridgeStatus.connected)throw Error('Мост Flow не подключён. Откройте FrameForge Bridge по кнопке ниже и нажмите «Проверить связь» в инструменте Flow.');
+      if(!flowBridgeStatus.connected)throw Error('Мост Flow не подключён. Откройте MirageBridge по кнопке ниже и нажмите «Проверить связь» в инструменте Flow.');
       showNotice('Проверяю и перепривязываю мост к выбранному проекту ФФ…');
       const command=await api('/bridge/v1/command',{action:'check',project_id:current});
       let attached=false;
@@ -853,9 +969,9 @@ function renderControls(){controls.replaceChildren();const locked=Boolean(projec
         attached=flowBridgeStatus.connected&&flowBridgeStatus.project_id===current&&flowBridgeStatus.last_ack_command_id===command.command_id;
         if(attached)break;
       }
-      showNotice(attached?'Мост проверен и подключён к выбранному проекту Mirage.':'Flow не подтвердил команду проверки. Откройте FrameForge Bridge и нажмите «Проверить связь» в инструменте Flow.',!attached);
+      showNotice(attached?'Мост проверен и подключён к выбранному проекту Mirage.':'Flow не подтвердил команду проверки. Откройте MirageBridge и нажмите «Проверить связь» в инструменте Flow.',!attached);
     },'small-button','flow-bridge-check','link');
-    const openFlowBtn=button('↗ Открыть FrameForge Bridge',openFlowBridge,'small-button','flow-bridge-open');
+    const openFlowBtn=button('↗ Открыть MirageBridge',openFlowBridge,'small-button','flow-bridge-open');
     const configureFlowBtn=button('Настроить аккаунты Flow',configureFlowBridges,'small-button','flow-bridge-configure','settings');
     const backupFlowURL=currentSettings?.flow_backup_project_url?.trim();
     const backupFlowBtn=backupFlowURL?button('↗ Открыть резервный мост',()=>{
@@ -877,7 +993,11 @@ function renderControls(){controls.replaceChildren();const locked=Boolean(projec
       await api('/bridge/v1/command',{action:'pause',project_id:current});
       showNotice('Пауза запрошена: текущий кадр будет сохранён.');
     },'small-button','flow-bridge-pause','pause');
-    const flowButtons=[checkBridgeBtn,openFlowBtn,...(backupFlowBtn?[backupFlowBtn]:[]),startFlowBtn,pauseFlowBtn,configureFlowBtn];
+    const queueAddBtn=button('Поставить в очередь',enqueueCurrentProject,'small-button','flow-queue-enqueue');
+    queueAddBtn.title='Кадры этого проекта начнут создаваться сами, когда аккаунт Flow освободится.';
+    const queueOpenBtn=button('Очередь проектов',async()=>(await flowQueue()).open(),'small-button','flow-queue-open');
+    const queueLine=el('div','','muted');queueLine.id='flow-queue-line';queueLine.setAttribute('role','status');
+    const flowButtons=[queueOpenBtn,queueAddBtn,checkBridgeBtn,openFlowBtn,...(backupFlowBtn?[backupFlowBtn]:[]),startFlowBtn,pauseFlowBtn,configureFlowBtn];
     const flowActions=el('div',undefined,'flow-panel-actions');
     flowActions.append(...flowButtons);
     // Tampermonkey checks for updates on its own schedule; offer the new
@@ -899,7 +1019,7 @@ function renderControls(){controls.replaceChildren();const locked=Boolean(projec
     bridgeUpdateHide.classList.add('bridge-update-hide');
     const bridgeUpdateRow=el('div');bridgeUpdateRow.className='bridge-update-row';
     bridgeUpdateRow.append(bridgeUpdate,bridgeUpdateHide);
-    flowBtnWrap.append(flowModelLabel,pace,bridgeStatus,bridgeUpdateRow,flowActions);
+    flowBtnWrap.append(flowModelLabel,pace,bridgeStatus,queueLine,bridgeUpdateRow,flowActions);
     syncBridgeUpdateButton();
     void refreshFlowBridgeStatus();
     // The Flow panel can be folded away; the choice is kept in this browser.
@@ -2056,7 +2176,7 @@ async function waitForFlowSceneCommand(pid,commandId){
     flowBridgeStatus=last;
     if(last.connected&&last.project_id===pid&&last.last_ack_command_id===commandId)return last;
   }
-  throw Error('Flow пока не подтвердил команду. Откройте вкладку FrameForge Bridge и проверьте её состояние.');
+  throw Error('Flow пока не подтвердил команду. Откройте вкладку MirageBridge и проверьте её состояние.');
 }
 
 async function startAllScenes(){
@@ -2073,9 +2193,13 @@ async function startAllScenes(){
   try{
     if(isFlow){
       const bridge=await api('/bridge/v1/status');sameProject();
-      if(!bridge.connected)throw Error('Мост Flow не подключён. Откройте FrameForge Bridge и нажмите «Проверить связь», затем повторите запуск.');
+      if(!bridge.connected)throw Error('Мост Flow не подключён. Откройте MirageBridge и нажмите «Проверить связь», затем повторите запуск.');
       if(!bridge.staged_image_batch)throw Error('Обновите FrameForge Flow Bridge до 0.1.82 и перезагрузите вкладку Flow.');
       const busy=Boolean(bridge.running||bridge.active_image_requests);
+      if(bridge.bound_project_id&&bridge.bound_project_id!==pid){
+        if(confirm('Flow сейчас делает другой проект. Поставить этот в очередь? Он начнётся сам, когда аккаунт освободится.'))await enqueueCurrentProject();
+        return;
+      }
       if(busy&&bridge.project_id!==pid)throw Error('Flow занят другим проектом. Дождитесь завершения или поставьте его на паузу.');
       if(bridge.pending_command)throw Error('Flow ещё обрабатывает предыдущую команду. Дождитесь ответа моста.');
       if(bridge.project_id!==pid){
@@ -2575,7 +2699,7 @@ function renderCompactAnimationControl(scene,display,anim){
     const run=el('button','Анимировать Omni','btn-animate-omni');run.type='button';run.dataset.testid=`btn-animate-omni-${scene.position}`;
     run.disabled=!approved||locked||animationRunBusy; if(!approved)run.title='Сначала утвердите текущий вариант изображения.';
     run.onclick=async()=>{run.disabled=true;try{await persist();await refresh(true);await runSelectedAnimations(scene.id);}catch(error){showNotice(`Omni не запущен: ${error.message||error}`,true);run.disabled=false;}};
-    params.append(el('strong','Omni через Google Flow'),resolution,duration,run,el('small','Промпт создаётся автоматически из действия сцены и движения камеры.','muted'),el('small','Использует подключённый FrameForge Bridge. Отдельный ключ не нужен.','muted'));
+    params.append(el('strong','Omni через Google Flow'),resolution,duration,run,el('small','Промпт создаётся автоматически из действия сцены и движения камеры.','muted'),el('small','Использует подключённый MirageBridge. Отдельный ключ не нужен.','muted'));
   }else if(engine==='veo_lite'){
     const camera=(anim.veo||{}).camera_motion||anim.camera_motion||'subtle';
     const motions=VEO_MOTION_OPTIONS.some(([id])=>id===camera)?VEO_MOTION_OPTIONS:[[camera,'Авто — по сцене'],...VEO_MOTION_OPTIONS];
@@ -2747,7 +2871,7 @@ function renderSceneCard(scene){
         }
         regenerateBtn.textContent='Отправка в Flow…';
         const bridge=await api('/bridge/v1/status');
-        if(!bridge.connected)throw Error([lastReason,'Мост Google Flow не подключён. Откройте FrameForge Bridge.'].filter(Boolean).join(' '));
+        if(!bridge.connected)throw Error([lastReason,'Мост Google Flow не подключён. Откройте MirageBridge.'].filter(Boolean).join(' '));
         if(bridge.scoped_scene_start!==true)throw Error('Обновите userscript FrameForge Flow Bridge и перезагрузите вкладку Flow: запуск отдельного кадра недоступен.');
         if(current!==pid)return;
         await api(`/projects/${pid}/batch`,{idempotency_key:crypto.randomUUID(),scene_ids:[scene.id]});
@@ -3692,7 +3816,7 @@ let flowLinkSection;
 let flowLinkSignature;
 async function refreshFlowLink(){
   const state=await api('/flow-link');
-  if(currentSettings)Object.assign(currentSettings,{flow_project_url:state.primary,flow_backup_project_url:state.backup});
+  if(currentSettings)Object.assign(currentSettings,{flow_project_url:state.primary,flow_backup_project_url:state.backup,flow_extra_project_urls:state.extra});
   if(!flowLinkSection?.isConnected)return;
   const signature=JSON.stringify(state);
   if(signature===flowLinkSignature)return;
@@ -3700,7 +3824,7 @@ async function refreshFlowLink(){
   const section=flowLinkSection;
   section.replaceChildren(el('h3','Мост Google Flow','settings-subtitle'),
     el('p','1. Откройте инструмент и добавьте его в свой аккаунт Flow.'),
-    button('↗ Открыть инструмент FrameForge Bridge',()=>window.open(SHARED_FLOW_TOOL,'_blank','noopener'),'small-button'),
+    button('↗ Открыть инструмент MirageBridge',()=>window.open(SHARED_FLOW_TOOL,'_blank','noopener'),'small-button'),
     el('p','2. Откройте добавленный инструмент в своём проекте Flow.'),
     el('p','3. Mirage запомнит этот проект.'),
     el('p',state.primary
@@ -3711,8 +3835,10 @@ async function refreshFlowLink(){
     const projectOf=url=>String(url||'').match(/\/project\/([^/]+)/)?.[1];
     const sameProject=projectOf(state.candidate)&&projectOf(state.candidate)===projectOf(state.primary);
     section.append(el('p',(sameProject?'Открыт другой инструмент в этом же проекте Flow: ':'Обнаружен мост в другом проекте Flow: ')+state.candidate));
-    section.append(el('p','Держите открытой одну вкладку Flow с мостом: две вкладки мешают друг другу.','muted'));
-    for(const [role,label] of [['primary','Сделать основным'],['backup','Сделать резервным']]){
+    section.append(el('p','Для одного аккаунта держите открытой одну вкладку с мостом. Вкладки других аккаунтов не мешают.','muted'));
+    const places=[['primary','Сделать основным'],['backup',state.backup?'Заменить резервный':'Сделать резервным']];
+    if(state.backup&&!state.full)places.push(['add',`Добавить аккаунтом ${state.extra.length+3}`]);
+    for(const [role,label] of places){
       section.append(button(label,async()=>{await api('/flow-link',{role,url:state.candidate});await refreshFlowLink();},'small-button'));
     }
   }
@@ -3886,7 +4012,7 @@ function openSetup(){
       await api('/setup/deepseek',{key:key.input.value.trim()});key.input.value='';showNotice('Ключ DeepSeek проверен.');
     },'small-button'),el('h3','2. Установите расширение и мост'),
     link('Tampermonkey для Chrome и Edge','https://www.tampermonkey.net/'),link('Установить мост FrameForge','/frameforge-flow-v1.user.js'),
-    el('h3','3. Откройте инструмент Google Flow'),link('↗ Открыть инструмент FrameForge Bridge',SHARED_FLOW_TOOL),
+    el('h3','3. Откройте инструмент Google Flow'),link('↗ Открыть инструмент MirageBridge',SHARED_FLOW_TOOL),
     el('p',FLOW_TOOL_HINT),el('h3','4. Проверьте компоненты'));
   mountComponents(body);
 }
@@ -3961,7 +4087,7 @@ async function settings(){
   flowModelSelect.value=config.flow_image_model || '🍌 Nano Banana 2';
   flowModelBox.append(flowModelSelect);
 
-  flowSection.append(flowModelBox, el('p','Генерация через Flow работает через подключённый FrameForge Bridge; отдельный API key не требуется.','muted'));
+  flowSection.append(flowModelBox, el('p','Генерация через Flow работает через подключённый MirageBridge; отдельный API key не требуется.','muted'));
   body.append(flowSection);
 
   const stockSection=el('div',undefined,'stock-settings');

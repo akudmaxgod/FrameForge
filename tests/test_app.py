@@ -916,6 +916,11 @@ class HttpTests(unittest.TestCase):
         self.assertEqual(403,self.request('/api/projects',{})[0])
         self.assertEqual(403,self.request('/api/session',headers={'Host':'evil.example'})[0])
         self.assertEqual(403,self.request('/api/session',headers={'Origin':'http://evil.example'})[0])
+        # A look-alike name or a sandboxed page must not obtain the session token.
+        for headers in ({'Origin':'null'},{'Origin':'https://flow.google.com.evil.example'},{'Host':'localhost.evil.example:8765'},{'Host':'127.0.0.1.evil.example'}):
+            self.assertEqual(403,self.request('/api/session',headers=headers)[0],headers)
+        for headers in ({'Origin':'https://flow.google.com'},{'Origin':'chrome-extension://abc'},{'Host':'localhost'}):
+            self.assertEqual(200,self.request('/api/session',headers=headers)[0],headers)
 
     def test_create_and_read_roundtrip(self):
         status,body=self.request('/api/projects',{'title':'HTTP','story':'Real story.','style':'paint','mode':'dynamic'},

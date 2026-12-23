@@ -10,7 +10,7 @@ import math
 import zipfile
 from pathlib import Path
 from contextlib import nullcontext
-from functools import lru_cache
+from functools import lru_cache, wraps
 
 try:
     import sys
@@ -154,6 +154,7 @@ def public_settings(settings, root=None):
     result['niche_key_configured'] = bool(settings.get('niche_api_key'))
     result['voicegen_key_configured'] = bool((settings.get('voicegen_api_key') or os.environ.get('VOICEGEN_API_KEY', '')).strip())
     result['google_api_key'] = ''
+    result['google_extra_api_keys'] = ''
     result['deepseek_key_configured'] = deepseek_key_configured
     if root:
         from .stock_secrets import is_pixabay_key_configured
@@ -167,6 +168,15 @@ def public_settings(settings, root=None):
 import threading as _threading
 _REAL_PHOTO_LOCK = _threading.Lock()
 _REAL_PHOTO_PROGRESS = {}  # project id -> live progress of the Wikipedia photo search
+
+
+def _one_connection(method):
+    """Run a method that makes hundreds of small reads over one database connection."""
+    @wraps(method)
+    def run(self, *args, **kwargs):
+        with self.db.shared_reads():
+            return method(self, *args, **kwargs)
+    return run
 
 
 class Service:
@@ -454,8 +464,13 @@ class Service:
                     'gemini_visual_review': False,
                     'flow_project_url': '',
                     'flow_backup_project_url': '',
+                    'flow_extra_project_urls': [],
+                    'flow_auto_switch': True,
+                    'flow_parallel_projects': 1,
+                    'flow_open_tabs': True,
                     'flow_image_model': '🍌 Nano Banana 2',
                     'flow_image_concurrency': 12,
+                    'flow_video_concurrency': 5,
                     'flow_batch_pause_seconds': 0,
                     'flow_long_pause_every': 0,
                     'flow_long_pause_seconds': 0,
@@ -552,6 +567,15 @@ class Service:
             raise DomainError('Параметр единого задания сцены должен быть логическим значением.')
         if type(settings.get('real_people_enabled')) is not bool:
             raise DomainError('Параметр реальных людей должен быть логическим значением.')
+        from .flow_accounts import MAX_ACCOUNTS, check_extra
+        if type(settings.get('flow_parallel_projects')) is not int or not 1 <= settings['flow_parallel_projects'] <= MAX_ACCOUNTS:
+            raise DomainError(f'Одновременно можно вести от 1 до {MAX_ACCOUNTS} проектов Flow.')
+        if 'flow_extra_project_urls' in values:
+            settings['flow_extra_project_urls'] = check_extra(settings)
+        if type(settings.get('flow_open_tabs')) is not bool:
+            raise DomainError('Параметр открытия вкладок Flow должен быть логическим значением.')
+        if type(settings.get('flow_auto_switch')) is not bool:
+            raise DomainError('Параметр смены аккаунта Flow должен быть логическим значением.')
         if not isinstance(settings.get('google_quota_registry'), dict):
             raise DomainError('Неверный реестр квот Google.')
         if settings.get('google_queue_enabled'):
@@ -570,6 +594,8 @@ class Service:
             raise DomainError('Выберите поддержанную модель Google Flow.')
         if type(settings['flow_image_concurrency']) is not int or not 1 <= settings['flow_image_concurrency'] <= 12:
             raise DomainError('Кадров одновременно во Flow: от 1 до 12.')
+        if type(settings['flow_video_concurrency']) is not int or not 1 <= settings['flow_video_concurrency'] <= 5:
+            raise DomainError('Анимаций одновременно во Flow: от 1 до 5.')
         if type(settings['flow_long_pause_every']) is not int or not 0 <= settings['flow_long_pause_every'] <= 5000:
             raise DomainError('Длинная пауза: после 0–5000 кадров (0 — выключена).')
         if type(settings['flow_long_pause_seconds']) is not int or not 0 <= settings['flow_long_pause_seconds'] <= 7200:
@@ -5451,6 +5477,7 @@ class Service:
             self.db.event(connection,project_id,'animation_selection_saved',{'selected_scene_ids':sorted(selected),'animation_engine':engine_choice,'skipped':skipped})
         return {'selected_omni':counts['omni_flash'],'selected_veo':counts['veo_lite'],'selected_cloud':counts['omni_flash']+counts['veo_lite'],'animation_engine':engine_choice,'local_2_5d':counts['ken_burns'],'preserved_scenes':skipped}
 
+    @_one_connection
     def select_scene_animation_engine(self, scene_id, engine, camera_motion=None, duration_seconds=None,
                                       ken_burns_preset=None, omni_resolution=None, motion_scope=None):
         """Persist one engine choice without erasing another engine's controls.
@@ -5583,15 +5610,17 @@ class Service:
                 'scene_id': scene_id, 'engine': engine, 'credit_cost': current_anim.get('credit_cost', 0)
             })
 
-        reloaded = {'scenes':[{'data':json.loads(row['data'])} for row in self.db.all('SELECT r.data FROM scenes s JOIN scene_revisions r ON r.scene_id=s.id AND r.revision=s.current_revision WHERE s.project_id=?',(project_id,))]}
-        veo_total = sum(1 for s in reloaded['scenes'] if s['data'].get('animation', {}).get('selected_engine') == 'veo_lite')
-        kb_total = sum(1 for s in reloaded['scenes'] if s['data'].get('animation', {}).get('selected_engine') == 'ken_burns')
-        omni_total = sum(1 for s in reloaded['scenes'] if s['data'].get('animation', {}).get('selected_engine') == 'omni_flash')
+        # SQLite reads the one field itself: decoding every scene per frame took most of the launch.
+        engines = {row['engine']: row['n'] for row in self.db.all('''
+            SELECT json_extract(r.data,'$.animation.selected_engine') AS engine, COUNT(*) AS n
+            FROM scenes s JOIN scene_revisions r ON r.scene_id=s.id AND r.revision=s.current_revision
+            WHERE s.project_id=? GROUP BY engine''', (project_id,))}
+        veo_total, kb_total, omni_total = (engines.get(name, 0) for name in ('veo_lite', 'ken_burns', 'omni_flash'))
         summary = {
             'plan_mode': settings['plan_mode'], 'credit_limit': settings['credit_limit'],
             'total_credits': veo_total * settings['veo_lite_credit_cost'],
             'omni_frames_count': omni_total, 'veo_frames_count': veo_total,
-            'ken_burns_frames_count': kb_total, 'total_frames': len(reloaded['scenes'])
+            'ken_burns_frames_count': kb_total, 'total_frames': scene_count
         }
         return {'scene': self.scene(scene_id), 'summary': summary}
 
@@ -5779,12 +5808,19 @@ class Service:
             duration_seconds=duration,
         )
 
-    def start_animation_generation(self, project_id, scene_ids=None, *, regenerate_local=False):
+    @_one_connection
+    def start_animation_generation(self, project_id, scene_ids=None, *, regenerate_local=False, engine=None):
+        """Queue the clips. ``engine`` first selects this Flow model for every listed frame."""
         requested_scenes = None
+        if engine is not None and (engine not in ('veo_lite', 'omni_flash') or not scene_ids or regenerate_local):
+            raise DomainError('Выберите Omni или Veo 3.1 Lite и отметьте кадры.')
         if scene_ids is not None:
             requested_scenes = [self.scene(scene_id) for scene_id in dict.fromkeys(scene_ids)]
             if any(scene['project_id'] != project_id for scene in requested_scenes):
                 raise DomainError('Кадр принадлежит другому проекту.', 409)
+            if engine is not None:
+                requested_scenes = [self.select_scene_animation_engine(scene['id'], engine)['scene']
+                                    for scene in requested_scenes]
         local_only = requested_scenes is not None and all(
             (scene['data'].get('animation') or {}).get('selected_engine') == 'ken_burns'
             for scene in requested_scenes
@@ -6023,6 +6059,7 @@ class Service:
         asset=self.db.one('SELECT project_id,path,width,height FROM assets WHERE id=?',(generation['asset_id'],))
         return bool(asset and asset['project_id']==scene['project_id'] and asset['width'] and asset['height'] and (self.root/asset['path']).is_file())
 
+    @_one_connection
     def animation_jobs(self, project_id):
         project = self.detail(project_id)
         settings = validate_animation_settings(project.get('animation_settings'))
@@ -6035,14 +6072,18 @@ class Service:
 
         jobs = []
         veo_count = 0
+        approval_required = self._requires_still_approval(project_id)
         for scene in sorted(project['scenes'], key=lambda s: s['position']):
             anim = scene['data'].get('animation') or {}
             engine = anim.get('selected_engine')
             status = anim.get('status')
+            # Only queued frames are worth the checks of files and versions below.
+            if engine not in ('veo_lite', 'omni_flash') or status not in ('queued_veo', 'queued_omni'):
+                continue
             pr_scene = prompt_by_scene_id.get(scene['id'], {})
             ready = self._flow_animation_source_ready(scene,pr_scene)
 
-            if self._requires_still_approval(project_id):
+            if approval_required:
                 approval = self._current_still_approval(scene)
                 if approval.get('status') != 'approved':
                     continue

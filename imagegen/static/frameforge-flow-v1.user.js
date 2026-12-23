@@ -1,13 +1,14 @@
 // ==UserScript==
 // @name FrameForge Flow Bridge (new)
 // @namespace frameforge.local.bridge
-// @version 0.1.163
+// @version 0.1.170
 // @match https://flow.google.com/project/*
 // @match https://flow.google.com/u/*/project/*
 // @grant GM_xmlhttpRequest
 // @grant GM_getValue
 // @grant GM_setValue
 // @grant GM_deleteValue
+// @grant GM_openInTab
 // @connect 127.0.0.1
 // @updateURL http://127.0.0.1:8765/frameforge-flow-v1.user.js
 // @downloadURL http://127.0.0.1:8765/frameforge-flow-v1.user.js
@@ -17,7 +18,7 @@
  'use strict';
  const CHANNEL='frameforge.bridge.v1';
  const STORE='ff-flow-v1-state';
- const BUILD='frameforge-userscript/0.1.163';
+ const BUILD='frameforge-userscript/0.1.170';
  // Flow adds /u/N when a Google account is selected. Resolve the project by
  // its route, never by a fixed segment (which would bind every account to N).
  const getFlowProjectId=(pathname=location.pathname)=>
@@ -34,12 +35,20 @@
  const adapterReadyMessage='Инструмент Flow отвечает. Нажмите «Проверить связь», чтобы проверить привязку к FrameForge.';
  const RECOVERY_STORE='ff-flow-v1-recovery';
  const recoveryKey=flow=>`${RECOVERY_STORE}:${flow}`;
- const FLOW_RESTRICTION='ff-flow-v1-provider-hold';
+ // Two Google accounts of one browser work side by side: a check in one of
+ // them must not stop the other. The first account keeps the old key.
+ const flowAccountIndex=(String(typeof location==='undefined'?'':location.pathname||'').match(/^\/u\/(\d{1,2})\//)?.[1])||'0';
+ const FLOW_RESTRICTION='ff-flow-v1-provider-hold'+(flowAccountIndex==='0'?'':':u'+flowAccountIndex);
  const restrictionMessage='Очередь на паузе. Flow предупредил о подозрительной активности или запросил проверку. Откройте Flow и завершите проверку. Очередь и результаты сохранены.';
  const flowRestriction=error=>[error?.message,error?.code,error?.cause,error?.flow?.message,error?.flow?.code,error?.flow?.cause,error]
   .some(value=>typeof value==='string'&&/подозрительн|необычн.{0,25}активност|(?:suspicious|unusual) activity|captcha|\b(?:PUBLIC_ERROR_UNUSUAL_ACTIVITY|UNUSUAL_ACTIVITY|SUSPICIOUS_ACTIVITY)\b/i.test(value));
  const currentRestriction=()=>GM_getValue(FLOW_RESTRICTION,null);
- const flowRateLimited=error=>error?.flow?.remoteReply===true&&!flowRestriction(error)&&
+ // The account has spent its allowance: waiting a minute does not help, the
+ // other account does.
+ const usageLimited=error=>error?.flow?.remoteReply===true&&!flowRestriction(error)&&
+  /достигли лимита на использование|лимит (?:на использование|генераций|кредитов) исчерпан|usage limit|daily limit|quota exceeded|exceeded.{0,20}quota|out of credits|(?:not enough|insufficient) credits|недостаточно кредитов|\bRESOURCE_EXHAUSTED\b/i
+   .test([error.flow.code,error.flow.message].join(' '));
+ const flowRateLimited=error=>usageLimited(error)||error?.flow?.remoteReply===true&&!flowRestriction(error)&&
   (/^(?:429|RATE_LIMITED|RATE_LIMIT_EXCEEDED|TOO_MANY_REQUESTS)$/i.test(String(error.flow.code||''))||
    /достигли лимита на использование.{0,30}повторите попытку позже|too many requests|rate limit exceeded/i.test(error.flow.message||''));
  const flowBusy=error=>error?.flow?.remoteReply===true&&error.flow.code==='FLOW_BUSY';
@@ -47,7 +56,9 @@
  // spent. Nothing was generated, so the scene goes back to the queue and the
  // video run stops instead of retrying into the same refusal.
  const videoUsageLimit=error=>[error?.message,error?.code,error?.flow?.message,error?.flow?.code,error]
-  .some(value=>typeof value==='string'&&/достигли лимита на использование|лимит (?:на использование|кредитов) исчерпан|недостаточно кредитов|usage limit|out of credits|not enough credits|insufficient credits|\bRESOURCE_EXHAUSTED\b/i.test(value));
+  .some(value=>typeof value==='string'&&/достигли лимита на использование|лимит (?:на использование|кредитов) исчерпан|недостаточно кредитов|usage limit|out of credits|(?:not enough|insufficient) (?:AI )?credits|закончились (?:бонусы|кредиты)|недостаточно бонусов|\bRESOURCE_EXHAUSTED\b/i.test(value));
+ // Flow may refuse without a reason while its page says the credits are spent.
+ const pageOutOfCredits=()=>/закончились (?:бонусы|кредиты)|(?:run|ran) out of (?:AI |Google Flow )?credits/i.test(document.body?.innerText||'');
  const videoUsageLimitMessage='Flow сообщил, что лимит на использование исчерпан (кредиты на видео). Очередь видео остановлена, повторы не запускались; кадры остались в очереди. Запустите анимацию снова, когда кредиты появятся.';
  const cooldownMessage=intent=>`Flow ограничил частоту запросов. Продолжение через ${Math.ceil(Math.max(0,intent.nextAt-Date.now())/1000)} сек.`;
 
@@ -96,13 +107,26 @@
  const imageRequest=request=>request.type==='generate'&&request.jobKind!=='scene_video';
  const liveRequests=()=>[...pending.values()].filter(request=>!request.timedOut);
  const activeImageRequests=()=>liveRequests().filter(imageRequest).length;
+ const videoRequest=request=>request.type==='scene_video'||request.jobKind==='scene_video';
+ const activeVideos=()=>Math.max(liveRequests().filter(videoRequest).length,hostPool.videos||0);
+ // Clips at once: announced by the tool, limited by the FrameForge setting.
+ let adapterVideoConcurrency=1,serverVideoConcurrency=1;
+ const effectiveVideoConcurrency=()=>Math.min(adapterVideoConcurrency,serverVideoConcurrency);
  const activeImports=()=>liveRequests().filter(request=>request.type==='import_source_image').length;
  let hostCapabilities=new Set(), hostedBuild='', hostPool={images:0,imports:0,exclusive:false};
  const sharedSlots=()=>Math.max(activeImageRequests(),hostPool.images)+Math.max(activeImports(),hostPool.imports);
  const referenceImports=new Map();
  const compositeImports=new Map();
  let heartbeatBusy=false, ackCommandId=null, processedCommandId=null;
- const adapterInstanceId=crypto.randomUUID();
+ // After F5 the tab keeps its identity and continues at once. The id is stored
+ // only while the page is leaving, so a duplicated tab gets its own.
+ const adapterInstanceId=(()=>{
+  const key='ff-flow-v1-tab';let id=null;
+  try{id=sessionStorage.getItem(key);sessionStorage.removeItem(key);}catch{}
+  if(!/^[\w-]{10,60}$/.test(id||''))id=crypto.randomUUID();
+  try{window.addEventListener('pagehide',()=>{try{sessionStorage.setItem(key,id);}catch{}});}catch{}
+  return id;
+ })();
  let state=null;
  let galleryInstance=null, desiredScope=null, binding=null;
  const requestRoots=new WeakMap();
@@ -111,6 +135,13 @@
   galleryInstance:scope.instance,scopeId:scope.id,clientInstance:adapterInstanceId});
  const sameScope=(scope,m)=>scope&&m.project_id===scope.projectId&&m.flow_project_id===scope.flowProject&&
   m.clientInstance===adapterInstanceId&&m.galleryInstance===scope.instance&&m.scopeId===scope.id;
+ // With two tabs at work each one says which project and account it serves.
+ const tabProject={id:null,title:'',account:''};
+ function postScope(){
+  peer?.postMessage({channel:CHANNEL,type:'project_scope',project_id:binding.projectId,flow_project_id:binding.flowProject,
+   ...(tabProject.id===binding.projectId?{project_title:tabProject.title,account_name:tabProject.account}:{}),
+   ...(binding.needsAck?scopeFields(binding):{})},peerOrigin);
+ }
  function syncGalleryProject(projectId,flowProject){
   if(!projectId||!flowProject)return;
   desiredScope={projectId,flowProject};
@@ -124,8 +155,7 @@
   }
   if(binding.confirmed||Date.now()-binding.lastSent<700)return;
   binding.lastSent=Date.now();
-  peer.postMessage({channel:CHANNEL,type:'project_scope',project_id:projectId,flow_project_id:flowProject,
-   ...(needsAck?scopeFields(binding):{})},peerOrigin);
+  postScope();
   if(!needsAck)binding.confirmed=true;
  }
  async function waitForScope(root){
@@ -323,12 +353,43 @@
   pauseController?.abort();
   tell(running?pausingMessage:pausedMessage);
  }
+ // The browser runs the timers of a hidden tab once a second and later once a
+ // minute. Answers from the local server are not slowed down: while the tab is
+ // hidden the server wakes the bridge every second, and whatever is due runs.
+ const laterTimers=new Map();
+ function later(run,ms=0){
+  const entry={at:Date.now()+ms,run:()=>{laterTimers.delete(id);run();}};
+  const id=setTimeout(entry.run,ms);
+  laterTimers.set(id,entry);
+  return id;
+ }
+ function cancelLater(id){clearTimeout(id);laterTimers.delete(id);}
+ function runDueTimers(now=Date.now()){
+  for(const [id,entry] of [...laterTimers]){
+   if(entry.at>now||!laterTimers.has(id))continue;
+   clearTimeout(id);
+   try{entry.run();}catch(error){console.warn('[FF Bridge] Timer failed:',error);}
+  }
+ }
+ let hiddenBeat=false,lastHeartbeat=0;
+ async function beatWhileHidden(){
+  if(hiddenBeat||!document.hidden)return;
+  hiddenBeat=true;
+  try{
+   while(document.hidden){
+    await api('GET','/api/bridge/v1/beat');
+    runDueTimers();
+    if(Date.now()-lastHeartbeat>=2400)void heartbeat();
+   }
+  }catch{}  // No server or an older one: the slow timers remain and try again.
+  finally{hiddenBeat=false;}
+ }
  function queueDelay(ms){
   const signal=pauseController?.signal;
   if(signal?.aborted)return Promise.resolve();
   return new Promise(resolve=>{
-   const done=()=>{clearTimeout(timer);signal?.removeEventListener('abort',done);resolve();};
-   const timer=setTimeout(done,ms);
+   const done=()=>{cancelLater(timer);signal?.removeEventListener('abort',done);resolve();};
+   const timer=later(done,ms);
    signal?.addEventListener('abort',done,{once:true});
   });
  }
@@ -341,12 +402,12 @@
   if(signal?.aborted)return Promise.resolve();
   return new Promise(resolve=>{
    const done=()=>{
-    clearTimeout(timer);
+    cancelLater(timer);
     signal?.removeEventListener('abort',done);
     flowCapacityWaiters.delete(done);
     resolve();
    };
-   const timer=setTimeout(done,ms);
+   const timer=later(done,ms);
    flowCapacityWaiters.add(done);
    signal?.addEventListener('abort',done,{once:true});
   });
@@ -420,6 +481,18 @@
  // broken bridge does not spin forever.
  const isRejectedComposition=error=>!/Смысловая проверка|Лимит Gemini/i.test(String(error?.message||error))&&/кадр не принят|недостаточно похож|лицо в кадре|несколько сцен|несколько панел|нет всех персонажей|количество людей|больше рук|субтитр|облачко|диалогов|текст|надпис|анатом|животн|split screen|diptych|triptych|collage|contact sheet|поля|рамк|паспарту|letterbox|pillarbox|холст 16:9|встроенные поля/i.test(String(error?.message||error));
  tell('Ожидание инструмента Flow с адаптером v1');
+ // Tells FrameForge which project this tab is working on. Another project
+ // opened there must not take the tab away; an older server ignores this.
+ function tabHeaders(){
+  try{
+   const flow=getFlowProjectId();
+   if(!flow)return {};
+   const intent=GM_getValue(recoveryKey(flow),null);
+   return {'X-Flow-Project':flow,
+    ...(running&&runOptions?.[4]?{'X-Flow-Running':runOptions[4]}:{}),
+    ...(!running&&intent?.enabled&&intent.projectId?{'X-Flow-Resume':intent.projectId}:{})};
+  }catch{return {};}
+ }
  function api(method,path,data,token=null) {
   const route=path.split('?')[0];
   const manifestRead=method==='GET' && route.endsWith('/prompts');
@@ -431,7 +504,7 @@
       ? 'Таймаут сохранения в ФФ: результат сохранён в мосте. При продолжении сначала повторится его сохранение.'
       : 'Таймаут ответа ФФ. Проверьте связь и повторите действие.';
   return new Promise((resolve,reject)=>GM_xmlhttpRequest({method,url:'http://127.0.0.1:8765'+path,
-   headers:{'Content-Type':'application/json','X-Client':'google-flow',...(token?{'X-Session-Token':token}:{})},data:data===undefined?undefined:JSON.stringify(data),timeout,
+   headers:{'Content-Type':'application/json','X-Client':'google-flow',...(route==='/api/projects/current'?tabHeaders():{}),...(token?{'X-Session-Token':token}:{})},data:data===undefined?undefined:JSON.stringify(data),timeout,
    onload:r=>{try{
     if([502,503,504].includes(r.status))throw Error(`FrameForge временно недоступен (HTTP ${r.status})`);
     const value=JSON.parse(r.responseText);
@@ -739,6 +812,7 @@
   hostedBuild=typeof m.build==='string'?m.build:'прежняя сборка';
   adapterImageRecovery=m.imageRecovery===true||hostCapabilities.has('image_result_status');
   if(Number.isInteger(m.imageConcurrency))adapterImageConcurrency=Math.max(1,Math.min(12,m.imageConcurrency));
+  adapterVideoConcurrency=hostCapabilities.has('video_pool')&&Number.isInteger(m.videoConcurrency)?Math.max(1,Math.min(5,m.videoConcurrency)):1;
   if(desiredScope)syncGalleryProject(desiredScope.projectId,desiredScope.flowProject);
  }
  window.addEventListener('message',e=>{
@@ -782,7 +856,7 @@
    if(!binding?.confirmed||!sameScope(binding,m))return;
    const limit=adapterImageConcurrency;
    const count=value=>Number.isInteger(value)?Math.max(0,Math.min(value,limit)):0;
-   hostPool={images:count(m.images),imports:count(m.imports),exclusive:m.exclusive===true};
+   hostPool={images:count(m.images),imports:count(m.imports),videos:count(m.videos),exclusive:m.exclusive===true};
    if(m.released)signalFlowCapacity();
    updateProgressDetails();
    return;
@@ -822,7 +896,7 @@
   // belongs to that parked task, not to whatever job the queue runs now.
   if(request?.timedOut&&request.type==='scene_video'&&request.owner?.job?.requestId!==m.requestId
     &&captureLateVideoResult(state,m)){
-   clearTimeout(request.timer);pending.delete(m.requestId);save();
+   cancelLater(request.timer);pending.delete(m.requestId);save();
    showLateNotice(videoResult(m.result||m,m)?'Позднее видео сохранено в мосте.':'Получен поздний ответ Flow по видео.',true);
    return;
   }
@@ -834,22 +908,22 @@
   if(m.type==='pong'){
    if(m.galleryInstance||!galleryInstance)readHello(m);
    else if(Number.isInteger(m.imageConcurrency))adapterImageConcurrency=Math.max(1,Math.min(12,m.imageConcurrency));
-   clearTimeout(request.timer);pending.delete(m.requestId);request.resolve({pong:true});return;
+   cancelLater(request.timer);pending.delete(m.requestId);request.resolve({pong:true});return;
   }
   if(m.type==='image_result_batch'||m.type==='image_result_status'){
    if(request.type==='generate'){
     if(m.status==='ready'&&imageResult(m.result)){
      if(request.owner?.job?.requestId===m.requestId){request.owner.result=m.result;save(request.root);}
-     clearTimeout(request.timer);pending.delete(m.requestId);signalFlowCapacity();
+     cancelLater(request.timer);pending.delete(m.requestId);signalFlowCapacity();
      if(request.timedOut&&(!running||request.root!==state))void saveLateResult(request.owner);
      request.resolve(m.result);
     }
     return;
    }
-   clearTimeout(request.timer);pending.delete(m.requestId);request.resolve(m);return;
+   cancelLater(request.timer);pending.delete(m.requestId);request.resolve(m);return;
   }
   if(m.type==='source_image_imported'){
-   clearTimeout(request.timer);const p=request;pending.delete(m.requestId);
+   cancelLater(request.timer);const p=request;pending.delete(m.requestId);
    if(!p.sharedPool)signalFlowCapacity();
    p.resolve({
     mediaId:m.mediaId,
@@ -860,7 +934,7 @@
    });
   }
   if(m.type==='result'){
-   clearTimeout(request.timer);const p=request;pending.delete(m.requestId);
+   cancelLater(request.timer);const p=request;pending.delete(m.requestId);
    if((imageRequest(p)||p.type==='scene_video')&&!p.sharedPool)signalFlowCapacity();
    const result=m.result;
    // A custom tool must never label an SDK rejection as a result.  This guard
@@ -891,7 +965,7 @@
    }
   }
   if(m.type==='scene_video_result'){
-   clearTimeout(request.timer);const p=request;pending.delete(m.requestId);
+   cancelLater(request.timer);const p=request;pending.delete(m.requestId);
    if(!p.sharedPool)signalFlowCapacity();
    const result=m.result||{
     mediaId:m.flow_media_id||m.mediaId,
@@ -912,7 +986,7 @@
    p.resolve(videoResult(result,m)||result);
   }
   if(m.type==='error'||m.type==='scene_video_error'){
-   clearTimeout(request.timer);const p=request;pending.delete(m.requestId);
+   cancelLater(request.timer);const p=request;pending.delete(m.requestId);
    // The Custom Tool can return a structured SDK exception.  Never let the
    // browser coerce it to "[object Object]"; retain only safe diagnostic fields.
    const safeError=value=>{
@@ -952,7 +1026,7 @@
   } catch(error){
    if(transientRecoveryError(error)&&attempt<2){
     reportLateResult('в кэше. Повторю сохранение автоматически.');
-    setTimeout(()=>void saveLateResult(owner,attempt+1),15000*2**attempt);
+    later(()=>void saveLateResult(owner,attempt+1),15000*2**attempt);
    }else reportLateResult('в кэше. Ошибка загрузки: '+error.message);
   }
  }
@@ -999,9 +1073,13 @@
    batchStarted++;
   }
   if(work){
-   const deadline=Date.now()+60000+serverBatchPauseMs+longPauseMs;
-   while(hostPool.exclusive||liveRequests().some(r=>r.type==='scene_video'||r.jobKind==='scene_video')||
-     (shared?sharedSlots()>=effectiveImageConcurrency():sharedSlots()>0)){
+   const pool=adapterVideoConcurrency>1;
+   const occupied=()=>pool
+    ?sharedSlots()+activeVideos()>=adapterImageConcurrency||
+     (shared?sharedSlots()>=effectiveImageConcurrency():activeVideos()>=effectiveVideoConcurrency())
+    :liveRequests().some(videoRequest)||(shared?sharedSlots()>=effectiveImageConcurrency():sharedSlots()>0);
+   const deadline=Date.now()+(pool&&exclusive?600000:60000)+serverBatchPauseMs+longPauseMs;
+   while(hostPool.exclusive||occupied()){
     if(pauseRequested||!peer||Date.now()>=deadline)throw Error('Слот Flow пока недоступен. Запрос не отправлен.');
     await waitForFlowCapacity(1500);
    }
@@ -1039,14 +1117,14 @@
     else reject(Error('Flow не ответил за 4 минуты. Проверьте результат в Flow.'));
     // Unresolved jobs live in the queue journal. This transient route is only
     // needed for messages from an older iframe instance after a rebind.
-    if(request?.timedOut&&work)setTimeout(()=>{
+    if(request?.timedOut&&work)later(()=>{
      if(pending.get(job.requestId)===request)pending.delete(job.requestId);
     }, 30*60*1000);
    };
-   const timer=setTimeout(()=>{
+   const timer=later(()=>{
     const request=pending.get(job.requestId);
     if(type!=='generate'||job.kind!=='scenes'||!request||!peer||!peerOrigin){expire();return;}
-    request.timer=setTimeout(expire,5000);
+    request.timer=later(expire,5000);
     // Read the result for the original request without generating another image.
     if(request.scope&&!sameScope(request.scope,scopeFields(binding||{})))return;
     if(adapterImageRecovery&&sender===peer)sender.postMessage({channel:CHANNEL,type:'image_result_status',requestId:job.requestId,...wireScope},origin);
@@ -1060,7 +1138,7 @@
     sender.postMessage({channel:CHANNEL,type,...job,...wireScope},origin);
     if(['generate','scene_video'].includes(type)&&owner?.job?.requestId===job.requestId)owner.job.submissionPhase='sent';
    } catch(error) {
-    clearTimeout(timer);pending.delete(job.requestId);
+    cancelLater(timer);pending.delete(job.requestId);
     if(['generate','scene_video'].includes(type)&&owner?.job?.requestId===job.requestId){owner.job.submissionPhase='not_sent';save(root);}
     reject(error);
    }
@@ -1121,7 +1199,7 @@
     const result=imageResult(info.result);
     if(info.status==='ready'&&result){
      request.owner.result=result;save(request.root);
-     clearTimeout(request.timer);pending.delete(request.id);
+     cancelLater(request.timer);pending.delete(request.id);
      if(request.timedOut&&(!running||request.root!==state))void saveLateResult(request.owner);
      request.resolve(result);
     }else if(info.status==='rejected'&&info.error){
@@ -1129,7 +1207,7 @@
      error.flow={...info.error,remoteReply:true};
      request.owner.job.remoteFailure={requestId:request.id,code:info.error.code,message:error.message};
      request.owner.job.submissionPhase='rejected';save(request.root);
-     clearTimeout(request.timer);pending.delete(request.id);request.reject(error);
+     cancelLater(request.timer);pending.delete(request.id);request.reject(error);
     }
    }
   }
@@ -1215,6 +1293,7 @@
      lock:currentState.job.casting_generation_id?false:true,
      fidelity_candidate_id:currentState.job.requestId,
      admission_request_id:currentState.job.admissionEnabled?currentState.job.requestId:null,
+     ...(kind==='scenes'&&currentState.projectId?{project_id:currentState.projectId}:{}),
      ...(currentState.job.flowEpisodeHash?{flow_episode_hash:currentState.job.flowEpisodeHash}:{}),
      recovery_of:currentState.job.recoveryOf||null,
      expected_scene_revision:currentState.job.scene_revision||null,
@@ -1365,7 +1444,7 @@
       CHANNEL = 'default',
       MAX_SCENE_RETRIES = 2,
       MAX_SDK_SCENE_RETRIES = 1,
-      sleepFn = ms => new Promise(resolve => setTimeout(resolve,ms)),
+      sleepFn = ms => new Promise(resolve => later(resolve,ms)),
       isPaused = () => false
     } = options;
 
@@ -2551,7 +2630,7 @@
     const runScenes=async()=>{
       if(!options.fillMissing)return runScenesOnce();
       const outage=options.outage=options.outage||{streak:0,open:false,probe:false,reason:''};
-      const sleep=options.sleepFn||(ms=>new Promise(resolve=>setTimeout(resolve,ms)));
+      const sleep=options.sleepFn||(ms=>new Promise(resolve=>later(resolve,ms)));
       let lastError='',repeats=0;
       const attempt=async work=>{
         try{const value=await work();lastError='';repeats=0;return value;}
@@ -2587,6 +2666,9 @@
         }
         if(left&&!outage.open)await softenStubborn(left.retry,started);
         rounds++;
+        // This account stays silent: let the other one finish the queue.
+        if(stalled>=2&&outage.open&&await options.switchAccount?.('silent',outage.reason)){options.switched=true;return;}
+        if(isPaused()||currentRestriction())return;
         const names=left?left.retry.map(item=>item.position):[];
         const list=names.slice(0,12).join(', ')+(names.length>12?` и ещё ${names.length-12}`:'');
         for(let rest=FILL_DELAYS[Math.min(stalled,FILL_DELAYS.length-1)];rest>0&&!isPaused();rest-=15000){
@@ -2782,7 +2864,7 @@
  // uploaded; otherwise, after the wait, the server closes the attempt and
  // decides whether one new attempt is allowed. Returns scene ids to requeue.
  async function settleUncertainVideos({state,unresolved,save,api,uploadSavedFn,tell=()=>{},isPaused=()=>false,
-   now=()=>Date.now(),sleep=ms=>new Promise(r=>setTimeout(r,ms)),waitMs=VIDEO_LATE_WAIT_MS,pollMs=15000,
+   now=()=>Date.now(),sleep=ms=>new Promise(r=>later(r,ms)),waitMs=VIDEO_LATE_WAIT_MS,pollMs=15000,
    isListening=requestId=>pending.has(requestId)}){
    const retry=[],failed=[],stuck=[],limited=[];
    let waiting=[...unresolved];
@@ -2857,7 +2939,7 @@
   const {projectId,expectedRevision,state,save,tell,api,generate,isPaused=()=>false,direct=false,
          loadImage=loadSourceImageDataUrl,newId=()=>crypto.randomUUID(),importReference=(...args)=>ensureReferenceMediaId(...args),
          makeComposite=(...args)=>createClientCompositeReference(...args),
-         wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))}=options;
+         wait=ms=>new Promise(resolve=>later(resolve,ms))}=options;
   const path=`/api/projects/${projectId}/edit/flow-layers`;
   const tasks=state.foregroundTasks||(state.foregroundTasks={});
   const failed=new Map(),refs=new Map(),plates=new Map(),rejections=[];
@@ -3073,7 +3155,42 @@
   };
   const queueApi=(method,path,data)=>method==='GET'?
     untilPause(()=>api(method,path,data)):api(method,path,data);
-  let recoveryFailed=false;
+  let recoveryFailed=false;const openedOthers=new Set();
+  const switchable=!generationIds&&!animationsOnly&&!foregroundPairs&&!directLayers&&batchStage!=='portraits';
+  // Give the unfinished queue to the user's other Flow account. The answer is
+  // true only once its tab has taken over; every missing tab is opened one time.
+  // Clips have credits of their own: their frames are listed one by one.
+  const switchAccount=async(kind,reason,clips=null)=>{
+   if(!(clips?.length||switchable)||pauseRequested||currentRestriction()||!runOptions?.[4])return false;
+   const ask=more=>api('POST','/api/bridge/v1/failover',{kind,reason:String(reason||'').slice(0,200),
+    project_id:runOptions[4],flow_project_id:runFlowProject,adapter_instance_id:adapterInstanceId,
+    scene_ids:clips||sceneIds,images_only:!clips&&imagesOnly,batch_stage:clips?null:batchStage,...more});
+   try{
+    let answer=await ask();
+    const openOther=()=>{
+     const url=answer?.switched?null:answer?.open_url;
+     if(!url||openedOthers.has(url)||typeof GM_openInTab!=='function'||
+        !FLOW_PROJECT_URL.test(url))return false;
+     openedOthers.add(url);
+     GM_openInTab(url,{active:true,insert:true});
+     return true;
+    };
+    if(openOther()){
+     for(let left=120;left>0&&!answer?.switched&&!pauseRequested;left-=3){
+      save();tell(`${clips?'В этом аккаунте закончились кредиты на видео':'Этот аккаунт Flow не отдаёт кадры'}. Открываю другой и жду его мост · ${left} сек.`);
+      await queueDelay(3000);
+      if(!pauseRequested)answer=await ask();
+      if(!answer?.switched&&!answer?.open_url)break;
+      if(openOther())left=120;
+     }
+     // No other tab came up: an open account may take the clips when it is free.
+     if(clips&&!answer?.switched&&!pauseRequested)answer=await ask({wait:true});
+    }
+    if(!answer?.switched)return false;
+    tell(`Очередь передана: ${answer.account}. Кадры продолжит его вкладка. Причина: ${String(reason||'Flow не отдаёт кадры').slice(0,160)}`);
+    return true;
+   }catch(error){console.warn('[FF Bridge] Account handover failed:',error);return false;}
+  };
   tell('Проверяю соединение с инструментом Flow…');
   try {
    await untilPause(()=>generate({requestId:crypto.randomUUID()},'ping'));
@@ -3188,7 +3305,7 @@
     state.job=null;save();
    }
     const queueOptions={
-      project_id,fillMissing,unresolvedScenes,parkUnconfirmed,failedScenePositions,continuityWaiting,
+      project_id,fillMissing,switchAccount,unresolvedScenes,parkUnconfirmed,failedScenePositions,continuityWaiting,
       sceneIds,
       generationIds,
       batchStage,
@@ -3213,6 +3330,7 @@
       isPaused: () => pauseRequested
     };
     const referenceSummary=!animationsOnly&&!directLayers?await processBridgeQueue(queueOptions):null;
+   if(queueOptions.switched)return;
    let layerSummary=null;
    if(!pauseRequested&&foregroundPairs)layerSummary=await processForegroundLayers({
     projectId:project_id,expectedRevision:montageRevision,state,save,tell,api,generate,direct:directLayers,isPaused:()=>pauseRequested
@@ -3244,18 +3362,27 @@
      }
      veoJobs.push(...again);maxVeo+=again.length;
     };
-    for(let videoIndex=0;;videoIndex++) {
-     if(pauseRequested)break;
-     if(videoIndex>=veoJobs.length){
-      const before=veoJobs.length;
-      await settleAndRequeue(unresolvedVideos.splice(0));
-      if(veoJobs.length===before)break;
+    // The current tool makes several clips at once; an older one makes one.
+    const pooled=()=>adapterVideoConcurrency>1;
+    const working=new Map();
+    let videoIndex=0,startedVeo=0,savedVeo=0,allowed=Infinity,fatal=null;
+    const report=(job,message)=>{
+     if(!pooled()){
+      tell(`Видео ${Math.min(processedVeo+1,maxVeo)} из ${maxVeo} · кадр №${job.position||'—'} · ${message}${serverVideoConcurrency>1?' · по одному: обновите MirageBridge':''}`);
+      return;
      }
-     const job=veoJobs[videoIndex];
-     if(processedVeo>=maxVeo)break;
-     const label=`Видео ${processedVeo+1} из ${maxVeo} · кадр №${job.position||'—'}`;
-     const stage=message=>tell(`${label} · ${message}`);
-     stage('Проверяю исходный кадр');
+     const inWork=[...working.values()].map(item=>item.job.position||'—').sort((x,y)=>x-y).join(', ');
+     tell(`Видео: готово ${savedVeo} из ${maxVeo}${inWork?` · в работе кадры ${inWork}`:''} · №${job.position||'—'}: ${message}`);
+    };
+    // One clip from the source image to the saved file. Every request keeps its
+    // own record in state.videoTasks, so a reload never mixes or repeats them.
+    const makeVideo=async job=>{
+     const omni=job.engine==='omni_flash'||job.model==='gemini-omni-1.1-flash';
+     const progress=(status,error)=>api('POST',`/api/scenes/${job.scene_id}/animation/progress`,{
+      status,...(error?{error}:{}),expected_scene_revision:job.scene_revision,idempotency_key:job.idempotency_key,
+      source_image_asset_id:job.source_image_asset_id,source_image_sha256:job.source_image_sha256
+     });
+     report(job,'Проверяю исходный кадр');
 
      const active=await api('GET','/api/projects/current');
      if(active.project_id!==project_id)throw Error('Активный проект изменился');
@@ -3267,7 +3394,7 @@
       const saved=[state,...Object.values(state.videoTasks||{}),state.deferredSceneWork].filter(Boolean);
       if(saved.some(t=>t.job?.kind==='scene_video'&&(t.job.scene_id||t.job.id)===job.scene_id))
        throw Error(`Кадр ${job.position}: есть сохранённая попытка Flow. Промпт не изменён; сначала сохраните её результат.`);
-      stage('Готовлю описание движения');
+      report(job,'Готовлю описание движения');
       const updated=await api('POST',`/api/projects/${project_id}/animation/prepare-direction`,{
        scene_id:job.scene_id,expected_scene_revision:job.scene_revision,idempotency_key:job.idempotency_key,
        source_image_asset_id:job.source_image_asset_id,source_image_sha256:job.source_image_sha256,not_sent:true
@@ -3281,46 +3408,39 @@
      // A new unsent video attempt always imports its exact current image.
      // Submitted/unknown attempts are recovered above with their original
      // request + media ID; they never pass through this fresh-import path.
-     let sceneMediaId=null;
-     if(!sceneMediaId){
-      if(!job.source_image_asset_id||!job.source_image_sha256){
-       throw Error(`Кадр ${job.position}: отсутствует исходное изображение для анимации.`);
-      }
-      stage('Передаю исходный кадр в Flow');
-      const sourceImageData=await loadSourceImageDataUrl(job.source_image_url||`/api/assets/${job.source_image_asset_id}`,job.source_image_sha256);
-      if(!sourceImageData){
-       throw Error(`Кадр ${job.position}: не удалось прочитать исходный PNG.`);
-      }
-
-      const importRes=await generate({
-       requestId:crypto.randomUUID(),
-       channel:CHANNEL,
-       type:'import_source_image',
-       scene_id:job.scene_id,
-       scene_revision:job.scene_revision,
-       source_image_asset_id:job.source_image_asset_id,
-       source_image_sha256:job.source_image_sha256,
-       imageDataUrl:sourceImageData,
-       sourceImageDataUrl:sourceImageData,
-       base64:sourceImageData.split(',')[1]
-      },'import_source_image');
-
-      if(!importRes||importRes.source_image_asset_id!==job.source_image_asset_id||importRes.source_image_sha256!==job.source_image_sha256||!importRes.mediaId){
-       throw Error(`Ошибка: в Flow импортирован неактуальный исходный кадр ${job.position}`);
-      }
-      sceneMediaId=importRes.mediaId;
-      state.diagnostics=Array.isArray(state.diagnostics)?state.diagnostics:[];
-      state.diagnostics.push({at:new Date().toISOString(),phase:'video_source_imported',
-       scene_id:job.scene_id,idempotency_key:job.idempotency_key,
-       source_image_asset_id:job.source_image_asset_id,source_image_sha256:job.source_image_sha256,
-       mediaId:sceneMediaId});
-      state.diagnostics=state.diagnostics.slice(-40);save();
-      tell(`ФФ: исходный кадр ${job.position} импортирован и подтверждён.`);
+     if(!job.source_image_asset_id||!job.source_image_sha256)
+      throw Error(`Кадр ${job.position}: отсутствует исходное изображение для анимации.`);
+     report(job,'Передаю исходный кадр в Flow');
+     const sourceImageData=await loadSourceImageDataUrl(job.source_image_url||`/api/assets/${job.source_image_asset_id}`,job.source_image_sha256);
+     if(!sourceImageData)throw Error(`Кадр ${job.position}: не удалось прочитать исходный PNG.`);
+     const importRes=await generate({
+      requestId:crypto.randomUUID(),
+      channel:CHANNEL,
+      type:'import_source_image',
+      scene_id:job.scene_id,
+      scene_revision:job.scene_revision,
+      source_image_asset_id:job.source_image_asset_id,
+      source_image_sha256:job.source_image_sha256,
+      imageDataUrl:sourceImageData,
+      sourceImageDataUrl:sourceImageData,
+      base64:sourceImageData.split(',')[1]
+     },'import_source_image');
+     if(!importRes||importRes.source_image_asset_id!==job.source_image_asset_id||importRes.source_image_sha256!==job.source_image_sha256||!importRes.mediaId){
+      throw Error(`Ошибка: в Flow импортирован неактуальный исходный кадр ${job.position}`);
      }
+     const sceneMediaId=importRes.mediaId;
+     state.diagnostics=Array.isArray(state.diagnostics)?state.diagnostics:[];
+     state.diagnostics.push({at:new Date().toISOString(),phase:'video_source_imported',
+      scene_id:job.scene_id,idempotency_key:job.idempotency_key,
+      source_image_asset_id:job.source_image_asset_id,source_image_sha256:job.source_image_sha256,
+      mediaId:sceneMediaId});
+     state.diagnostics=state.diagnostics.slice(-40);save();
+     if(pauseRequested)return;
 
      // 2. Strict I2V launch
-     state.job={
-      requestId:crypto.randomUUID(),
+     const requestId=crypto.randomUUID();
+     const task={job:{
+      requestId,
       kind:'scene_video',
       type:'scene_video',
       scene_id:job.scene_id,
@@ -3338,95 +3458,124 @@
       resolution:job.resolution||(job.model==='gemini-omni-1.1-flash'?'720p':undefined),
       aspect_ratio:job.aspect_ratio||'16:9',
       idempotency_key:job.idempotency_key
+     },result:null,error:null};
+     state.videoTasks=state.videoTasks||{};
+     state.videoTasks[requestId]=task;
+     const owner=requestState(state,task);
+     const forget=()=>{delete state.videoTasks[requestId];save();};
+     const park=reason=>{
+      task.error=reason;task.parkedAt=new Date().toISOString();save();
+      return recoverVideoTasks({state,sceneIds:[job.scene_id],save,api,uploadSavedFn:uploadSaved});
+     };
+     // The request was refused before any work: the scene returns to the queue.
+     const returnToQueue=async()=>{
+      task.job.submissionPhase='not_sent';save();
+      await progress(omni?'queued_omni':'queued_veo');
+      forget();
      };
      save();
-     const engineLabel=job.engine==='omni_flash'||job.model==='gemini-omni-1.1-flash'?'Omni 1.1 Flash':'Veo 3.1 Lite';
-     await api('POST',`/api/scenes/${job.scene_id}/animation/progress`,{
-      status:job.engine==='omni_flash'||job.model==='gemini-omni-1.1-flash'?'generating_omni':'generating_veo',
-      expected_scene_revision:job.scene_revision,idempotency_key:job.idempotency_key,
-      source_image_asset_id:job.source_image_asset_id,source_image_sha256:job.source_image_sha256
-     });
-     stage(`${engineLabel} создаёт видео`);
-     console.log('[FF Bridge] Calling generate for scene_video I2V:', state.job);
+     const engineLabel=omni?'Omni 1.1 Flash':'Veo 3.1 Lite';
+     await progress(omni?'generating_omni':'generating_veo');
+     report(job,`${engineLabel} создаёт видео`);
+     console.log('[FF Bridge] Calling generate for scene_video I2V:', task.job);
      try {
-      state.result=await generate(state.job,'scene_video');
+      task.result=await generate(task.job,'scene_video',owner);
      } catch(error) {
-      if(error?.flow?.code==='FLOW_BUSY'){
-       state.job.submissionPhase='not_sent';save();
-       await api('POST',`/api/scenes/${job.scene_id}/animation/progress`,{
-        status:job.engine==='omni_flash'||job.model==='gemini-omni-1.1-flash'?'queued_omni':'queued_veo',
-        expected_scene_revision:job.scene_revision,idempotency_key:job.idempotency_key,
-        source_image_asset_id:job.source_image_asset_id,source_image_sha256:job.source_image_sha256
-       });
-       throw Error('Flow занят предыдущим запросом. Новый видеозапрос не запущен; продолжите после его завершения.');
+      const refused=error?.flow?.code==='FLOW_BUSY'||flowRateLimited(error)&&!videoUsageLimit(error)&&!pageOutOfCredits();
+      if(refused&&!pauseRequested){
+       await returnToQueue();
+       // Flow accepts fewer clips than asked: go on with those it does accept.
+       if(working.size>1){
+        allowed=working.size-1;startedVeo--;veoJobs.splice(videoIndex,0,job);
+        report(job,`Flow не принял ещё одно видео. Продолжаю по ${allowed}.`);
+        return;
+       }
+       if(error.flow.code==='FLOW_BUSY')throw Error('Flow занят предыдущим запросом. Новый видеозапрос не запущен; продолжите после его завершения.');
+       throw error;
       }
-      if(videoUsageLimit(error)){
-       state.job.submissionPhase='not_sent';save();
-       await api('POST',`/api/scenes/${job.scene_id}/animation/progress`,{
-        status:job.engine==='omni_flash'||job.model==='gemini-omni-1.1-flash'?'queued_omni':'queued_veo',
-        expected_scene_revision:job.scene_revision,idempotency_key:job.idempotency_key,
-        source_image_asset_id:job.source_image_asset_id,source_image_sha256:job.source_image_sha256
-       });
+      if(videoUsageLimit(error)||error?.flow?.remoteReply===true&&error.flow.code!=='FLOW_BUSY'&&pageOutOfCredits()){
+       await returnToQueue();
        throw Error(videoUsageLimitMessage);
       }
       // A remote error is an adapter reply, not proof that no video exists.
       // Park this request; a transport timeout still stops for recovery.
       const code=error?.flow?.code||error?.code||(/\bERR_GEN_FAILED\b/.test(error?.flow?.message||error?.message||'')?'ERR_GEN_FAILED':null);
-      if(pauseRequested)throw error;
+      if(pauseRequested){
+       task.error=error.message;task.parkedAt=new Date().toISOString();save();
+       throw error;
+      }
       if(!confirmedVideoFailure(error)){
        const reason=videoFailureReason(job,error);
-       if(state.job)state.job.lastResponse={requestId:state.job.requestId,code:code||null,
+       task.job.lastResponse={requestId,code:code||null,
          message:String(error?.flow?.message||error?.message||error),remoteReply:error?.flow?.remoteReply===true,at:new Date().toISOString()};
        save();
        if(error?.flow?.remoteReply!==true){
-        await api('POST',`/api/scenes/${job.scene_id}/animation/progress`,{
-         status:job.engine==='omni_flash'||job.model==='gemini-omni-1.1-flash'?'generating_omni':'generating_veo',
-         error:reason,expected_scene_revision:job.scene_revision,idempotency_key:job.idempotency_key,
-         source_image_asset_id:job.source_image_asset_id,source_image_sha256:job.source_image_sha256
-        });
+        await progress(omni?'generating_omni':'generating_veo',reason);
         // Flow went silent after the request was sent: the video may still
-        // arrive. Wait for it here (the tool stays busy meanwhile), then let
-        // the server decide on one new attempt. Other transport errors stop.
-        if(!/не ответил за 4 минуты/.test(String(error?.message||'')))throw Error(reason);
-        const parkedNow=await recoverVideoTasks({state,sceneIds:[job.scene_id],save,api,
-          uploadSavedFn:uploadSaved,previousError:reason});
+        // arrive. Other transport errors stop the queue.
+        if(!/не ответил за 4 минуты/.test(String(error?.message||''))){
+         task.error=reason;task.parkedAt=new Date().toISOString();save();
+         throw Error(reason);
+        }
+        const parkedNow=await park(reason);
         processedVeo++;
         tell(`ФФ: кадр ${job.position}: Flow не ответил за 4 минуты. Жду поздний результат.`);
-        await settleAndRequeue(parkedNow);
-        continue;
+        // An older tool stays busy with this clip, so nothing else can start.
+        if(pooled())unresolvedVideos.push(...parkedNow);
+        else await settleAndRequeue(parkedNow);
+        return;
        }
-       const parked=await recoverVideoTasks({state,sceneIds:[job.scene_id],save,api,
-         uploadSavedFn:uploadSaved,previousError:reason});
-       unresolvedVideos.push(...parked);processedVeo++;
+       unresolvedVideos.push(...await park(reason));processedVeo++;
        tell(`ФФ: исход запроса кадра ${job.position} не подтверждён. Попытка сохранена; продолжаю остальные выбранные видео.`);
-       continue;
+       return;
       }
-      addDiagnostic(state.job,error,'video_sdk_error');
-      const reason=`${engineLabel}: ${error?.flow?.message||error?.message||code} (${code})`;
-      await api('POST',`/api/scenes/${job.scene_id}/animation/progress`,{
-       status:'failed',error:reason,expected_scene_revision:job.scene_revision,
-       idempotency_key:job.idempotency_key,source_image_asset_id:job.source_image_asset_id,
-       source_image_sha256:job.source_image_sha256
-      });
+      addDiagnostic(task.job,error,'video_sdk_error');
+      await progress('failed',`${engineLabel}: ${error?.flow?.message||error?.message||code} (${code})`);
       state.failedVideoJobs=state.failedVideoJobs||{};
       state.failedVideoJobs[job.idempotency_key]={scene_id:job.scene_id,position:job.position,code,at:new Date().toISOString()};
-      state.job=null;state.result=null;state.error=null;save();
+      forget();
       failedVideos.push(job.position);processedVeo++;
       tell(`ФФ: кадр ${job.position} получил отказ ${code}. Продолжаю остальные видео.`);
-      continue;
+      return;
      }
      save();
-     if(!videoResult(state.result)){
-      const parked=await recoverVideoTasks({state,sceneIds:[job.scene_id],save,api,
-        uploadSavedFn:uploadSaved,previousError:videoTransferProblem});
-      unresolvedVideos.push(...parked);processedVeo++;
+     if(!videoResult(task.result)){
+      unresolvedVideos.push(...await park(videoTransferProblem));processedVeo++;
       tell(`Кадр ${job.position}: ${videoTransferProblem}`);
+      return;
+     }
+     report(job,'Сохраняю видео в FrameForge');
+     await uploadSaved(owner);
+     forget();
+     processedVeo++;savedVeo++;
+     report(job,'видео сохранено');
+    };
+    for(;;) {
+     const next=!pauseRequested&&!fatal&&videoIndex<veoJobs.length&&startedVeo<maxVeo;
+     const limit=Math.min(allowed,effectiveVideoConcurrency());
+     // A clip that Flow never answered still takes a place in the tool.
+     const occupied=Math.max(working.size,pooled()?hostPool.videos||0:0);
+     if(next&&(occupied<limit||!working.size&&!unresolvedVideos.length)){
+      const job=veoJobs[videoIndex++];startedVeo++;
+      const entry={job};
+      working.set(job.scene_id,entry);
+      entry.done=makeVideo(job).catch(error=>{
+       // Clips already in the making are finished and saved before the stop.
+       if(!fatal||videoUsageLimit(error))fatal=error;
+      }).finally(()=>working.delete(job.scene_id));
       continue;
      }
-     stage('Сохраняю видео в FrameForge');
-     await uploadSaved();
-     processedVeo++;
-     tell(`ФФ: кадр ${job.position} успешно сгенерирован и сохранён!`);
+     if(working.size){await Promise.race([...working.values()].map(entry=>entry.done));continue;}
+     if(pauseRequested||fatal||!unresolvedVideos.length)break;
+     const before=veoJobs.length;
+     try{await settleAndRequeue(unresolvedVideos.splice(0));}
+     catch(error){fatal=error;continue;}
+     if(veoJobs.length===before&&videoIndex>=veoJobs.length)break;
+    }
+    if(fatal){
+     if(videoUsageLimit(fatal)&&!pauseRequested&&
+        await switchAccount('video',fatal.message,[...new Set(veoJobs.map(job=>job.scene_id))]))return;
+     throw fatal;
     }
     if(failedVideos.length){
      tell(`Очередь видео завершена. Не созданы кадры: ${failedVideos.join(', ')}. Готовые клипы сохранены.`);
@@ -3481,6 +3630,8 @@
    if(!pauseRequested&&!currentRestriction()&&flowRateLimited(e)){
     const key=recoveryKey(getFlowProjectId());
     const intent=GM_getValue(key,null);
+    // A short «too many requests» gets one wait first; a spent allowance does not.
+    if((usageLimited(e)||intent?.rateLimitCount>=1)&&await switchAccount('limit',e.flow?.message||e.message))return;
     if(intent?.enabled){
      const rateLimitCount=(intent.rateLimitCount||0)+1;
      const delay=Math.min(3600000,120000*2**Math.min(rateLimitCount-1,5));
@@ -3584,18 +3735,25 @@
   }
   return false;
  }
+ const projectLine=document.createElement('div');
+ projectLine.style.cssText='font-size:12px;color:#efba68;overflow-wrap:anywhere';
+ projectLine.hidden=true;
+ root.append(projectLine);
  let announcedTool = null;
+ const FLOW_PROJECT_URL=/^https:\/\/flow\.google\.com\/(?:u\/\d+\/)?project\//;
  async function heartbeat(claimAdapter=false,isCancelled=()=>false) {
-  while(claimAdapter&&heartbeatBusy&&!isCancelled())await new Promise(resolve=>setTimeout(resolve,100));
+  while(claimAdapter&&heartbeatBusy&&!isCancelled())await new Promise(resolve=>later(resolve,100));
   if(heartbeatBusy||isCancelled())return;
-  heartbeatBusy=true;
+  heartbeatBusy=true;lastHeartbeat=Date.now();
   updateProgressDetails();
   try {
    const flowProject=getFlowProjectId();
    if(!flowProject)return {owns_adapter:false,reason:'Откройте проект Google Flow для подключения моста.'};
-   const toolPath=location.pathname.match(/(?:^|\/)project\/[A-Za-z0-9_-]+\/tool\/[A-Za-z0-9_-]+\/?$/)?.[0];
+   const toolPath=location.pathname.match(/(?:^|\/u\/\d+\/|\/)project\/[A-Za-z0-9_-]+\/tool\/[A-Za-z0-9_-]+\/?$/)?.[0];
    if(peer&&toolPath&&announcedTool!==toolPath){
-    await api('POST','/api/bridge/v1/discover-tool',{path:toolPath});
+    // An older server does not know addresses of a second Google account.
+    try{await api('POST','/api/bridge/v1/discover-tool',{path:toolPath,video_pool:adapterVideoConcurrency>1});}
+    catch(error){if(error.status!==400)throw error;}
     announcedTool=toolPath;
    }
    const {project_id}=await api('GET','/api/projects/current');
@@ -3613,11 +3771,25 @@
    const response=await api('POST','/api/bridge/v1/heartbeat',{
     project_id,flow_project_id:flowProject,
     adapter_connected:Boolean(peer),running,status:status.textContent,ack_command_id:ackCommandId,
-    provider_hold:Boolean(currentRestriction()),
+    provider_hold:Boolean(currentRestriction()),own_project:true,can_open_tabs:typeof GM_openInTab==='function',account_index:Number(flowAccountIndex),
+    will_resume:!running&&!pauseRequested&&!currentRestriction()&&Boolean(peer)&&GM_getValue(recoveryKey(flowProject),null)?.enabled===true,
     adapter_instance_id:adapterInstanceId,script_version:BUILD.split('/')[1],reference_batches:true,foreground_parallax:true,foreground_direct:true,scoped_scene_start:true,reference_casting:true,character_casting:true,quota_admission:true,images_only:true,animations_only:true,animation_direction_refresh:true,animation_direction_contract:'image-motion/3',video_recovery:true,staged_image_batch:true,image_concurrency:adapterImageConcurrency,active_image_requests:activeImageRequests(),active_import_requests:activeImports(),adapter_build:hostedBuild,claim_adapter:claimAdapter,force_claim:Boolean(claimAdapter&&forceClaim)
    });
+   if(typeof response.project_title==='string'&&(tabProject.id!==project_id||tabProject.title!==response.project_title||tabProject.account!==(response.account_name||''))){
+    Object.assign(tabProject,{id:project_id,title:response.project_title,account:response.account_name||''});
+    projectLine.textContent=['Проект: '+tabProject.title,tabProject.account].filter(Boolean).join(' · ');
+    projectLine.hidden=false;
+    // The link stays confirmed: results on their way must not be dropped.
+    if(binding?.confirmed&&binding.projectId===project_id)postScope();
+   }
+   if(typeof response.open_url==='string'&&FLOW_PROJECT_URL.test(response.open_url)&&typeof GM_openInTab==='function'){
+    // The queue needs one more account. A tab at work must stay in front.
+    GM_openInTab(response.open_url,{active:!running,insert:true});
+   }
    if(Number.isInteger(response.image_concurrency_limit))
     serverImageConcurrency=Math.max(1,Math.min(12,response.image_concurrency_limit));
+   if(Number.isInteger(response.video_concurrency_limit))
+    serverVideoConcurrency=Math.max(1,Math.min(5,response.video_concurrency_limit));
    if(Number.isInteger(response.batch_pause_seconds))
     serverBatchPauseMs=Math.max(0,Math.min(3600,response.batch_pause_seconds))*1000;
    if(Number.isInteger(response.long_pause_every))longPauseEvery=Math.max(0,Math.min(5000,response.long_pause_every));
@@ -3647,7 +3819,7 @@
     processedCommandId=command.id;ackCommandId=command.id;
     if(command.action==='start'&&!currentRestriction())void run(Array.isArray(command.scene_ids)?command.scene_ids:null,Array.isArray(command.generation_ids)?command.generation_ids:null,command.images_only===true,command.batch_stage,command.project_id,command.animations_only===true,command.foreground_pairs===true,command.direct_layers===true);
     if(command.action==='pause')requestPause();
-    if(command.action==='check'&&!running)setTimeout(()=>void heartbeat(true),0);
+    if(command.action==='check'&&!running)later(()=>void heartbeat(true),0);
    }
    return response;
   }catch(e){
@@ -3658,9 +3830,9 @@
   finally{heartbeatBusy=false;}
  }
  // Refresh the adapter lease immediately when returning from reference selection.
- document.addEventListener?.('visibilitychange',()=>{if(!document.hidden)void heartbeat();});
- setInterval(heartbeat,2500);
- void heartbeat();
+ document.addEventListener?.('visibilitychange',()=>{if(document.hidden)void beatWhileHidden();else{runDueTimers();void heartbeat();}});
+ setInterval(()=>{void beatWhileHidden();void heartbeat();},2500);
+ void heartbeat();void beatWhileHidden();
  check.addEventListener('click',async()=>{
   if(check.disabled)return;
   check.disabled=true;
@@ -3676,7 +3848,7 @@
     }
    }
    const {project_id}=await api('GET','/api/projects/current');
-   const binding=await api('GET','/api/bridge/v1/status');
+   const binding=await api('GET','/api/bridge/v1/status?adapter='+encodeURIComponent(adapterInstanceId));
    if(!project_id||!binding.connected||binding.project_id!==project_id||
       binding.adapter_instance_id!==adapterInstanceId){
     check.textContent='Мост не привязан';

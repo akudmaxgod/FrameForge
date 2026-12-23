@@ -5,6 +5,7 @@ from .gpu_pixels import blend as gpu_blend
 import hashlib
 import json
 import math
+import shutil
 import threading
 import time
 from fractions import Fraction
@@ -409,6 +410,10 @@ class ExportWorker:
             if not c.get('excluded') and (state['missing'] or state['stale']):
                 scene=self.db.one('SELECT position FROM scenes WHERE id=?',(c['scene_id'],))
                 raise DomainError(f"Обновите источник сцены {(scene or {}).get('position','?')}: медиа отсутствует или устарело.",409)
+        # A disk that fills up in the middle also stops the database from saving.
+        needed = 1024**3 + video_end * 3000
+        if shutil.disk_usage(self.service.root).free < needed:
+            raise DomainError(f'На диске мало места для экспорта. Освободите хотя бы {needed / 1024**3:.0f} ГБ и повторите.', 507)
         # Capability check does not install anything on export.
         try:
             from .components import installed_profile

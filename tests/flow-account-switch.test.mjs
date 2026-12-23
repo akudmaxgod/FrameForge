@@ -1,0 +1,122 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { randomUUID, webcrypto } from 'node:crypto';
+import vm from 'node:vm';
+
+const source = readFileSync(new URL('../imagegen/static/frameforge-flow-v1.user.js', import.meta.url), 'utf8');
+const ORIGIN = 'https://app.scf.usercontent.goog';
+const BACKUP = 'https://flow.google.com/u/1/project/backup/tool/t2';
+
+// One FrameForge server, one shared Tampermonkey storage and two Flow tabs.
+function world(count, flowReply) {
+    const w = { values: new Map(), owner: null, command: null, asked: [], opened: [], failover: () => ({ switched: false }), tabs: {},
+        scenes: Array.from({ length: count }, (_, i) => ({ scene_id: 's' + i, position: i + 1, ready_for_flow: true, flow_prompt: 'frame ' + i,
+            flow_prompt_version: 'source-scene-wire/1', references: [], google_queue_enabled: true, current_revision: 1, has_image: false })) };
+    w.missing = () => w.scenes.filter(scene => !scene.has_image).length;
+    w.open = (name, path) => {
+        const nodes = [], events = {}, sent = [], ticks = [];
+        const answer = (method, url, data) => {
+            const route = url.split('?')[0];
+            if (route === '/api/projects/current') return { project_id: 'p' };
+            if (route === '/api/projects/p/prompts') return { scenes: w.scenes };
+            if (route === '/api/bridge/v1/heartbeat') {
+                if (data.claim_adapter || !w.owner) w.owner = data.adapter_instance_id;
+                const owns = w.owner === data.adapter_instance_id;
+                if (owns && w.command?.id === data.ack_command_id) w.command = null;
+                return { owns_adapter: owns, image_concurrency_limit: 12, command: owns ? w.command : null };
+            }
+            if (route === '/api/bridge/v1/failover') { w.asked.push(data); return w.failover(data); }
+            if (route === '/api/settings') return { flow_image_model: '🍌 Nano Banana 2' };
+            if (route === '/api/editorial-capabilities') return { flow_unknown_frame_recovery: true, park_unknown_flow_admission: true, flow_release_lost: true };
+            if (route === '/api/bridge/v1/admission') return { allowed: true };
+            if (route.endsWith('/upload')) { w.scenes.find(scene => scene.scene_id === route.split('/')[3]).has_image = true; return { asset_id: 'a' }; }
+            return { ok: true };
+        };
+        const peer = { postMessage(message) {
+            const reply = data => setImmediate(() => events.message({ source: peer, origin: ORIGIN, data: { channel: 'frameforge.bridge.v1', requestId: message.requestId, ...data } }));
+            if (message.type === 'ping') return reply({ type: 'pong' });
+            if (message.type !== 'generate') return;
+            sent.push(message.position);
+            const error = flowReply(name, sent.length);
+            reply(error ? { type: 'error', error } : { type: 'result', result: { mediaId: 'm', mimeType: 'image/png', base64: 'iVBORw0KGgo=' } });
+        } };
+        const id = name + '-tab'; let first = true;
+        const context = vm.createContext({
+            console: { log() {}, warn() {}, error() {} }, URL, URLSearchParams, TextEncoder, AbortController, AbortSignal, atob, clearTimeout,
+            setTimeout: (fn, ms) => { setTimeout(fn, ms === 5000 || ms >= 200000 ? 20000 : Math.min(2, ms || 0)).unref(); return 0; },
+            setInterval: fn => { ticks.push(fn); return 0; },
+            crypto: { randomUUID: () => { if (first) { first = false; return id; } return randomUUID(); }, subtle: webcrypto.subtle },
+            location: { pathname: path, origin: 'https://flow.google.com' },
+            document: { querySelectorAll: () => [{ src: ORIGIN + '/x', contentWindow: peer }], body: { append() {} },
+                createElement: () => { const node = { style: {}, append() {}, addEventListener(event, fn) { node[event] = fn; } }; nodes.push(node); return node; } },
+            window: { addEventListener: (event, fn) => { events[event] = fn; } },
+            GM_getValue: (key, fallback) => w.values.has(key) ? w.values.get(key) : fallback,
+            GM_setValue: (key, value) => w.values.set(key, value == null ? value : JSON.parse(JSON.stringify(value))), GM_deleteValue: key => w.values.delete(key),
+            GM_openInTab: url => { w.opened.push(url); w.onOpen?.(url); },
+            GM_xmlhttpRequest: request => setImmediate(() => request.onload({ status: 200, responseText: JSON.stringify(
+                answer(request.method, request.url.replace('http://127.0.0.1:8765', ''), request.data && JSON.parse(request.data))) })),
+        });
+        vm.runInContext(source, context);
+        events.message({ source: peer, origin: ORIGIN, data: { channel: 'frameforge.bridge.v1', type: 'ready', imageConcurrency: 12 } });
+        const beat = setInterval(() => ticks.forEach(fn => fn()), 5);
+        return w.tabs[name] = { id, sent, beat, start: () => nodes.find(node => /старт/.test(node.textContent || '')).click(),
+            screen: () => nodes.map(node => node.textContent).filter(Boolean).join(' | ') };
+    };
+    w.close = () => Object.values(w.tabs).forEach(tab => clearInterval(tab.beat));
+    w.until = async check => { for (let i = 0; i < 1500 && !check(); i++) await new Promise(resolve => setTimeout(resolve, 5)); return check(); };
+    w.hand = to => data => { w.owner = to; w.command = { id: 'c' + w.asked.length, action: 'start', project_id: 'p', scene_ids: data.scene_ids, images_only: data.images_only, batch_stage: data.batch_stage };
+        return { switched: true, account: 'резервный аккаунт' }; };
+    return w;
+}
+const LIMIT = { name: 'Error', message: 'Вы достигли лимита на использование. Повторите попытку позже', code: 'X' };
+
+test('a spent allowance moves the remaining frames to the backup account', async t => {
+    const w = world(30, (tab, n) => tab === 'main' && n > 10 ? LIMIT : null); t.after(w.close);
+    const main = w.open('main', '/project/main/tool/t1'); w.owner = main.id;
+    const spare = w.open('spare', '/u/1/project/backup/tool/t2');
+    w.failover = w.hand(spare.id);
+    await main.start();
+    assert.equal(w.asked[0].kind, 'limit');
+    assert.match(main.screen(), /Очередь передана: резервный аккаунт/);
+    assert.ok(await w.until(() => w.missing() === 0), spare.screen());
+    assert.ok(spare.sent.length >= 18 && spare.sent.length <= 20, 'only the missing frames are generated: ' + spare.sent.length);
+});
+
+test('a closed backup tab is opened and then continues', async t => {
+    const w = world(14, tab => tab === 'main' ? LIMIT : null); t.after(w.close);
+    const main = w.open('main', '/project/main/tool/t1'); w.owner = main.id;
+    w.failover = data => w.tabs.spare ? w.hand(w.tabs.spare.id)(data) : { switched: false, open_url: BACKUP };
+    w.onOpen = () => w.open('spare', '/u/1/project/backup/tool/t2');
+    await main.start();
+    assert.deepEqual(w.opened, [BACKUP]);
+    assert.ok(await w.until(() => w.missing() === 0), w.tabs.spare?.screen());
+});
+
+test('an account that stays silent is replaced after a few attempts', async t => {
+    const w = world(20, tab => tab === 'main' ? { name: 'GenerationError', message: 'Internal hiccup', code: 'FLOW_UNKNOWN_ERROR' } : null); t.after(w.close);
+    const main = w.open('main', '/project/main/tool/t1'); w.owner = main.id;
+    const spare = w.open('spare', '/u/1/project/backup/tool/t2');
+    w.failover = w.hand(spare.id);
+    await main.start();
+    assert.equal(w.asked[0].kind, 'silent');
+    assert.ok(main.sent.length < 40, 'spent ' + main.sent.length);
+    assert.ok(await w.until(() => w.missing() === 0), spare.screen());
+});
+
+test('without a second account the queue keeps its place and waits', async t => {
+    const w = world(5, () => LIMIT); t.after(w.close);
+    const main = w.open('main', '/project/main/tool/t1'); w.owner = main.id;
+    await main.start();
+    assert.equal(w.opened.length, 0);
+    assert.match(main.screen(), /ограничил частоту/);
+});
+
+test('a Google activity check never triggers a switch', async t => {
+    const w = world(5, () => ({ name: 'Error', message: 'Unusual activity detected', code: 'UNUSUAL_ACTIVITY' })); t.after(w.close);
+    const main = w.open('main', '/project/main/tool/t1'); w.owner = main.id;
+    w.failover = () => { throw Error('must not be asked'); };
+    await main.start();
+    assert.equal(w.asked.length, 0);
+    assert.equal(w.opened.length, 0);
+});

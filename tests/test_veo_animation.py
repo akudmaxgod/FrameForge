@@ -1278,6 +1278,35 @@ class TestVeoAnimationPlan(unittest.TestCase):
         self.assertEqual(10, new_job['duration_seconds'])
 
     # 30. Bridge status sync with veo_jobs
+    def test_29a_one_request_selects_the_model_and_queues_every_frame(self):
+        p_id = self._create_sample_project(6)
+        self._upload_scene_images(p_id)
+        scenes = self.service.detail(p_id)['scenes']
+        chosen = [scene['id'] for scene in scenes[:4]]
+        self.service.select_scene_animation_engine(chosen[0], 'ken_burns')
+        path = f'/api/projects/{p_id}/animation/generate'
+        from imagegen.server import local_animation_request
+        self.assertTrue(local_animation_request(self.service, path, {'scene_ids': chosen[:1]}))
+        # The frame leaves local 2.5D with this request, so it is not a local render.
+        self.assertFalse(local_animation_request(self.service, path, {'scene_ids': chosen[:1], 'engine': 'veo_lite'}))
+        self.app.dispatch('POST', path, {'scene_ids': chosen, 'engine': 'veo_lite'})
+        jobs = self.service.animation_jobs(p_id)['jobs']
+        self.assertEqual([job['scene_id'] for job in jobs], chosen)
+        self.assertEqual({job['model'] for job in jobs}, {'veo-3.1-lite'})
+        self.assertTrue(all(job['prompt'] and job['source_image_sha256'] for job in jobs))
+        summary = self.service.select_scene_animation_engine(scenes[5]['id'], 'omni_flash')['summary']
+        self.assertEqual((summary['veo_frames_count'], summary['omni_frames_count'], summary['total_frames']), (4, 1, 6))
+        for bad in ({'scene_ids': chosen, 'engine': 'ken_burns'}, {'engine': 'veo_lite'}):
+            with self.assertRaises(DomainError):
+                self.app.dispatch('POST', path, bad)
+
+    def test_29b_number_of_clips_at_once_is_a_setting(self):
+        self.assertEqual(self.service.settings()['flow_video_concurrency'], 5)
+        self.assertEqual(self.app.dispatch('POST', '/api/settings', {'flow_video_concurrency': 3})['flow_video_concurrency'], 3)
+        for bad in (0, 6, True, '5'):
+            with self.assertRaises(DomainError):
+                self.app.dispatch('POST', '/api/settings', {'flow_video_concurrency': bad})
+
     def test_30_bridge_status_updates_sync_with_veo_jobs(self):
         p_id = self._create_sample_project(scene_count=1)
         self._upload_scene_images(p_id)

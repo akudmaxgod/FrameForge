@@ -4,6 +4,7 @@ import threading
 import webbrowser
 import sys
 from pathlib import Path
+from .db_backup import run_daily as copy_database_daily, trim_log
 from .instance import AlreadyRunningError, InstanceLock
 from .launch import open_running
 
@@ -16,6 +17,7 @@ def main():
     args = parser.parse_args()
     root = Path(args.data)
     root.mkdir(parents=True, exist_ok=True)
+    trim_log(root / 'app.log')
     logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s: %(message)s',
                         handlers=[logging.StreamHandler(), logging.FileHandler(root / 'app.log', encoding='utf-8')])
     session_marker = root / 'active-session.marker'
@@ -38,6 +40,7 @@ def main():
             logging.warning('Could not initialize FrameForge update checks')
         else:
             threading.Thread(target=updates.run_daily, args=(update_shutdown,), daemon=True).start()
+        threading.Thread(target=copy_database_daily, args=(root / 'app.sqlite', update_shutdown), daemon=True).start()
         url = f'http://127.0.0.1:{server.server_port}'
         print(f'Image Generator: {url}', flush=True)
         if args.open:

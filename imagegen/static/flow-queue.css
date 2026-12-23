@@ -1,0 +1,30 @@
+.flow-queue { display:grid; gap:12px; color:#efeeea; }
+.flow-queue [hidden] { display:none !important; }
+.flow-queue :is(p,ul,ol) { margin:0; }
+.flow-queue :is(ul,ol) { padding:0; list-style:none; }
+.flow-queue button { width:auto; min-height:0; margin:0; padding:6px 10px; font:inherit; font-size:13px; color:#efeeea; background:#272729; border:1px solid #3a3a3c; border-radius:6px; cursor:pointer; }
+.flow-queue button:hover:enabled { border-color:#efba68; }
+.flow-queue button.primary { color:#211a12; background:#efba68; border-color:#efba68; }
+.flow-queue button:disabled { opacity:.55; cursor:default; }
+.flow-queue :is(button,input,summary):focus-visible { outline:2px solid #efba68; outline-offset:2px; }
+.flow-queue input[type=checkbox] { flex:none; width:18px; height:18px; min-height:0; margin:0; accent-color:#efba68; }
+.flow-queue-parallel,.flow-queue-options label { display:flex; align-items:center; gap:10px; margin:0; cursor:pointer; }
+.flow-queue-parallel select { width:auto; min-height:0; margin:0; padding:6px 10px; }
+.flow-queue-accounts { display:grid; gap:4px; font-size:13px; color:#c6c3bd; }
+.flow-queue-accounts li { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.flow-queue-accounts li::before { content:""; flex:none; width:8px; height:8px; border-radius:50%; background:#6b6966; }
+.flow-queue-accounts li[data-open=true]::before { background:#abd4af; }
+.flow-queue-warning { display:block; margin:6px 0; color:#efba68; font-weight:600; }
+.flow-queue-list { display:grid; gap:8px; }
+.flow-queue-row { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:10px 12px; background:#1e1e20; border:1px solid #3a3a3c; border-radius:8px; }
+.flow-queue-row[data-state=running] { border-color:#efba68; }
+.flow-queue-row:is([data-state=problem],[data-state=check]) { border-color:#d98a7b; }
+.flow-queue-main { display:grid; flex:1 1 220px; gap:4px; min-width:0; }
+.flow-queue-main strong { overflow-wrap:anywhere; font-weight:600; }
+.flow-queue-state,.flow-queue-note { font-size:13px; color:#c6c3bd; }
+.flow-queue-main progress { width:100%; height:6px; accent-color:#efba68; }
+.flow-queue-buttons,.flow-queue-tools { display:flex; gap:6px; flex-wrap:wrap; }
+.flow-queue-add summary { cursor:pointer; color:#efba68; }
+.flow-queue-options { display:grid; gap:8px; max-height:240px; overflow:auto; margin:10px 0; padding:4px; }
+#flow-queue-line { font-size:12px; line-height:1.45; }
+#flow-queue-line:empty { display:none; }
