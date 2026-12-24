@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name FrameForge Flow Bridge (new)
 // @namespace frameforge.local.bridge
-// @version 0.1.170
+// @version 0.1.171
 // @match https://flow.google.com/project/*
 // @match https://flow.google.com/u/*/project/*
 // @grant GM_xmlhttpRequest
@@ -18,7 +18,7 @@
  'use strict';
  const CHANNEL='frameforge.bridge.v1';
  const STORE='ff-flow-v1-state';
- const BUILD='frameforge-userscript/0.1.170';
+ const BUILD='frameforge-userscript/0.1.171';
  // Flow adds /u/N when a Google account is selected. Resolve the project by
  // its route, never by a fixed segment (which would bind every account to N).
  const getFlowProjectId=(pathname=location.pathname)=>
@@ -59,6 +59,13 @@
   .some(value=>typeof value==='string'&&/достигли лимита на использование|лимит (?:на использование|кредитов) исчерпан|недостаточно кредитов|usage limit|out of credits|(?:not enough|insufficient) (?:AI )?credits|закончились (?:бонусы|кредиты)|недостаточно бонусов|\bRESOURCE_EXHAUSTED\b/i.test(value));
  // Flow may refuse without a reason while its page says the credits are spent.
  const pageOutOfCredits=()=>/закончились (?:бонусы|кредиты)|(?:run|ran) out of (?:AI |Google Flow )?credits/i.test(document.body?.innerText||'');
+ // With a spent picture allowance Flow answers «done» without a file and names
+ // the limit only in a window on its page. Our own panel repeats old answers.
+ const pictureWithoutFile=text=>/ERR_UNAVAILABLE_BYTES|no transferable bytes for mediaId/i.test(String(text||''));
+ const pageUsageLimit=()=>{
+  const own=root.innerText,text=String(document.body?.innerText||'');
+  return /достигли лимита на использование|(?:reached|hit) your usage limit/i.test(own?text.split(own).join(' '):text);
+ };
  const videoUsageLimitMessage='Flow сообщил, что лимит на использование исчерпан (кредиты на видео). Очередь видео остановлена, повторы не запускались; кадры остались в очереди. Запустите анимацию снова, когда кредиты появятся.';
  const cooldownMessage=intent=>`Flow ограничил частоту запросов. Продолжение через ${Math.ceil(Math.max(0,intent.nextAt-Date.now())/1000)} сек.`;
 
@@ -2164,6 +2171,10 @@
     if(result?.notSent||!FLOW_LOSSES.includes(result?.status))return;
     outage.reason=String(result.reason||result.error||outage.reason||'');
     outage.streak++;
+    if(!outage.open&&outage.streak>=2&&pictureWithoutFile(outage.reason)&&pageUsageLimit()){
+      outage.open=outage.limit=true;
+      tell('В этом аккаунте Flow закончился лимит на изображения. Новые кадры не отправляю, сохраняю уже начатые.');
+    }
     if(!outage.open&&outage.streak>=(outage.probe?2:Math.max(4,limit))){
       outage.open=true;
       tell('Flow не отдаёт изображения. Новые кадры пока не отправляю, сохраняю уже начатые.');
@@ -2666,8 +2677,11 @@
         }
         if(left&&!outage.open)await softenStubborn(left.retry,started);
         rounds++;
-        // This account stays silent: let the other one finish the queue.
-        if(stalled>=2&&outage.open&&await options.switchAccount?.('silent',outage.reason)){options.switched=true;return;}
+        // This account stays silent: let the other one finish the queue. Pictures
+        // without a file mean a spent limit, so another round here is useless.
+        if(outage.open&&(stalled>=2||outage.limit||pictureWithoutFile(outage.reason))&&
+          await options.switchAccount?.(outage.limit?'limit':'silent',
+            outage.limit?'Flow сообщил, что лимит на изображения исчерпан.':outage.reason)){options.switched=true;return;}
         if(isPaused()||currentRestriction())return;
         const names=left?left.retry.map(item=>item.position):[];
         const list=names.slice(0,12).join(', ')+(names.length>12?` и ещё ${names.length-12}`:'');
@@ -2679,7 +2693,7 @@
         }
         if(isPaused()||currentRestriction())return;
         // After an outage two frames test the water before the full stream.
-        outage.probe=outage.open||outage.probe;outage.open=false;outage.streak=0;
+        outage.probe=outage.open||outage.probe;outage.open=outage.limit=false;outage.streak=0;
         started=Date.now();
         options.failedScenePositions?.clear();options.continuityWaiting?.clear();
         await attempt(async()=>{if(left)await releaseLostAttempts(left.retry);await runScenesOnce();});

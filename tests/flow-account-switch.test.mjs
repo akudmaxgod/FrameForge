@@ -48,7 +48,7 @@ function world(count, flowReply) {
             setInterval: fn => { ticks.push(fn); return 0; },
             crypto: { randomUUID: () => { if (first) { first = false; return id; } return randomUUID(); }, subtle: webcrypto.subtle },
             location: { pathname: path, origin: 'https://flow.google.com' },
-            document: { querySelectorAll: () => [{ src: ORIGIN + '/x', contentWindow: peer }], body: { append() {} },
+            document: { querySelectorAll: () => [{ src: ORIGIN + '/x', contentWindow: peer }], body: { append() {}, get innerText() { return w.page?.[name] || ''; } },
                 createElement: () => { const node = { style: {}, append() {}, addEventListener(event, fn) { node[event] = fn; } }; nodes.push(node); return node; } },
             window: { addEventListener: (event, fn) => { events[event] = fn; } },
             GM_getValue: (key, fallback) => w.values.has(key) ? w.values.get(key) : fallback,
@@ -102,6 +102,40 @@ test('an account that stays silent is replaced after a few attempts', async t =>
     assert.equal(w.asked[0].kind, 'silent');
     assert.ok(main.sent.length < 40, 'spent ' + main.sent.length);
     assert.ok(await w.until(() => w.missing() === 0), spare.screen());
+});
+
+const NO_FILE = { name: 'Error', message: 'Flow image response has no transferable bytes for mediaId 2904eaaf-802d-483d-9553-bb7fcd8aff8b: Error: ERR_UNAVAILABLE_BYTES', code: 'X' };
+
+test('pictures without a file and the limit window move the queue at once', async t => {
+    const w = world(40, (tab, n) => tab === 'main' && n > 10 ? NO_FILE : null); t.after(w.close);
+    w.page = { main: 'Вы достигли лимита на использование.\nПовторите попытку позже.\nЗакрыть' };
+    const main = w.open('main', '/project/main/tool/t1'); w.owner = main.id;
+    const spare = w.open('spare', '/u/1/project/backup/tool/t2');
+    w.failover = w.hand(spare.id);
+    await main.start();
+    assert.equal(w.asked[0].kind, 'limit');
+    assert.ok(main.sent.length <= 26, 'spent ' + main.sent.length);
+    assert.ok(await w.until(() => w.missing() === 0), spare.screen());
+});
+
+test('pictures without a file change the account after one round even without the window', async t => {
+    const w = world(40, tab => tab === 'main' ? NO_FILE : null); t.after(w.close);
+    const main = w.open('main', '/project/main/tool/t1'); w.owner = main.id;
+    const spare = w.open('spare', '/u/1/project/backup/tool/t2');
+    w.failover = w.hand(spare.id);
+    await main.start();
+    assert.equal(w.asked[0].kind, 'silent');
+    assert.ok(main.sent.length <= 30, 'spent ' + main.sent.length);
+    assert.ok(await w.until(() => w.missing() === 0), spare.screen());
+});
+
+test('an old limit window alone never moves a queue that works', async t => {
+    const w = world(20, () => null); t.after(w.close);
+    w.page = { main: 'Вы достигли лимита на использование.' };
+    const main = w.open('main', '/project/main/tool/t1'); w.owner = main.id;
+    await main.start();
+    assert.equal(w.missing(), 0);
+    assert.equal(w.asked.length, 0);
 });
 
 test('without a second account the queue keeps its place and waits', async t => {
