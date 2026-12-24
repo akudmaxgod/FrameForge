@@ -29,7 +29,7 @@ async function buildFullScienceFromStudio(){
 const main=document.querySelector('#main'), controls=document.querySelector('#controls');
 mountModeShell(document.querySelector('#mode-rail'),main.parentElement,document.querySelector('#mode-content'),api,{
   stories:{title:'Истории',icon:'cinema'},
-  niches:{title:'Поиск ниш',icon:'search',load:()=>import('./niche-finder.mjs?v=12')},
+  niches:{title:'Поиск ниш',icon:'search',load:()=>import('./niche-finder.mjs?v=13')},
 });
 mountPreparationResizer(document.querySelector('#preparation-resizer'));
 const notice=document.querySelector('#notice'), dialog=document.querySelector('#editor');

@@ -1,5 +1,5 @@
 const active=new Set(['queued','running','cancelling']);
-const labels={niches:'Ниши',fresh:'Взлетевшие новички',hits:'Выстрелившие видео',young:'Все новички',history:'История',log:'Журнал'};
+const labels={niches:'Ниши',fresh:'Взлетевшие каналы',hits:'Выстрелившие видео',young:'Все новички',watch:'Слежу',history:'История',log:'Журнал'};
 const sheets={niches:'Ниши',fresh:'Свежие растущие',hits:'Выстрелившие видео',young:'Все каналы'};
 const columns={
   niches:['Вердикт','Ниша (запрос)','Почему','Рядом растёт','Риски',['Новички с хитом','Новичков с хитом'],
@@ -7,9 +7,13 @@ const columns={
     ['3. Старые набирают','Старые'],['Свежих растущих','Взлетели'],'Каналов','Медиана просмотров',
     'Роликов по теме','Макс. просмотров','Видео/нед. у конкурентов',
     'Частые слова (выстрелившие)','Шаблоны заголовков'],
-  fresh:['Канал','Подписчики','Возраст, дн.',['Видео на канале','Видео'],['Просмотров всего','Просмотров'],
-    ['Просм. на видео','Просм./видео'],'Видео/нед.',['Свежий растущий','Почему взлетел']],
-  hits:['Ниша','Канал','Название','Просмотры',['× к медиане канала','× к медиане'],'Дата','Просм./день'],
+  fresh:['Канал','Тип',['Просм./день с запуска','Просм. в день'],'Сейчас',['Роликов-хитов','Хитов'],'Хитов по теме','Подписчики',
+    ['Просм. на подписчика','Хит: просм. на подписчика'],'Возраст, дн.',['Видео на канале','Видео'],['Просмотров всего','Просмотров'],
+    ['Подписчиков в день','Прирост подп./день'],['Просмотров в день','Прирост просм./день'],
+    'Видео/нед.','Продаёт товары',['Свежий растущий','Почему взлетел']],
+  watch:['Канал','Сейчас',['Подписчиков в день','Прирост подп./день'],['Просмотров в день','Прирост просм./день'],['Рост за, дн.','Замер за, дн.'],
+    'Подписчики',['Просмотров всего','Просмотров'],'Роликов за 14 дней','Лучший за 14 дней',['Его просмотры','Его просм.'],'Возраст, дн.','Тип'],
+  hits:['Ниша','Канал','Название','Просмотры','Просм./день',['× к медиане канала','× к обычному'],'Просм. на подписчика','Подписчики канала','Дата'],
   young:['Канал','Подписчики','Возраст, дн.',['Видео на канале','Видео'],['Медиана посл. видео','Медиана посл.'],
     ['Выстреливших видео','Хитов'],'Видео/нед.','Лучшее видео в выдаче',['Его просмотры','Его просм.']]
 };
@@ -80,6 +84,7 @@ function addDialog(screen,title){
 
 export function mount(root,api){
   let disposed=false,timer,version=0,job=null,running=null,tab='niches',filter='',history=[],busy=false;
+  let watched=[],watchStale=false,watchBusy=false,watchNote='',cardLimit=6;
   let remoteKey={},sort={},galleryNiche=null,galleryOffset=0,logSequence=0;
   const screen=node('section',undefined,'niche-screen');
   const top=node('header',undefined,'niche-head');
@@ -131,8 +136,8 @@ export function mount(root,api){
   const inputs={period};
   const settings=[
     ['min_duration','Длина ролика от, мин',1,180,'Ролики короче не учитываются (Shorts и нарезки отсекаются)'],
-    ['max_age','Взлетевший: канал младше, дн.',1,3650,'Новичок, который уже набрал подписчиков от порога ниже — вкладка «Взлетевшие новички»'],
-    ['min_subs','Взлетевший: подписчиков от',0,10000000,'Меньше — просто новичок, не взлетевший'],
+    ['max_age','Взлетевший: канал младше, дн.',1,3650,'Молодой канал с хитами от 10 тыс. просмотров — вкладка «Взлетевшие каналы»'],
+    ['min_subs','Взлёт по подписчикам: от',0,10000000,'Столько подписчиков и хотя бы один длинный ролик от 10 тыс. просмотров — уже взлёт. Остальные взлёты видны по просмотрам'],
     ['young_days','Новичок: канал младше, дн.',1,3650,'Любой новый канал, даже без подписчиков — вкладка «Все новички» и колонка «Новые»'],
     ['per_query','Роликов на один запрос',1,200,'Сколько роликов из выдачи YouTube разбирать по каждой нише'],
     ['expand','Доп. поиск по хитам',0,20,'Сколько лучших роликов взять и искать похожие по их названиям; 0 — выключено'],
@@ -359,7 +364,7 @@ export function mount(root,api){
     try{
       const saved=await api(jobPath(id));
       if(disposed||sequence!==logSequence)return;
-      job=saved;filter='';sort={};
+      job=saved;filter='';sort={};cardLimit=6;
       if(select)tab='niches';
       status.textContent=saved.message||'';
       render();
@@ -369,26 +374,30 @@ export function mount(root,api){
   function openTab(id){
     tab=id;render();
     if(id==='history')void loadHistory();
+    if(id==='watch'&&watchStale&&!watchBusy)void changeWatch('refresh',{});
     tabButtons[id].focus();
   }
 
   function rows(id,niche=filter){
+    if(id==='watch')return watched;
     const items=job?.results?.[sheets[id]]??[];
     if(id==='niches')return items;
     const includes=entry=>!niche||(entry['_Запросы']??String(entry['Ниши']??'').split(/,\s*/)).includes(niche);
     const young=Number(inputs.young_days.value)||defaults.young_days;
     const fresh=Number(inputs.max_age.value)||defaults.max_age;
     const within=(age,limit)=>typeof age!=='number'||age<=limit;
-    if(id==='fresh')return items.filter(entry=>includes(entry)&&within(entry['Возраст, дн.'],fresh));
+    // An old channel that came back to life is a breakout too: the age limit is only about newcomers.
+    if(id==='fresh')return items.filter(entry=>includes(entry)&&(entry['Тип']==='ожил'||within(entry['Возраст, дн.'],fresh)));
     if(id==='young')return items.filter(entry=>includes(entry)&&within(entry['Возраст, дн.'],young));
-    const ages=new Map((job?.results?.['Все каналы']??[]).map(entry=>[entry['Канал'],entry['Возраст, дн.']]));
+    const ages=new Map((job?.results?.['Все каналы']??[]).flatMap(entry=>[[entry['Канал'],entry['Возраст, дн.']],[entry['Ссылка на канал'],entry['Возраст, дн.']]]));
+    const byForce=key=>(a,b)=>(b[key]??0)-(a[key]??0);
     const cutoff=Date.now()-Number(inputs.hit_max_age.value||180)*86400000;
-    return items.filter(entry=>(!niche||entry['Ниша']===niche)&&within(ages.get(entry['Канал']),young)
-      && !(Date.parse(entry['Дата'])<cutoff)).sort((a,b)=>b['× к медиане канала']-a['× к медиане канала']);
+    return items.filter(entry=>(!niche||entry['Ниша']===niche)&&within(ages.get(entry['Ссылка на канал']??entry['Канал']),young)
+      && !(Date.parse(entry['Дата'])<cutoff)).sort((a,b)=>byForce('Просм./день')(a,b)||byForce('× к медиане канала')(a,b));
   }
 
   function setFilter(value,drill=false){
-    filter=value;
+    filter=value;cardLimit=6;
     if(drill)tab='young';
     render(tab==='niches'&&!drill);
   }
@@ -400,7 +409,7 @@ export function mount(root,api){
     const value=state?.progress??0,active=Boolean(running);
     progressPanel.hidden=!state;
     progressPanel.classList.toggle('is-running',active);
-    progressPanel.classList.toggle('is-failed',['failed','cancelled','interrupted'].includes(state?.state));
+    progressPanel.classList.toggle('is-failed',['error','cancelled'].includes(state?.state));
     progressFill.style.width=(active?Math.max(value,3):state?.state==='done'?100:value)+'%';
     progress.setAttribute('aria-valuenow',String(value));
     const steps=state?.activity?.steps??{};
@@ -412,9 +421,9 @@ export function mount(root,api){
       const paid=(state.activity?.log??[]).map(item=>item.message).find(text=>text.startsWith('Проверка темы'));
       const take=rows('niches','').filter(entry=>String(entry['Вердикт']||'').toUpperCase()==='БРАТЬ').length;
       progressStep.textContent=`Готово: ниш ${rows('niches','').length}, из них «БРАТЬ» — ${take}`+(job?.results?.['Микрониши']?`. Растущих микрониш рядом — ${microRows().length}`:'');
-      progressCounts.textContent=`Взлетевших новичков: ${rows('fresh','').length} · Выстреливших видео: ${rows('hits','').length} · Всех новичков: ${rows('young','').length}`+(paid?' · '+paid:'');
+      progressCounts.textContent=`Взлетевших каналов: ${rows('fresh','').length} · Выстреливших видео: ${rows('hits','').length} · Всех новичков: ${rows('young','').length}`+(paid?' · '+paid:'');
     }else{
-      progressStep.textContent=state?.message||({failed:'Поиск завершился с ошибкой',cancelled:'Поиск остановлен',interrupted:'Поиск прерван'}[state?.state]||'');
+      progressStep.textContent=state?.message||({error:'Поиск завершился с ошибкой',cancelled:'Поиск остановлен'}[state?.state]||'');
       progressCounts.textContent=[pair('Запросы',steps.search),pair('Каналы',steps.channels)].filter(Boolean).join(' · ');
     }
     download.hidden=job?.state!=='done';
@@ -426,7 +435,7 @@ export function mount(root,api){
 
   function updateTabs(){
     for(const [id,control] of Object.entries(tabButtons)){
-      const counted=['fresh','hits','young','history'].includes(id);
+      const counted=['fresh','hits','young','watch','history'].includes(id);
       const count=id==='history'?history.length:rows(id).length;
       control.textContent=labels[id]+(counted?' ('+count+')':'');
       control.setAttribute('aria-pressed',String(tab===id));
@@ -461,7 +470,8 @@ export function mount(root,api){
     if(!keepTable){
       if(tab==='history')renderHistory();
       else if(tab==='log')renderLog();
-      else renderTable();
+      else if(tab==='watch')renderWatch();
+      else{renderTable();if(tab==='fresh')renderBreakouts();}
     }
     updateFilter();
     renderMicro();
@@ -534,6 +544,94 @@ export function mount(root,api){
     if(!filter)micro.append(node('h2','Ваши запросы'));
   }
 
+  function kindCard(entry){
+    const target=youtube(entry['Ссылка на канал']),card=node('article',undefined,'niche-micro-card');
+    card.dataset.kind=entry['Тип'];
+    const heading=node('header'),title=node('h3');
+    title.append(target?link(entry['Канал'],target.href,true):document.createTextNode(entry['Канал']));
+    heading.append(node('span',entry['Тип'],'niche-badge'),title);
+    const known=(key,text)=>typeof entry[key]==='number'&&text(format(entry[key]));
+    const facts=[
+      known('Просм./день с запуска',value=>value+(entry['Тип']==='ожил'?' просмотров в день за 2 месяца':' просмотров в день с запуска')),
+      known('Подписчики',value=>value+' подписчиков'),
+      known('Просм. на подписчика',value=>'лучший ролик: '+value+' просмотров на подписчика'),
+      entry['Сейчас']&&'сейчас '+entry['Сейчас'],
+      known('Подписчиков в день',value=>'прирост '+value+' подписчиков в день (замер за '+entry['Рост за, дн.']+' дн.)')
+    ].filter(Boolean).join(' · ');
+    card.append(heading,node('p',entry['Почему взлетел']),node('p',facts,'niche-facts'));
+    if(entry['Хитов по теме']===0)card.append(node('p','Хиты этого канала на другие темы: к вашему запросу он не засчитан.','niche-facts'));
+    if(entry['Продаёт товары'])card.append(node('p','Похоже, канал что-то продаёт: его успех сложно повторить.','niche-facts'));
+    const proof=evidence({'_Доказательства':(entry['_Хиты']??[]).map(item=>({...item,'Канал':entry['Канал']}))});
+    if(proof)card.append(proof);
+    const id=target?.href.split('/').pop(),actions=node('div',undefined,'niche-actions');
+    const follow=button(watched.some(item=>item['_id']===id)?'Уже слежу':'Следить за каналом',()=>void changeWatch('add',{channel:id}));
+    follow.disabled=watchBusy||follow.textContent==='Уже слежу'||!id;
+    actions.append(follow);card.append(actions);
+    return card;
+  }
+
+  function renderBreakouts(){
+    const items=rows('fresh').filter(entry=>entry['Тип']);
+    if(watchNote)content.prepend(node('p',watchNote,'niche-micro-note'));
+    const young=Number(inputs.young_days.value)||defaults.young_days,limit=Number(inputs.max_age.value)||defaults.max_age;
+    const beyond=(job?.results?.[sheets.fresh]??[]).filter(entry=>entry['Тип']&&entry['Тип']!=='ожил'&&entry['Возраст, дн.']>limit&&entry['Возраст, дн.']<=young).length;
+    const block=node('div',undefined,'niche-cards');
+    if(beyond){
+      const line=node('p',`Ещё взлетевших старше ${limit} дн.: ${beyond}. `,'niche-micro-note');
+      line.append(button('Показать и их',()=>{inputs.max_age.value=young;collect();render();}));
+      block.append(line);
+    }
+    for(const entry of items.slice(0,cardLimit))block.append(kindCard(entry));
+    if(items.length>cardLimit)block.append(button('Показать ещё каналы',()=>{cardLimit+=12;render();}));
+    if(block.childElementCount)content.prepend(block);
+  }
+
+  async function changeWatch(action,payload){
+    if(watchBusy)return;
+    watchBusy=true;watchNote=action==='remove'?'':'Загружаю данные канала…';
+    if(action==='refresh')watchNote='Обновляю каналы…';
+    render();
+    try{
+      const data=await api('/niches/watch/'+action,payload);
+      if(disposed)return;
+      watched=data.channels;watchStale=false;
+      watchNote=data.message||(action==='add'?'Канал добавлен во вкладку «Слежу».':'');
+    }catch(error){watchNote=error.status===404?'Перезапустите программу, чтобы следить за каналами.':error.message;watchStale=false;}
+    finally{watchBusy=false;if(!disposed)render();}
+  }
+
+  async function loadWatch(){
+    try{
+      const data=await api('/niches/watch');
+      if(disposed)return;
+      watched=data.channels;watchStale=data.stale;updateTabs();
+    }catch{}   // an older server without the list: the rest of the screen must work
+  }
+
+  // Built once: the screen is redrawn during a search, and the typed address must survive it.
+  const watchForm=node('form',undefined,'niche-watch-form'),watchInput=node('input');
+  watchInput.type='text';watchInput.maxLength=300;watchInput.required=true;watchInput.placeholder='https://www.youtube.com/@канал';
+  const watchSave=node('button','Следить','primary');watchSave.type='submit';
+  const watchRefresh=button('Обновить сейчас',()=>void changeWatch('refresh',{}));
+  watchForm.append(field('Ссылка на канал или на его ролик',watchInput),watchSave,watchRefresh);
+  watchForm.onsubmit=async event=>{
+    event.preventDefault();
+    const before=watched.length;
+    await changeWatch('add',{channel:watchInput.value});
+    if(watched.length>before)watchInput.value='';
+  };
+
+  function renderWatch(){
+    renderTable();
+    if(!watched.length)content.replaceChildren(node('p','Пока пусто. Добавьте канал по ссылке или кнопкой «Следить за каналом» во вкладке «Взлетевшие каналы».'));
+    const focused=document.activeElement===watchInput;
+    watchSave.disabled=watchBusy;watchRefresh.disabled=watchBusy||!watched.length;
+    const note=node('p',watchNote||'Числа обновляются раз в день, когда вы открываете вкладку. Прирост появится со второго дня.','niche-micro-note');
+    note.setAttribute('role','status');
+    content.prepend(watchForm,note);
+    if(focused)watchInput.focus();
+  }
+
   function wrapTable(table,label){
     const holder=node('div',undefined,'niche-table');
     holder.setAttribute('role','region');holder.setAttribute('aria-label',label);holder.tabIndex=0;
@@ -596,8 +694,14 @@ export function mount(root,api){
       for(const [key] of fields){
         const cell=row.insertCell();
         if(tab==='niches'&&key==='Ниша (запрос)')cell.append(button(entry[key],()=>setFilter(entry[key])));
-        else if(target&&key===(tab==='hits'?'Название':'Канал'))cell.append(link(entry[key],target.href,true));
-        else if(tab==='young'&&key==='Лучшее видео в выдаче'&&youtube(entry['Ссылка на видео'])){
+        else if(target&&key===(tab==='hits'?'Название':'Канал')){
+          cell.append(link(entry[key],target.href,true));
+          if(tab==='watch'){
+            const drop=button('Убрать',()=>void changeWatch('remove',{id:entry['_id']}),'niche-drop');
+            drop.setAttribute('aria-label','Не следить за каналом '+entry[key]);drop.disabled=watchBusy;cell.append(drop);
+          }
+        }
+        else if(((tab==='young'&&key==='Лучшее видео в выдаче')||(tab==='watch'&&key==='Лучший за 14 дней'))&&entry[key]&&youtube(entry['Ссылка на видео'])){
           cell.append(link(entry[key],youtube(entry['Ссылка на видео']).href,true));
         }else{const text=String(format(entry[key])??'');if(key==='Почему'&&!entry[key])cell.textContent='Оценка по старым правилам — повторите поиск.';else if(key==='Почему'||key==='Риски'||key==='Рядом растёт')cell.textContent=text;else if(text.length>40){const clip=node('div',text,'niche-clip');cell.title=text;cell.append(clip);}else cell.textContent=text;}
       }
@@ -672,6 +776,6 @@ export function mount(root,api){
   applyDraft(draft.text,draft.settings);render();
   const settingsDialog=document.querySelector('#editor');
   settingsDialog?.addEventListener('close',config);
-  void config();void loadHistory(true);
+  void config();void loadWatch();void loadHistory(true);
   return {dispose(){disposed=true;version++;clearTimeout(timer);settingsDialog?.removeEventListener('close',config);screen.remove();}};
 }

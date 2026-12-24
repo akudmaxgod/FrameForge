@@ -297,6 +297,10 @@ CREATE TABLE IF NOT EXISTS niche_job_activity(
  job_id TEXT PRIMARY KEY REFERENCES niche_jobs(id) ON DELETE CASCADE, activity_json TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS niche_results(
  job_id TEXT PRIMARY KEY REFERENCES niche_jobs(id) ON DELETE CASCADE, sheets_json TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS niche_channel_days(
+ channel_id TEXT NOT NULL, day TEXT NOT NULL, subs INTEGER, views INTEGER, PRIMARY KEY(channel_id,day));
+CREATE TABLE IF NOT EXISTS niche_watch(
+ channel_id TEXT PRIMARY KEY, added_at TEXT NOT NULL, updated_at TEXT NOT NULL, row_json TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS voice_selection(
  project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
  asset_id TEXT NOT NULL REFERENCES assets(id) ON DELETE CASCADE);

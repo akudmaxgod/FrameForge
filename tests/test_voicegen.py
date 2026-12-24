@@ -101,7 +101,7 @@ class FakeClient(VoiceGenClient):
 
 class JobTests(unittest.TestCase):
     def setUp(self):
-        self.directory = TemporaryDirectory()
+        self.directory = TemporaryDirectory(ignore_cleanup_errors=True)  # a worker may still hold the base
         self.addCleanup(self.directory.cleanup)
         env = patch.dict(os.environ, {'VOICEGEN_API_KEY': 'voicegen-test-key'})
         env.start()

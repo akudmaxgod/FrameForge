@@ -18,7 +18,7 @@ from imagegen.server import Application, make_server
 
 class NicheFinderTest(unittest.TestCase):
     def setUp(self):
-        temporary = TemporaryDirectory()
+        temporary = TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(temporary.cleanup)
         self.app = Application(temporary.name)
         judge = patch('imagegen.niche_finder.jobs.make_judge', return_value=None)  # never call paid AI from tests

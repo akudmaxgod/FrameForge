@@ -10,6 +10,8 @@ def dispatch_niches(jobs, method, path, data):
             return jobs.configured()
         if tail == 'history':
             return {'jobs': jobs.history()}
+        if tail == 'watch':
+            return jobs.watch.list()
         if tail.startswith('preview/'):
             return VoiceMedia(jobs.preview(tail.removeprefix('preview/')), 'image/jpeg')
     if tail == 'search' and method == 'POST':
@@ -17,6 +19,12 @@ def dispatch_niches(jobs, method, path, data):
     if method == 'POST':
         if tail == 'suggest':
             return jobs.suggest(data)
+        if tail == 'watch/add':
+            return jobs.watch.add(data)
+        if tail == 'watch/remove':
+            return jobs.watch.remove(data)
+        if tail == 'watch/refresh':
+            return jobs.watch.refresh()
         if tail == 'settings/check':
             return jobs.save_key(data)
         if tail == 'settings/remove':

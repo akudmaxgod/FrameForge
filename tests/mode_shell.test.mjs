@@ -55,9 +55,24 @@ test('Mirage keeps the story workspace, lazily loads niches and supports URL nav
   const micro=['Русская история','Космос'].map((near,index)=>({'Микрониша':['Быт писцов','Жизнь на орбите'][index],'Вердикт':'смотреть',
     'Почему':'Новички набирают.','Риски':'мало каналов','Новички с хитом':'3 из 9','Хитов новичков за 30 дней':4,'Первый хит на ролике №':2,
     'Чем цепляет':'Детали быта','Запрос для поиска':'как жили писцы','Идеи роликов':'Один\nДва','_Рядом':[near],'_Доказательства':[proof]}));
+  const channelUrl=letter=>'https://www.youtube.com/channel/UC'+letter.repeat(22);
+  const rising=[{...channels[0],'Тип':'взлетел','Почему взлетел':'роликов от 10 тыс. просмотров: 8 за 19 дн.','Сейчас':'растёт',
+      'Просм./день с запуска':14690,'Подписчики':750,'Просм. на подписчика':92.6,'Подписчиков в день':12,'Рост за, дн.':3,
+      'Ссылка на канал':channelUrl('a'),'_Хиты':[proof]},
+    {...channels[1],'Тип':'ожил','Хитов по теме':0,'Возраст, дн.':2000,'Почему взлетел':'старый канал','Ссылка на канал':channelUrl('b'),'_Хиты':[]},
+    {'Канал':'Чуть старше','Ниши':'Космос','Возраст, дн.':200,'Тип':'взлетел','Почему взлетел':'хиты','Ссылка на канал':channelUrl('c')}];
+  let watched=[];
+  const watchCalls=[];
+  await page.route(/\/api\/niches\/watch/,route=>{
+    const action=new URL(route.request().url()).pathname.split('/')[4];
+    if(action)watchCalls.push([action,route.request().postDataJSON()]);
+    if(action==='add')watched=[{'Канал':'История','_id':'UC'+'a'.repeat(22),'Подписчиков в день':12,'Ссылка на канал':channelUrl('a'),'Сейчас':'растёт'}];
+    if(action==='remove')watched=[];
+    return route.fulfill({json:{channels:watched,stale:false}});
+  });
   const completed={id:'fixture',state:'done',progress:100,created_at:stamp,keywords:['Русская история','Космос'],
     options:{period:'week',per_query:120},results:{'Ниши':[row,second],'Микрониши':micro,'Все каналы':channels,
-      'Свежие растущие':channels,'Выстрелившие видео':hits}};
+      'Свежие растущие':rising,'Выстрелившие видео':hits}};
   let repeated=false;
   await page.route('**/api/niches/jobs/fixture/repeat',route=>{
     repeated=true;return route.fulfill({json:{job_id:'fixture'}});
@@ -81,16 +96,36 @@ test('Mirage keeps the story workspace, lazily loads niches and supports URL nav
   const colors=await nicheRows.evaluateAll(rows=>Object.fromEntries(rows.map(row=>[row.dataset.verdict,getComputedStyle(row).backgroundColor])));
   assert.equal(colors['БРАТЬ'],'rgb(32, 55, 43)');
   assert.equal(colors['нет'],'rgb(58, 36, 39)');
-  await page.getByRole('button',{name:'Взлетевшие новички (2)',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Взлетевшие каналы (2)',exact:true}).waitFor();
   assert.equal(await page.locator('.niche-micro-card').count(),2);
   const card=page.locator('.niche-micro-card').first();
   await card.getByText('Первый хит обычно на ролике № 2').waitFor();
   assert.equal(await card.getByRole('link',{name:/Как жили писцы/}).getAttribute('href'),'https://www.youtube.com/watch?v=abcdefghijk');
   if(process.env.NICHE_SHOT)await page.screenshot({path:process.env.NICHE_SHOT,fullPage:true});
+  await page.getByRole('button',{name:'Взлетевшие каналы (2)',exact:true}).click();
+  const breakouts=page.locator('.niche-micro-card[data-kind]');
+  assert.deepEqual(await breakouts.locator('h3').allInnerTexts(),['История','Звёзды']);
+  await breakouts.first().getByText(/14\s690 просмотров в день с запуска · 750 подписчиков/).waitFor();
+  if(process.env.NICHE_SHOT)await page.screenshot({path:process.env.NICHE_SHOT.replace('.png','-channels.png'),fullPage:true});
+  await breakouts.nth(1).getByText(/к вашему запросу он не засчитан/).waitFor();
+  await page.getByText('Ещё взлетевших старше 120 дн.: 1').waitFor();
+  await page.getByRole('button',{name:'Показать и их',exact:true}).click();
+  await page.getByRole('button',{name:'Взлетевшие каналы (3)',exact:true}).waitFor();
+  await page.getByLabel('Взлетевший: канал младше, дн.').fill('120');
+  await breakouts.first().getByRole('button',{name:'Следить за каналом'}).click();
+  await breakouts.first().getByRole('button',{name:'Уже слежу'}).waitFor();
+  await page.getByRole('button',{name:'Слежу (1)',exact:true}).click();
+  await page.getByLabel('Ссылка на канал или на его ролик').waitFor();
+  await page.getByRole('link',{name:'История',exact:true}).waitFor();
+  if(process.env.NICHE_SHOT)await page.screenshot({path:process.env.NICHE_SHOT.replace('.png','-watch.png'),fullPage:true});
+  await page.getByRole('button',{name:'Не следить за каналом История'}).click();
+  await page.getByRole('button',{name:'Слежу (0)',exact:true}).waitFor();
+  assert.deepEqual(watchCalls,[['add',{channel:'UC'+'a'.repeat(22)}],['remove',{id:'UC'+'a'.repeat(22)}]]);
+  await page.getByRole('button',{name:'Ниши',exact:true}).click();
   await page.getByRole('button',{name:'Русская история',exact:true}).click();
   await page.getByText('Слова хитов — летопись').waitFor();
   assert.deepEqual(await page.locator('.niche-micro-card h3').allInnerTexts(),['Быт писцов']);
-  await page.getByRole('button',{name:'Взлетевшие новички (1)',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Взлетевшие каналы (1)',exact:true}).waitFor();
   await page.getByRole('button',{name:'Галерея этой ниши',exact:true}).click();
   const gallery=page.getByRole('dialog',{name:'Галерея — Русская история'});
   await gallery.getByRole('link',{name:/Летопись/}).waitFor();

@@ -3,6 +3,7 @@ from hashlib import sha256
 import json
 import os
 import re
+import traceback
 from threading import Event, Lock, Thread
 from urllib.request import Request, urlopen
 
@@ -10,7 +11,8 @@ from ..db import dump, now, uid
 from ..domain import DomainError
 from .microniches import make_scout
 from .verdict import make_judge
-from .niche_finder import SEED_KEYWORDS, YouTubeAPI, analyze, suggest_queries, write_xlsx
+from .watch import WatchList, add_growth
+from .niche_finder import SEED_KEYWORDS, SearchUnavailable, YouTubeAPI, analyze, suggest_queries, write_xlsx
 
 VIDEO_ID = re.compile(r'[A-Za-z0-9_-]{11}')
 NUMBERS = {'per_query': (40, 1, 200), 'expand': (5, 0, 20), 'min_duration': (10, 1, 180),
@@ -28,6 +30,7 @@ class NicheJobs:
         self.db = service.db
         self.root = service.root / 'niches'
         self.runner = runner or self._analyze
+        self.watch = WatchList(service)
         self.lock = Lock()
         self.active = {}
         self.suggestion_slot = Lock()
@@ -175,6 +178,10 @@ class NicheJobs:
             progress(0, 'Подготовка поиска')
             sheets = self.runner(words, options, key, progress, check)
             check()
+            by_name = dict(sheets)
+            with self.db.transaction() as conn:
+                for name in ('Свежие растущие', 'Все каналы'):
+                    add_growth(conn, by_name.get(name, []))
             folder = self.root / job
             folder.mkdir(parents=True, exist_ok=True)
             temporary = folder / 'export.tmp.xlsx'
@@ -193,10 +200,16 @@ class NicheJobs:
                                  (now(), job))
         except Cancelled:
             self._state(job, 'cancelled', 0, 'Поиск отменён.')
+        except SearchUnavailable:
+            self._state(job, 'error', 0, 'YouTube не отвечает на поиск. Проверьте интернет или подождите 10–30 минут: '
+                                         'при частых запросах YouTube временно закрывает выдачу.')
         except ImportError:
             self._state(job, 'error', 0, 'Не установлены зависимости поиска ниш. Запустите обновление Mirage.')
-        except Exception:
-            self._state(job, 'error', 0, 'Не удалось завершить поиск. Проверьте доступность YouTube и повторите.')
+        except Exception as error:
+            # The text of the error may hold a request address with the key: only its kind and place are shown.
+            place = traceback.extract_tb(error.__traceback__)[-1].name
+            self._state(job, 'error', 0, 'Не удалось завершить поиск. Проверьте доступность YouTube и повторите. '
+                                         f'Причина для разработчика: {type(error).__name__}, {place}.')
         finally:
             with self.lock:
                 self.active.pop(job, None)

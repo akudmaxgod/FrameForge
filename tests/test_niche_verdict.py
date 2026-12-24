@@ -75,8 +75,70 @@ class VerdictTest(unittest.TestCase):
         topic = Topic(judge, stems, lambda: None)
         topic.learn(NICHE, [(str(i), 'Больница') for i in range(1000)])
         topic.learn(NICHE, [(str(i), 'Больница') for i in range(1000)])
-        self.assertEqual(calls, [100, 100])
+        self.assertEqual(calls, [100])
         self.assertIn(NICHE, topic.by_words)
+
+    def test_money_is_shared_by_topics_and_left_for_micro_niches(self):
+        checked = {}
+
+        def judge(niche, titles):
+            checked[niche] = checked.get(niche, 0) + len(titles)
+            return [True] * len(titles), 7e-6 * len(titles)
+        queries = [f'тема {n}' for n in range(22)]
+        topic = Topic(judge, stems, lambda: None, queries)
+        for stage in ('search', 'hits'):
+            for query in queries:
+                topic.learn(query, [(f'{stage}{i}', f'Больница {i}') for i in range(200)], stage)
+        self.assertGreaterEqual(min(checked.values()), 90)
+        self.assertLess(max(checked.values()), 110)
+        self.assertLess(topic.cost, .0151)
+        self.assertEqual(topic.paid(lambda: ('группы', .001)), 'группы')
+        few = Topic(judge, stems, lambda: None, queries[:2])
+        for query in queries[:2]:
+            few.learn(query, [(str(i), 'Больница') for i in range(400)])
+        self.assertFalse(few.guessed)
+
+    def test_dead_ai_service_is_not_asked_forever(self):
+        calls = []
+
+        def broken(niche, titles):
+            calls.append(1)
+            raise RuntimeError('offline')
+        topic = Topic(broken, stems, lambda: None)
+        topic.learn(NICHE, [(str(i), 'Больница') for i in range(900)])
+        self.assertEqual(len(calls), 3)
+
+    def test_two_lucky_channels_among_sixty_are_not_a_niche(self):
+        result = verdict(field([HITS, HITS] + [QUIET] * 58))
+        self.assertEqual(result['Вердикт'], 'смотреть')
+        self.assertIn('только 2 из 60', result['Почему'])
+
+    def test_success_of_the_past_is_not_current(self):
+        def dated(ago):
+            channels = field([HITS] * 4)
+            for item in channels[:4]:
+                item.joined = (date.today() - timedelta(days=360)).isoformat()
+                for upload in item.uploads:
+                    upload['published'] = f'{date.today() - timedelta(days=ago)}T10:00:00Z'
+            # The search itself has found quiet new videos of the same channels.
+            topic = Topic(lambda niche, titles: ([True] * len(titles), 0), stems, lambda: None)
+            videos = [Video(f'{c.id}-new', 'Больница', 200 if c.id.startswith('new') else 50_000, 900, c.id, c.name, NICHE)
+                      for c in channels]
+            topic.learn(NICHE, [(u['id'], u['title']) for c in channels for u in c.uploads])
+            return assess(NICHE, videos, {c.id: c for c in channels}, topic, Rules(), len(videos))
+        self.assertEqual(dated(20)['Вердикт'], 'БРАТЬ')
+        self.assertEqual(dated(120)['Вердикт'], 'смотреть')
+        self.assertIn('тема остывает', dated(120)['Почему'])
+        self.assertEqual(dated(300)['Вердикт'], 'нет')
+
+    def test_channels_found_by_hits_do_not_raise_the_usual_level(self):
+        channels = field([QUIET] * 5 + [HITS] * 6)
+        topic = Topic(lambda niche, titles: ([True] * len(titles), 0), stems, lambda: None)
+        videos = [Video(c.uploads[0]['id'], 'Больница', c.uploads[0]['views'], 900, c.id, c.name, NICHE,
+                        'расширение' if c.uploads[0]['views'] > 1000 else 'поиск') for c in channels]
+        topic.learn(NICHE, [(u['id'], u['title']) for c in channels for u in c.uploads])
+        result = assess(NICHE, videos, {c.id: c for c in channels}, topic, Rules(), len(videos))
+        self.assertEqual(result['Обычный новичок, просмотров'], 400)
 
     def test_off_topic_search_results_are_dropped_everywhere(self):
         videos = [Video('good0000000', 'Советская больница', 50_000, 900, 'c1', 'Врачи', NICHE),

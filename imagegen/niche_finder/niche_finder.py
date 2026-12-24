@@ -1,6 +1,7 @@
 """YouTube niche analysis, adapted from the standalone niche-finder project."""
 from __future__ import annotations
 
+import base64
 import json
 import random
 import re
@@ -14,6 +15,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, asdict, fields, replace
 from datetime import date, datetime, timedelta, timezone
+from html import unescape
 from pathlib import Path
 
 MSK = timezone(timedelta(hours=3))
@@ -26,6 +28,9 @@ SP = {
     ("month", "medium"): "EgQIBBgD", ("month", "long"): "EgQIBBgC",
     ("year", "medium"): "EgQIBRgD", ("year", "long"): "EgQIBRgC",
 }
+# То же с сортировкой по популярности: приводит хиты, которых нет в обычной выдаче.
+SP_POPULAR = {key: urllib.parse.quote(base64.b64encode(b"\x08\x03" + base64.b64decode(value)).decode())
+              for key, value in SP.items()}
 SP_DATE_ONLY = {"week": "EgIIAw%3D%3D", "month": "EgIIBA%3D%3D", "year": "EgIIBQ%3D%3D"}
 
 SEED_KEYWORDS = [
@@ -83,7 +88,9 @@ def thumb(video_id: str) -> str:
 
 
 from .microniches import find_groups, find_sellers, pick_hits
-from .verdict import FROM_HITS, Topic, assess, is_newcomer, upload_hits
+from .breakout import (KINDS, find_breakout, long_uploads, top_hits, trend, usual_views, views_per_day,
+                       views_per_subscriber)
+from .verdict import FROM_HITS, FROM_SEARCH, MAX_COST_USD, Topic, assess, is_newcomer, upload_hits
 
 # ----------------------------------------------------------------------------- data
 
@@ -135,7 +142,7 @@ class Channel:
 
     @property
     def recent_views(self):
-        return [u.get("views") or 0 for u in self.uploads]
+        return [u.get("views") or 0 for u in long_uploads(self)]
 
     @property
     def median_recent(self):
@@ -196,14 +203,41 @@ def _json_str(html: str, key: str) -> str | None:
 
 # ----------------------------------------------------------------------------- search (yt-dlp)
 
+POPULAR = 20        # роликов из выдачи «по популярности»: дальше идут уже слабые
+WEB_LIMIT = 15      # каналов за раз без ключа API: страницы открываются медленно
+MAX_LEADS = 12      # поисков по хитам новичков за один запуск
+
 YDL_OPTS = {"extract_flat": "in_playlist", "quiet": True, "no_warnings": True,
             "ignoreerrors": True, "socket_timeout": 20}
 
 
+class SearchUnavailable(Exception):
+    """YouTube не ответил на поиск. Это не то же самое, что «ничего не нашлось»."""
+
+
+class _Errors:
+    """yt-dlp не бросает ошибку, а пишет её в журнал и отдаёт пустой список."""
+
+    def __init__(self):
+        self.count = 0
+
+    def debug(self, message):
+        pass
+
+    info = warning = debug
+
+    def error(self, message):
+        self.count += 1
+
+
 def _search_url(url: str, n: int, keyword: str, source: str) -> list[Video]:
     import yt_dlp
-    with yt_dlp.YoutubeDL({**YDL_OPTS, "playlistend": n}) as y:
-        info = y.extract_info(url, download=False) or {}
+    errors = _Errors()
+    with yt_dlp.YoutubeDL({**YDL_OPTS, "playlistend": n, "logger": errors}) as y:
+        info = y.extract_info(url, download=False)
+    if info is None or (errors.count and not any(info.get("entries") or [])):
+        raise SearchUnavailable()
+    info = {**info, "entries": list(info.get("entries") or [])}
     out = []
     for e in info.get("entries") or []:
         if e and e.get("channel_id") and e.get("id"):
@@ -214,12 +248,38 @@ def _search_url(url: str, n: int, keyword: str, source: str) -> list[Video]:
 
 def search(keyword: str, period: str, per_query: int) -> list[Video]:
     out: list[Video] = []
-    for dur in ("medium", "long"):
-        url = ("https://www.youtube.com/results?search_query="
-               + urllib.parse.quote_plus(keyword) + "&sp=" + SP[(period, dur)])
-        out += _search_url(url, per_query, keyword, "поиск")
-        pause()
+    failed = 0
+    for filters, count, source in ((SP, per_query, FROM_SEARCH), (SP_POPULAR, min(per_query, POPULAR), "популярное")):
+        for dur in ("medium", "long"):
+            url = ("https://www.youtube.com/results?search_query="
+                   + urllib.parse.quote_plus(keyword) + "&sp=" + filters[(period, dur)])
+            try:
+                out += _search_url(url, count, keyword, source)
+            except SearchUnavailable:
+                failed += 1
+            pause()
+    if failed and not out:
+        raise SearchUnavailable()
     return out
+
+
+def original_title(video_id: str) -> str | None:
+    """Название, как его написал автор."""
+    url = "https://www.youtube.com/oembed?format=json&url=" + urllib.parse.quote(
+        f"https://www.youtube.com/watch?v={video_id}", safe="")
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=8) as reply:
+            return json.loads(reply.read(200_000).decode("utf-8"))["title"]
+    except Exception:  # закрытое встраивание или сеть: останется прежнее название
+        return None
+
+
+def restore_titles(titles: dict[str, str]) -> dict[str, str]:
+    """{id: русское название} для роликов, чьё название YouTube перевёл на английский."""
+    foreign = [i for i, title in titles.items() if not CYR.search(title)]
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        found = zip(foreign, ex.map(original_title, foreign))
+        return {i: title for i, title in found if title and CYR.search(title)}
 
 
 def stems(text: str) -> set[str]:
@@ -237,7 +297,10 @@ def related(v: Video, ref_title: str, keyword: str) -> bool:
 def search_title(title: str, keyword: str, period: str, n: int = 20) -> list[Video]:
     url = ("https://www.youtube.com/results?search_query="
            + urllib.parse.quote_plus(title[:90]) + "&sp=" + SP_DATE_ONLY[period])
-    res = [v for v in _search_url(url, n, keyword, "расширение") if related(v, title, keyword)]
+    try:
+        res = [v for v in _search_url(url, n, keyword, "расширение") if related(v, title, keyword)]
+    except SearchUnavailable:
+        res = []
     pause()
     return res
 
@@ -299,6 +362,9 @@ def web_about(ch: Channel):
     ch.total_views = parse_count(_json_str(html, "viewCountText"))
     ch.video_count = parse_count(_json_str(html, "videoCountText"))
     ch.joined = parse_joined(_json_str(html, "joinedDateText"))
+    title = re.search(r'<meta property="og:title" content="([^"]+)"', html)
+    if not ch.name and title:
+        ch.name = unescape(title.group(1))
     m = re.search(r'"canonicalChannelUrl":"http://www\.youtube\.com/(@[^"]+)"', html)
     if m:
         ch.handle = m.group(1)
@@ -311,6 +377,9 @@ def web_uploads(ch: Channel, n=50):
     ch.uploads = [{"id": e["id"], "title": e.get("title") or "", "views": e.get("view_count") or 0,
                    "duration": e.get("duration") or 0, "published": None}
                   for e in (info.get("entries") or []) if e and e.get("id")]
+    names = restore_titles({u["id"]: u["title"] for u in upload_hits(ch)})
+    for upload in ch.uploads:
+        upload["title"] = names.get(upload["id"], upload["title"])
 
 
 def web_enrich(ch: Channel) -> Channel:
@@ -440,7 +509,14 @@ def api_enrich_all(api: YouTubeAPI, chans: list[Channel], workers: int, history_
         dated = [d for _, d in items if d]
         if complete and dated:
             c.first_upload = min(dated)[:10]
-        c._recent_ids = [v for v, _ in items[:50] if v]  # type: ignore[attr-defined]
+        recent = [v for v, _ in items[:50] if v]
+        if len(items) > 50 and pid.startswith("UU"):
+            # Shorts вытесняют длинные ролики из последних 50; у YouTube есть отдельный список только длинных.
+            try:
+                recent = [v for v, _ in api.playlist("UULF" + pid[2:], 1)[0] if v] or recent
+            except RuntimeError:
+                pass
+        c._recent_ids = recent  # type: ignore[attr-defined]
 
     with ThreadPoolExecutor(max_workers=max(1, workers)) as ex:
         list(ex.map(one, chans))
@@ -494,14 +570,14 @@ def is_fresh(ch: Channel, r: Rules) -> str:
 
 def channel_stats(ch: Channel, r: Rules) -> dict:
     """Разбор конкурента: выстрелившие видео, частота и время выхода."""
-    med = ch.median_recent or 0
     outs = []
     for u in ch.uploads:
-        if u.get("duration") and u["duration"] < 180:
+        if (u.get("duration") and u["duration"] < 180) or u["views"] < r.hit_views:
             continue  # Shorts не считаем: ниша про длинные видео
-        if med and u["views"] >= r.outlier_x * med and u["views"] >= r.hit_views:
-            outs.append({**u, "x": round(u["views"] / med, 1)})
-    outs.sort(key=lambda u: -u["x"])
+        usual = usual_views(ch, u["id"])
+        if usual is None or u["views"] >= r.outlier_x * usual:
+            outs.append({**u, "x": round(u["views"] / usual, 1) if usual else None})
+    outs.sort(key=lambda u: (-(u["x"] or 0), -u["views"]))
 
     res = {"outliers": outs, "per_week": None, "gap_days": None, "weekday": None, "hour": None,
            "last_days": None, "views_per_day": None}
@@ -522,6 +598,37 @@ def channel_stats(ch: Channel, r: Rules) -> dict:
                for u in ch.uploads[:10] if u.get("published")]
         res["views_per_day"] = int(statistics.median(vpd)) if vpd else None
     return res
+
+
+def breakout_row(ch: Channel, r: Rules, found: tuple | None) -> dict:
+    kind, why = found or ("", "")
+    return {"Тип": kind, "Почему взлетел": why, "Сейчас": trend(ch), "Просм./день с запуска": views_per_day(ch, r),
+            "Роликов-хитов": len(upload_hits(ch)), "Просм. на подписчика": views_per_subscriber(ch),
+            "_Хиты": top_hits(ch)}
+
+
+def load_channels(ids: list[str], key: str, workers: int = 3) -> tuple[list[Channel], list[str]]:
+    """(каналы со свежей статистикой, id недоступных). Без ключа -- со страниц и не больше WEB_LIMIT за раз."""
+    chans = [Channel(id=i) for i in ids]
+    if key:
+        api = YouTubeAPI(key)
+        try:
+            for start in range(0, len(chans), 50):
+                api_enrich_all(api, chans[start:start + 50], workers, 4)
+        except (RuntimeError, QuotaExceeded):
+            pass
+    left = [c for c in chans if c.data_source != "api" and not c.error][:WEB_LIMIT]
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        list(ex.map(web_enrich, left))
+    # Удалённый канал открывается страницей без имени: сохранять о нём нечего.
+    good = [c for c in chans if c.data_source and c.name and not c.error]
+    return good, [c.id for c in chans if c not in good and (c.error or c.data_source)]
+
+
+def is_foreign(ch: Channel) -> bool:
+    """Русское название у такого канала -- перевод: повторить его успех на русском нельзя."""
+    titles = [u["title"] for u in upload_hits(ch)]
+    return bool(titles) and sum(bool(CYR.search(t)) for t in titles) * 2 < len(titles)
 
 
 def title_insights(titles: list[str], top=12) -> tuple[str, str]:
@@ -616,29 +723,48 @@ def analyze(keywords, options, key, progress, check_cancel, judge=None, scout=No
             progress(1, 'API YouTube недоступен. Используются данные страниц каналов.')
     videos = []
     seen = set()
-    topic = Topic(judge, stems, check_cancel)
+    topic = Topic(judge, stems, check_cancel, keywords)
+    silent = set()      # запросы, на которые YouTube не ответил
 
-    def learn(keyword):
-        topic.learn(keyword, ((v.id, v.title) for v in videos if v.keyword == keyword))
+    def learn(keyword, stage='search'):
+        # Самые просматриваемые -- первыми: если денег на все не хватит, ИИ проверит важное.
+        own = sorted((v for v in videos if v.keyword == keyword), key=lambda v: -v.views)
+        topic.learn(keyword, ((v.id, v.title) for v in own), stage)
+
+    def learn_hits(keyword, members, stage='hits'):
+        own = sorted((u for c in members for u in upload_hits(c)), key=lambda u: -u["views"])
+        topic.learn(keyword, ((u["id"], u["title"]) for u in own), stage)
 
     def add(items):
+        items = list(items)
+        titles = restore_titles({v.id: v.title for v in items if v.duration >= a['min_duration'] * 60})
         for video in items:
+            video.title = titles.get(video.id, video.title)
             pair = (video.keyword, video.id)
             if (video.duration >= a['min_duration'] * 60 and CYR.search(video.title)
                     and (a['allow_ukrainian'] or not UKR_ONLY.search(video.title)) and pair not in seen):
                 seen.add(pair)
                 videos.append(video)
 
+    titles_asked = set()
     for index, keyword in enumerate(keywords):
         check_cancel()
         progress(int(index * 38 / len(keywords)), f'Ищу видео: {keyword}', search=(index, len(keywords)))
-        add(search(keyword, a['period'], a['per_query']))
+        try:
+            add(search(keyword, a['period'], a['per_query']))
+        except SearchUnavailable:
+            silent.add(keyword)
+            progress(int((index + 1) * 38 / len(keywords)), f'«{keyword}»: YouTube не ответил', search=(index + 1, len(keywords)))
+            if len(silent) == index + 1 >= min(3, len(keywords)):
+                raise   # не отвечает совсем: ждать остальные запросы незачем
+            continue
         progress(int((index + .5) * 38 / len(keywords)), f'Отсеиваю ролики не по теме: {keyword}')
         learn(keyword)
         best = sorted((v for v in videos if v.keyword == keyword and topic.has(keyword, v.id)),
                       key=lambda v: -v.views)[:a['expand']]
         for video in best:
             check_cancel()
+            titles_asked.add(video.id)
             add(search_title(video.title, keyword, a['period']))
         learn(keyword)
         total = sum(v.keyword == keyword for v in videos)
@@ -684,35 +810,92 @@ def analyze(keywords, options, key, progress, check_cancel, judge=None, scout=No
     ok: dict[str, Channel] = {}
     stats: dict[str, dict] = {}
     sellers: set[str] = set()
+    breakouts: dict[str, tuple] = {}
+    foreign: set[str] = set()
 
     def refresh():
         """Statistics and the seller check for channels that are not processed yet."""
-        fresh_ones = [c for c in chans.values() if not c.error and c.id not in ok]
+        fresh_ones = [c for c in chans.values() if not c.error and c.id not in ok and c.id not in foreign]
+        foreign.update(c.id for c in fresh_ones if is_foreign(c))
+        fresh_ones = [c for c in fresh_ones if c.id not in foreign]
         ok.update({c.id: c for c in fresh_ones})
         stats.update({c.id: channel_stats(c, r) for c in fresh_ones})
+        breakouts.update({c.id: find_breakout(c, r, is_fresh(c, r)) for c in fresh_ones})
         sellers.update(find_sellers(scout, topic, [c for c in fresh_ones if is_newcomer(c, r)]))
+
+    def on_topic(c, words):
+        """Сколько хитов канала про эти запросы; None -- ИИ их не проверял, судить нельзя."""
+        pairs = [(kw, u["id"]) for u in upload_hits(c) for kw in words]
+        good = {i for kw, i in pairs if topic.has(kw, i)}
+        unsure = any(pair in topic.guessed or pair not in topic.known for pair in pairs)
+        return len(good) if good or not unsure else None
 
     def niche_row(kw):
         kv = [v for v in videos if v.keyword == kw]
         ids = {v.channel_id for v in kv}
         members = [ok[cid] for cid in ids if cid in ok]
+        lost = [cid for cid in ids if cid in chans and chans[cid].error]
         # Успех засчитывается только по роликам на эту же тему.
-        topic.learn(kw, ((u["id"], u["title"]) for c in members if is_newcomer(c, r) for u in upload_hits(c)))
+        learn_hits(kw, [c for c in members if is_newcomer(c, r)], 'hits' if kw in topic.queries else 'micro')
         niche = assess(kw, kv, ok, topic, r, found[kw], sellers)
+        if kw in silent:
+            niche.update({'Вердикт': 'мало данных', 'Почему': 'YouTube не ответил на этот запрос, поэтому вывода нет. '
+                                                              'Повторите поиск позже.'})
+        elif ids and len(lost) * 2 >= len(ids):
+            niche.update({'Вердикт': 'мало данных', 'Почему': f'YouTube не отдал данные каналов: {len(lost)} из {len(ids)}, '
+                                                              'поэтому вывода нет. Повторите поиск позже.'})
+            niche['_score'] = (1, *niche['_score'][1:])
+        elif len(lost) * 5 >= len(ids) > 0:
+            niche['Риски'] = '; '.join(filter(None, (niche['Риски'], f'не загрузились каналы: {len(lost)} из {len(ids)}')))
         titles = [o["title"] for c in members for o in stats[c.id]["outliers"] if not topic.rejected(kw, o["id"])]
         titles += [v.title for v in sorted(kv, key=lambda v: -v.views)[:15]]
         words, patterns = title_insights([t for t in dict.fromkeys(titles) if CYR.search(t)])
         pace = [stats[c.id]["per_week"] for c in members if stats[c.id]["per_week"] is not None]
-        return {**niche, "Свежих растущих": sum(bool(is_fresh(c, r)) for c in members),
+        return {**niche, "Свежих растущих": sum((breakouts.get(c.id) or [''])[0] == 'взлетел'
+                                                and on_topic(c, [kw]) != 0 for c in members),
                 "Медиана просмотров": int(statistics.median(v.views for v in kv)) if kv else 0,
                 "Макс. просмотров": max((v.views for v in kv), default=0),
                 "Видео/нед. у конкурентов": round(statistics.median(pace), 1) if pace else None,
                 "Частые слова (выстрелившие)": words, "Шаблоны заголовков": patterns}
 
-    enrich(40, 70)
+    def snowball():
+        """Look for more channels by the titles of the newcomers' own hits: breakouts copy each other's topics."""
+        nonlocal videos
+        queues = []
+        for kw in keywords:
+            ids = {v.channel_id for v in videos if v.keyword == kw}
+            members = [c for cid, c in ok.items() if cid in ids and is_newcomer(c, r) and cid not in sellers]
+            learn_hits(kw, members)
+            best = [next((u for u in upload_hits(c) if topic.has(kw, u["id"]) and u["id"] not in titles_asked), None)
+                    for c in members]
+            best = sorted((u for u in best if u), key=lambda u: -u["views"])[:a['expand']]
+            queues.append([(kw, u) for u in best])
+        # One hit of every query first, so that a long list of queries is served evenly.
+        leads = [queue[n] for n in range(a['expand']) for queue in queues if n < len(queue)][:MAX_LEADS]
+        if not leads:
+            return
+        progress(65, f'Ищу похожие каналы по хитам новичков: {len(leads)}')
+        before = Counter(v.keyword for v in videos)
+        for kw, upload in leads:
+            check_cancel()
+            add(search_title(upload["title"], kw, a['period']))
+        after = Counter(v.keyword for v in videos)
+        for kw in dict.fromkeys(kw for kw, _ in leads):
+            found[kw] += after[kw] - before[kw]
+            learn(kw, 'hits')
+        known = len(chans)
+        videos = [v for v in videos if topic.has(v.keyword, v.id)]
+        enrich(66, 70)
+        refresh()
+        progress(70, f'По хитам новичков найдено ещё каналов: {len(chans) - known}')
+
+    enrich(40, 64)
     check_cancel()
-    progress(71, 'Оценка конкуренции')
     refresh()
+    snowball()
+    if foreign:
+        progress(70, f'Пропущены каналы на другом языке: {len(foreign)}')
+    progress(71, 'Оценка конкуренции')
     niches = [niche_row(kw) for kw in keywords]
 
     # Что на самом деле растёт у этих новичков: темы рядом с запросом, каждая проверяется своим поиском.
@@ -735,10 +918,15 @@ def analyze(keywords, options, key, progress, check_cancel, judge=None, scout=No
             name, low = group['name'], 74 + int(index * 20 / len(groups))
             progress(low, f'Проверяю микронишу: {name}')
             before = len(videos)
-            add(replace(v, keyword=name) for v in search(group['query'], a['period'], a['per_query']))
+            try:
+                results = search(group['query'], a['period'], a['per_query'])
+            except SearchUnavailable:
+                progress(low, f'«{name}»: YouTube не ответил, микрониша не проверена')
+                continue
+            add(replace(v, keyword=name) for v in results)
             add(Video(u["id"], u["title"], u["views"], u.get("duration") or a['min_duration'] * 60,
                       c.id, c.name, name, FROM_HITS) for c, u in group['hits'])
-            learn(name)
+            learn(name, 'micro')
             found[name] = len(videos) - before
             videos = [v for v in videos if topic.has(v.keyword, v.id)]
             enrich(low, 74 + int((index + .8) * 20 / len(groups)))
@@ -761,6 +949,9 @@ def analyze(keywords, options, key, progress, check_cancel, judge=None, scout=No
     niches.sort(key=lambda x: x["_score"], reverse=True)
     if topic.cost:
         progress(96, f'Проверка темы через DeepSeek: ${topic.cost:.4f}')
+        if topic.guessed:
+            progress(96, f'ИИ проверил названий: {topic.checked}, ещё {len(topic.guessed)} проверены по словам '
+                         f'(предел ${MAX_COST_USD} за поиск). Меньше тем за раз — точнее ответ.')
     for n in niches + micro:
         n.pop("_score")
 
@@ -774,7 +965,7 @@ def analyze(keywords, options, key, progress, check_cancel, judge=None, scout=No
     def chan_row(c: Channel):
         s, bv = stats[c.id], best_video.get(c.id)
         return {
-            "Канал": c.name, "Свежий растущий": is_fresh(c, r) or "",
+            "Канал": c.name, "Свежий растущий": (breakouts[c.id] or ("", ""))[1],
             "Подписчики": c.subs, "Возраст, дн.": c.age_days,
             "Возраст считан от": "1-го видео" if c.first_upload else "создания канала",
             "Создан": c.joined, "Первое видео": c.first_upload,
@@ -792,10 +983,23 @@ def analyze(keywords, options, key, progress, check_cancel, judge=None, scout=No
         }
 
     ok = {cid: c for cid, c in ok.items() if cid in best_video}  # без каналов отклонённых микрониш
-    fresh = sorted((c for c in ok.values() if is_fresh(c, r)),
-                   key=lambda c: -((c.subs or 0) / max(c.age_days or 9999, 1) + (c.views_per_video or 0) / 100))
-    fresh_rows = [chan_row(c) for c in fresh]
-    # Итоговые списки -- только молодые каналы. Старые и крупные учитываются лишь в вердикте ниши
+    rising = [c for c in ok.values() if breakouts[c.id]]
+    for kw in keywords:   # у ожившего старого канала хиты ещё не сверялись с темой
+        learn_hits(kw, [c for c in rising if kw in kw_by_ch[c.id]], 'micro')
+    matched = {c.id: on_topic(c, sorted(kw_by_ch[c.id])) for c in rising}
+
+    def topic_hit(c):
+        return lambda u: any(topic.has(kw, u["id"]) for kw in kw_by_ch[c.id])
+
+    fresh = sorted(rising,
+                   key=lambda c: (matched[c.id] == 0, c.id in sellers, KINDS.index(breakouts[c.id][0]), -(views_per_day(c, r) or 0)))
+    fresh_rows = [{**chan_row(c), **breakout_row(c, r, breakouts[c.id]),
+                   "Продаёт товары": "похоже, да" if c.id in sellers else "",
+                   "Хитов по теме": matched[c.id], "_Хиты": top_hits(c, first=topic_hit(c))} for c in fresh]
+    for row in fresh_rows:
+        if row["Хитов по теме"] == 0:   # взлетел на другом: ни в одну нишу запроса не засчитывается
+            row.update({"Ниши": "", "_Запросы": []})
+    # Остальные списки -- только молодые каналы. Старые и крупные учитываются лишь в вердикте ниши
     # (пункты «нет суперконкуренции» и «старые набирают»), но в таблицы и галерею не попадают.
     def is_young(c: Channel) -> bool:
         return c.age_days is None or c.age_days <= r.young_days
@@ -824,10 +1028,11 @@ def analyze(keywords, options, key, progress, check_cancel, judge=None, scout=No
                     "Просм./день": int(o["views"] / max(age, 1)) if age is not None else None,
                     "Длительность, мин": round(o["duration"] / 60) if o.get("duration") else None,
                     "Лайки": o.get("likes"), "Комментарии": o.get("comments"),
-                    "Подписчики канала": ok[cid].subs,
+                    "Подписчики канала": ok[cid].subs, "Ссылка на канал": ok[cid].url,
+                    "Просм. на подписчика": round(o["views"] / ok[cid].subs, 1) if ok[cid].subs else None,
                     "Ссылка на видео": f"https://www.youtube.com/watch?v={o['id']}", "Превью": thumb(o["id"]),
                 })
-    outlier_rows.sort(key=lambda x: (x["Ниша"], -x["× к медиане канала"]))
+    outlier_rows.sort(key=lambda x: (x["Ниша"], -(x["Просм./день"] or 0), -(x["× к медиане канала"] or 0)))
 
     video_rows = [{"Ниша": v.keyword, "Источник": v.source, "Название": v.title, "Просмотры": v.views,
                    "Длительность, мин": round(v.duration / 60), "Канал": v.channel,

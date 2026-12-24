@@ -8,9 +8,14 @@ from pydantic import BaseModel
 
 BATCH = 100            # titles per DeepSeek request
 MAX_COST_USD = .02     # per search; beyond it the topic is checked by words for free
+# How much may be spent by the end of each stage, so that search results do not eat the money of the micro-niches.
+STAGES = {'search': .011, 'hits': .015, 'micro': MAX_COST_USD}
+TITLE_COST = 7e-6      # first guess for one title, replaced by the real price after the first request
 HIT_VIEWS = 10_000     # a video that "got views"
 REPEAT_HITS = 3        # that many on-topic hits on one channel is a system, not luck
 MIN_PROVEN = 2         # independent newcomers that repeated the success
+MIN_PROVEN_SHARE = .15 # ...who are a noticeable part of all newcomers, not 2 out of 60
+ALIVE_DAYS = 60        # success must still be going on: hits of this period
 MIN_WINNERS = 4        # or that many different newcomers with a hit...
 MIN_WINNERS_SHARE = .2 # ...when it is a fair share of all newcomers
 MIN_OLD = 2
@@ -18,6 +23,7 @@ MIN_CHANNELS = 8       # fewer on-topic channels: no evidence either way
 MIN_NEWCOMERS = 4
 MAX_GIANT_CHANNELS = .25
 MAX_GIANT_VIEWS = .5
+FROM_SEARCH = 'поиск'       # plain YouTube results
 FROM_HITS = 'хит новичка'   # source of a video that came from a newcomer's channel, not from the search
 SEASON_SHARE = .3
 SEASONS = {
@@ -63,21 +69,38 @@ def make_judge(service):
 class Topic:
     """Remembers which videos belong to which niche. Without AI falls back to the words of the query."""
 
-    def __init__(self, judge, stems, check_cancel):
+    def __init__(self, judge, stems, check_cancel, queries=()):
         self.judge, self.stems, self.check_cancel = judge, stems, check_cancel
+        self.queries = set(queries)
         self.known = {}
-        self.by_words = set()   # niches where the AI check was unavailable
+        self.guessed = set()    # (niche, video) judged by words because the AI check was unavailable
         self.cost = 0.0
+        self.failures = 0
+        self.price = TITLE_COST
+        self.begun = {stage: set() for stage in STAGES}
+        self.spent = {}         # (stage, niche) -> USD
+        self.checked = 0        # titles judged by AI...
+        self.judged_cost = 0.0  # ...and what they cost
+
+    @property
+    def by_words(self):
+        return {niche for niche, _ in self.guessed}
+
+    def words_share(self, niche):
+        total = sum(n == niche for n, _ in self.known)
+        return sum(n == niche for n, _ in self.guessed) / total if total else 0
 
     def paid(self, call):
         """Run an optional DeepSeek call within the per-search limit; None when unavailable."""
         self.check_cancel()
-        if self.cost >= MAX_COST_USD:
+        if self.cost >= MAX_COST_USD or self.failures >= 3:   # do not wait for a dead service again and again
             return None
         try:
             answer, cost = call()
         except Exception:  # network, balance or malformed reply: the search itself must survive
+            self.failures += 1
             return None
+        self.failures = 0
         self.cost += cost
         return answer
 
@@ -85,17 +108,34 @@ class Topic:
         wanted = self.stems(niche)
         return wanted <= self.stems(title)
 
-    def learn(self, niche, items):
-        """items: iterable of (video_id, title)."""
+    def _affordable(self, niche, stage):
+        """Titles this niche may still send to AI: the money of a stage is shared by the niches left in it."""
+        own = self.spent.get((stage, niche), 0)
+        waiting = len(self.queries - self.begun[stage] - {niche}) if stage != 'micro' else 0
+        share = (STAGES[stage] - self.cost + own) / (waiting + 1) - own
+        return max(0, int(share / self.price)) if self.price else BATCH
+
+    def learn(self, niche, items, stage='search'):
+        """items: iterable of (video_id, title), the most important first."""
         fresh = [(i, t) for i, t in dict(items).items() if (niche, i) not in self.known]
-        for start in range(0, len(fresh), BATCH):
+        while fresh:
             self.check_cancel()
-            part = fresh[start:start + BATCH]
-            flags = self.paid(lambda: self.judge(niche, [title for _, title in part])) if self.judge else None
+            count = min(BATCH, self._affordable(niche, stage)) if self.judge else 0
+            part = fresh[:count or BATCH]
+            fresh = fresh[len(part):]
+            before = self.cost
+            flags = self.paid(lambda: self.judge(niche, [title for _, title in part])) if count else None
             if flags is None:
-                self.by_words.add(niche)
+                self.guessed.update((niche, i) for i, _ in part)
                 flags = [self._words(niche, title) for _, title in part]
+            else:
+                self.checked += len(part)
+                key = (stage, niche)
+                self.spent[key] = self.spent.get(key, 0) + self.cost - before
+                self.judged_cost += self.cost - before
+                self.price = self.judged_cost / self.checked
             self.known.update({(niche, i): bool(flag) for (i, _), flag in zip(part, flags)})
+        self.begun[stage].add(niche)
 
     def has(self, niche, video_id):
         return self.known.get((niche, video_id), False)
@@ -122,6 +162,11 @@ def short(number):
     if number >= 1_000_000:
         return f'{number / 1e6:.1f} млн'.replace('.', ',')
     return f'{number / 1000:.0f} тыс.' if number >= 1000 else str(number)
+
+
+def is_fresh_hit(upload, days):
+    """Without a date (no YouTube key) the hit is taken as it is."""
+    return not upload.get('published') or age_of(upload['published']) <= days
 
 
 def season(titles):
@@ -151,15 +196,20 @@ def assess(niche, videos, channels, topic, rules, found, sellers=frozenset()):
     """videos: on-topic results of this niche; found: how many there were before the topic check.
 
     sellers: ids of channels promoting goods or services; they are no example for a content channel."""
-    best, searched = {}, set()
+    best, searched, plain = {}, {}, {}
     for video in videos:
         best[video.channel_id] = max(best.get(video.channel_id, 0), video.views)
         if video.source != FROM_HITS:
-            searched.add(video.channel_id)
+            searched[video.channel_id] = max(searched.get(video.channel_id, 0), video.views)
+        if video.source == FROM_SEARCH:
+            plain[video.channel_id] = max(plain.get(video.channel_id, 0), video.views)
+    # Channels found through somebody's hits are lucky by definition: they must not raise the usual level.
+    if sum(c in channels and is_newcomer(channels[c], rules) for c in plain) >= MIN_NEWCOMERS:
+        searched = plain
     pool = [channels[c] for c in best if c in channels]
     hits = {}
     for c in pool:
-        own = {u['id']: u for u in upload_hits(c) if topic.has(niche, u['id'])}
+        own = {u['id']: u for u in upload_hits(c) if topic.has(niche, u['id']) and is_fresh_hit(u, rules.hit_max_age)}
         for v in videos:
             if v.channel_id == c.id and v.views >= HIT_VIEWS:
                 own.setdefault(v.id, {'id': v.id, 'title': v.title, 'views': v.views, 'duration': v.duration})
@@ -171,8 +221,9 @@ def assess(niche, videos, channels, topic, rules, found, sellers=frozenset()):
                      key=lambda c: (-len(hits[c.id]), -max(u['views'] for u in hits[c.id].values())))
     proven = [c for c in winners if len(hits[c.id]) >= REPEAT_HITS]
     lucky = [c for c in winners if len(hits[c.id]) < REPEAT_HITS]
-    regular = len(proven) >= MIN_PROVEN
+    regular = len(proven) >= MIN_PROVEN and len(proven) / len(newcomers) >= MIN_PROVEN_SHARE
     wide = len(winners) >= MIN_WINNERS and len(winners) / len(newcomers) >= MIN_WINNERS_SHARE
+    current = [c for c in winners if any(is_fresh_hit(u, ALIVE_DAYS) for u in hits[c.id].values())]
     old_alive = [c for c in old if best[c.id] >= HIT_VIEWS]
     giants = [c for c in pool if (c.subs or 0) >= rules.big_subs]
     # One viral video must not decide the fate of a niche: the share is counted without the most viewed channel.
@@ -181,7 +232,7 @@ def assess(niche, videos, channels, topic, rules, found, sellers=frozenset()):
     giant_views = sum(best[c.id] for c in rest if c in giants) / rest_views if rest_views else 0
     many_giants = bool(pool) and len(giants) / len(pool) > MAX_GIANT_CHANNELS
     crowded = many_giants or (len(giants) > 1 and giant_views > MAX_GIANT_VIEWS and not (regular or wide))
-    typical_of = [best[c.id] for c in newcomers if c.id in searched]
+    typical_of = [searched[c.id] for c in newcomers if c.id in searched]
     typical = int(statistics.median(typical_of)) if typical_of else None
     success = (f'{len(proven)} из {len(newcomers)} сделали по {REPEAT_HITS}+ ролика от {short(HIT_VIEWS)} просмотров'
                if regular else f'ролики от {short(HIT_VIEWS)} просмотров есть у {len(winners)} из {len(newcomers)}')
@@ -191,6 +242,10 @@ def assess(niche, videos, channels, topic, rules, found, sellers=frozenset()):
         why = (f'Тему держат каналы-миллионники: {len(giants)} из {len(pool)} каналов'
                + (f', {giant_views:.0%} просмотров даже без самого популярного канала.'
                   if giant_views > MAX_GIANT_VIEWS else '.'))
+    elif (regular or wide) and len(current) < MIN_PROVEN:
+        verdict = 'смотреть'
+        why = (f'Новички набирали: {success}. Но за последние {ALIVE_DAYS} дней хиты есть только '
+               f'у {len(current)}: тема остывает.')
     elif (regular or wide) and len(old_alive) >= MIN_OLD:
         verdict = 'БРАТЬ'
         why = f'Новички набирают здесь регулярно: {success}. Старые каналы тоже собирают просмотры.'
@@ -204,8 +259,9 @@ def assess(niche, videos, channels, topic, rules, found, sellers=frozenset()):
                'Вывод делать рано: возьмите период «Год» или запрос пошире.')
     elif proven or len(lucky) >= 2:
         verdict = 'смотреть'
-        why = (f'Регулярно набирает только {len(proven)} из {len(newcomers)} новичков. '
-               f'Ещё у {len(lucky)} успех разовый: 1–{REPEAT_HITS - 1} удачных ролика.')
+        why = f'Регулярно набирает только {len(proven)} из {len(newcomers)} новичков.'
+        if lucky:
+            why += f' Ещё у {len(lucky)} успех разовый: 1–{REPEAT_HITS - 1} удачных ролика.'
     else:
         verdict = 'нет'
         why = f'Новички не набирают: из {len(newcomers)} ни один не повторил успех, разовая удача у {len(lucky)}.'
@@ -221,8 +277,9 @@ def assess(niche, videos, channels, topic, rules, found, sellers=frozenset()):
         risks.append(f'есть миллионники: {len(giants)}')
     if selling:
         risks.append('не засчитаны каналы, которые что-то продают: ' + ', '.join(c.name for c in selling[:3]))
-    if niche in topic.by_words:
-        risks.append('тема проверена по словам, без ИИ (полностью или частично)')
+    guessed = topic.words_share(niche)
+    if guessed >= .1:
+        risks.append(f'{guessed:.0%} роликов проверены по словам, без ИИ')
     if any(c.data_source == 'web' for c in pool):
         risks.append('без ключа YouTube возраст считается от создания канала')
 

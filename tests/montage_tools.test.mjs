@@ -184,7 +184,9 @@ test('montage tools save changes and apply fitting and captions in one click', {
   assert.equal(await page.locator('.timeline-block-title').count(),3);
   assert.ok(automatic.document.titles.every(item=>item.style==='motion'));
   await titles.getByRole('button',{name:/Перейти к подписи Долина Тумана/}).click();
-  assert.ok(Number(await page.getByLabel('Время монтажа').inputValue())>8000);
+  // The player moves just after the click: wait for it instead of reading the slider at the same moment.
+  const clock=await page.getByLabel('Время монтажа').elementHandle();
+  await page.waitForFunction(input=>Number(input.value)>8000,clock);
   await button(titles,'Подобрать по сценарию').click();
   await titles.getByText('Новых подписей по сценарию не найдено.',{exact:true}).waitFor();
   assert.equal((await read()).revision,automatic.revision);
