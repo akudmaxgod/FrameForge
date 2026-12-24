@@ -646,7 +646,7 @@ export async function mountMontage(host,{project,api,downloadZip,notice}){
     overlay.setAttribute('role','status');overlay.setAttribute('aria-live','polite');
     const card=node('div',undefined,'montage-progress-card'),bar=node('div',undefined,'montage-progress-bar montage-progress-indeterminate'),fill=node('div',undefined,'montage-progress-fill');
     const mb=file.size===undefined?'':` · ${(file.size/1048576).toFixed(file.size<10485760?1:0)} МБ`;
-    const heading=node('h3','Идёт загрузка '+objectName),detail=node('p',`${file.name||'Озвучка'}${mb}`,'montage-progress-detail');
+    const heading=node('h3','Загружаю '+objectName),detail=node('p',`${file.name||'Озвучка'}${mb}`,'montage-progress-detail');
     bar.append(fill);card.append(heading,detail,bar);overlay.append(card);root.append(overlay);
     let closed=false,complete;
     return {

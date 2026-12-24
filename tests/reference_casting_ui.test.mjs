@@ -8,6 +8,7 @@ for(const kind of ['location','prop'])test(`actual ${kind} editor creates a scop
   class Node {
     constructor(tag,text){this.tag=tag;this.textContent=text;this.children=[];this.style={};this.dataset={};this.events={};}
     append(...nodes){this.children.push(...nodes);}
+    setAttribute(name,value){this[name]=value;}
     addEventListener(type,handler){this.events[type]=handler;}
     async click(){if(!this.disabled)await this.events.click?.();}
   }
@@ -16,6 +17,7 @@ for(const kind of ['location','prop'])test(`actual ${kind} editor creates a scop
     preflight:{errors:[]},analysis_metadata:{forgotten_cities:{anchors:[location,other].map(l=>({canonical_name:l.name,anchor_type:'city_master',reference_required:true,time_layer:'historical_reconstruction'}))}}};
   const context=vm.createContext({project,main,current:'project1',currentSettings:{image_backend:'flow'},picked:new Map(),
     selectedLocation:null,selectedProp:null,labels:{queued:'В очереди'},
+    setIconLabel:(node,text)=>{node.textContent=text;return node;},
     document:{createElement:(tag)=>new Node(tag),createTextNode:text=>text},
     isForgottenCitiesProject:()=>true,isStoryProp:()=>true,
     isActiveGeneration:g=>!['succeeded','failed','cancelled','resource_degraded'].includes(g.state),
@@ -23,7 +25,7 @@ for(const kind of ['location','prop'])test(`actual ${kind} editor creates a scop
     workspace:()=>new Node('section'),
     api:async(path,body)=>{
       calls.push({path,body});
-      if(path==='/bridge/v1/status')return {connected:true,reference_casting:true};
+      if(path==='/bridge/v1/status')return {connected:true,project_id:'project1',reference_casting:true,reference_batches:true};
       if(path===`/${kind}s/loc1/cast`){
         location.casting={generation_ids:['g1','g2'],selected_asset_id:null};
         project.generations=['g1','g2'].map(id=>({id,purpose:kind,[`${kind}_id`]:'loc1',[`${kind}_revision`]:1,state:'queued'}));
@@ -36,6 +38,11 @@ for(const kind of ['location','prop'])test(`actual ${kind} editor creates a scop
     action:async(path,body)=>{calls.push({path,body});assert.equal(path,`/${kind}s/loc1/lock`);location.locked=true;location.references=kind==='prop'?{prop:body.references.item}:body.references;},
   });
   vm.runInContext(source.slice(source.indexOf('function el('),source.indexOf('function showNotice(')),context);
+  vm.runInContext(source.slice(source.indexOf('function field('),source.indexOf('function image(')),context);
+  for(const name of ['referenceVariant','referencePhoto']){
+    const from=source.indexOf(`function ${name}(`),ends=['\nfunction ','\nasync function '].map(mark=>source.indexOf(mark,from)).filter(at=>at>0);
+    vm.runInContext(source.slice(from,Math.min(...ends)),context);
+  }
   vm.runInContext(source.slice(source.indexOf('function referenceJobs('),source.indexOf('function renderAnalysisCertificate(')),context);
   vm.runInContext(source.slice(source.indexOf('function renderLocations('),source.indexOf('function editProp(')),context);
   context.render=()=>{main.children=[];context.renderForgottenCitiesWorkspace();if(kind==='location')context.renderLocations();else context.renderProps();};

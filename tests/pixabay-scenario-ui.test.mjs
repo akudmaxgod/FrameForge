@@ -1,13 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {chromium} from 'playwright-core';
+import {staticPage} from './static_page.mjs';
 
 test('Pixabay scenario button launches bounded plan and renders durable job results', {timeout:30000}, async t=>{
- const browser=await chromium.launch({headless:true, executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});
- t.after(()=>browser.close());
- const page=await browser.newPage();
- await page.route('**/app.js?*',r=>r.fulfill({contentType:'text/javascript',body:''}));
- await page.goto('http://127.0.0.1:8765');
+ const page=await staticPage(t);
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.evaluate(async()=>{
   const {openMaterialSearchModal}=await import('/static/material-search.mjs?v=pixabay-test');
@@ -27,23 +23,19 @@ test('Pixabay scenario button launches bounded plan and renders durable job resu
   await openMaterialSearchModal({projectId:'project1',api,notice:(text)=>{window.testNotice=text}});
  });
  await page.getByRole('button',{name:'📋 По сценарию',exact:true}).click();
- await page.getByRole('button',{name:'✨ Подобрать вставки Pixabay по сценарию',exact:true}).click();
+ await page.getByRole('button',{name:'Подобрать вставки Pixabay по сценарию'}).click();
  await page.getByText('Human eye',{exact:true}).waitFor();
  const calls=await page.evaluate(()=>window.testCalls);
  const planCall=calls.find(c=>c.path.endsWith('/plans'));
  assert.equal(planCall.body.options.pixabay_scenario,true);
  assert.equal(planCall.body.options.pixabay_media_type,'both');
  assert.ok(calls.some(c=>c.path.endsWith('/jobs/job1')));
- assert.equal(await page.getByRole('button',{name:'✓ Применить к сцене',exact:true}).count(),1);
+ assert.equal(await page.getByRole('button',{name:'Применить к сцене',exact:true}).count(),1);
  assert.deepEqual(errors,[]);
 });
 
 test('Find materials opens Pixabay and imports both photos and videos to the timeline', {timeout:30000}, async t=>{
- const browser=await chromium.launch({headless:true, executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});
- t.after(()=>browser.close());
- const page=await browser.newPage();
- await page.route('**/app.js?*',r=>r.fulfill({contentType:'text/javascript',body:''}));
- await page.goto('http://127.0.0.1:8765');
+ const page=await staticPage(t);
  const errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.evaluate(async()=>{
@@ -75,7 +67,7 @@ test('Find materials opens Pixabay and imports both photos and videos to the tim
   });
  });
  const query=page.getByRole('searchbox',{name:'Запрос Pixabay'});
- await page.getByRole('button',{name:'🔍 Найти материалы'}).click();
+ await page.getByRole('button',{name:'Найти материалы',exact:true}).click();
  await page.getByRole('button',{name:'Pixabay',exact:true}).click();
  await query.fill('waterfall');
  await query.press('Enter');
@@ -85,7 +77,7 @@ test('Find materials opens Pixabay and imports both photos and videos to the tim
  await page.getByRole('button',{name:'+ На таймлайн',exact:true}).click();
  await query.waitFor({state:'detached'});
 
- await page.getByRole('button',{name:'🔍 Найти материалы'}).click();
+ await page.getByRole('button',{name:'Найти материалы',exact:true}).click();
  await page.getByRole('button',{name:'Pixabay',exact:true}).click();
  await query.fill('waterfall');
  await page.getByRole('combobox',{name:'Тип материала Pixabay'}).selectOption('video');
@@ -102,11 +94,7 @@ test('Find materials opens Pixabay and imports both photos and videos to the tim
 });
 
 test('Find materials presents candidates before adding an explicitly selected variant', {timeout:30000}, async t=>{
- const browser=await chromium.launch({headless:true, executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});
- t.after(()=>browser.close());
- const page=await browser.newPage();
- await page.route('**/app.js?*',r=>r.fulfill({contentType:'text/javascript',body:''}));
- await page.goto('http://127.0.0.1:8765');
+ const page=await staticPage(t);
  const errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.evaluate(async()=>{
@@ -143,7 +131,7 @@ test('Find materials presents candidates before adding an explicitly selected va
    }
   });
  });
- await page.getByRole('button',{name:'🔍 Найти материалы'}).click();
+ await page.getByRole('button',{name:'Найти материалы',exact:true}).click();
  await page.getByText('Стоковый футаж',{exact:true}).waitFor();
  await page.getByText('Архив',{exact:true}).waitFor();
  const before=await page.evaluate(()=>window.events);

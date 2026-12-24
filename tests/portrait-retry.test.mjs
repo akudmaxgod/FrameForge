@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import {lab,PNG} from './flow_lab.mjs';
 const code=fs.readFileSync(new URL('../imagegen/static/frameforge-flow-v1.user.js',import.meta.url),'utf8');
 const ui=fs.readFileSync(new URL('../imagegen/static/app.js',import.meta.url),'utf8');
 function bridge(){
@@ -22,15 +23,16 @@ test('scoped portrait ignores old done cache, claims exact job and generates onc
  assert.equal(calls.find(c=>c.upload).upload,'g-new');
 });
 test('scoped queue never generates other characters or scenes',async()=>{
- const manifest={characters:[{id:'c',casting_generation_id:'g'},{id:'other'}],scenes:[{scene_id:'s'}],manual_characters:[]};const calls=[];
- const context=vm.createContext({processBridgeItem:async(i,kind)=>{calls.push([i.id,kind]);return {status:'succeeded'};},Set});
- vm.runInContext(code.slice(code.indexOf('async function processBridgeQueue('),code.indexOf('async function run(')),context);
- await context.processBridgeQueue({generationIds:['g'],project_id:'p',api:async()=>manifest,tell:()=>{}});
- assert.deepEqual(calls,[['c','characters']]);
+ const flow=lab({manifest:{characters:[{id:'c',name:'C',prompt:'C',casting_generation_id:'g'},{id:'other',name:'O',prompt:'O'}],
+  scenes:[{scene_id:'s',position:1,prompt:'S',flow_prompt:'S',revision:1,current_revision:1,references:[]}]}});
+ flow.send({type:'ready'});
+ await flow.command({id:'cast',action:'start',project_id:'p',scene_ids:null,generation_ids:['g'],images_only:false});
+ await flow.until(()=>flow.uploads().length,'the portrait');await new Promise(done=>setTimeout(done,100));
+ assert.deepEqual(flow.sent.map(m=>[m.kind,m.id]),[['characters','c']]);
 });
 test('UI creates one request and dispatches only returned generation ID',async()=>{
  const calls=[],context=vm.createContext({current:'p',currentSettings:{image_backend:'flow'},picked:new Map(),refresh:async()=>{},showNotice:()=>{},
- api:async(path,body)=>{calls.push({path,body});return path==='/bridge/v1/status'?{connected:true,character_casting:true,running:false}:{generation_ids:['g'],state:'queued'};}});
+ api:async(path,body)=>{calls.push({path,body});return path==='/bridge/v1/status'?{connected:true,project_id:'p',character_casting:true,running:false}:{generation_ids:['g'],state:'queued'};}});
  vm.runInContext(ui.slice(ui.indexOf('async function regenerateCharacter('),ui.indexOf('function subjectGender(')),context);
  await context.regenerateCharacter({id:'c'});
  assert.equal(calls.find(c=>c.path.endsWith('/cast')).body.count,1);
@@ -86,13 +88,12 @@ test('ordinary character queue uses one tracked cast and server canonical portra
  assert.equal(calls.find(c=>c.path.endsWith('/cast')).body.count,1);
  assert.equal(sent.length,1);assert.equal(sent[0].generation,'g');assert.equal(sent[0].prompt,'SOLO fresh portrait exactly one person');
 });
-test('rejected cached portrait upload is cleared centrally, including after reload',async()=>{
- const start=code.indexOf('async function uploadSaved('),end=code.indexOf('function handleSourceRejection(',start);
- const state={job:{kind:'characters',id:'c',requestId:'r',casting_generation_id:'g'},result:{mediaId:'m',mimeType:'image/png',base64:'AA=='},refs:{},done:[]};
- const context=vm.createContext({state,save:()=>{},console,Date,api:async()=>{throw Object.assign(new Error('Multiple people'),{code:'PORTRAIT_REJECTED'});}});
- vm.runInContext(code.slice(start,end),context);
- await assert.rejects(context.uploadSaved(state),/Multiple people/);
- assert.equal(state.job,null);assert.equal(state.result,null);assert.equal(state.rejectedPortraits.c.generation_id,'g');assert.equal(state.done.length,0);
+test('a portrait FrameForge rejects is dropped and remembered, not uploaded again after a restart',async()=>{
+ const flow=lab({manifest:{characters:[{id:'c',name:'C',prompt:'C'}]},refuse:(method,path)=>path.endsWith('/characters/c/upload')&&{status:422,code:'PORTRAIT_REJECTED',error:'Multiple people'}});
+ flow.send({type:'ready'});await flow.start();
+ const state=flow.state();
+ assert.equal(state.job,null);assert.equal(state.result,null);assert.equal(state.rejectedPortraits.c.generation_id,'g-c');assert.equal(state.done.length,0);
+ assert.match(flow.text(),/Multiple people/);
 });
 
 test('confirmed service rejection ends the scene attempt without automatic generation retry',async()=>{
@@ -112,7 +113,8 @@ test('legacy known provider rejection is reconciled once without submitting a ne
 test('genuine timeout and decode-unknown are retained rather than retried or cleared',async()=>{
  for(const reason of ['Flow не ответил за 4 минуты.','Flow image response has no transferable bytes; keys: result','NETWORK_ERROR']){
   const b=bridge(),job={id:'s',position:2,requestId:'r',submissionPhase:'sent'},task={job,result:null,error:reason};
-  await assert.rejects(b.recoverSceneTasks({state:{sceneTasks:{'s:1':task}},save:()=>{},uploadSavedFn:async()=>{}}),/исход запроса Flow неизвестен/);
+  const left=await b.recoverSceneTasks({state:{sceneTasks:{'s:1':task}},save:()=>{},uploadSavedFn:async()=>assert.fail('Nothing to save')});
+  assert.deepEqual(Array.from(left,item=>[item.id,item.requestId]),[['s','r']]);
   assert.equal(task.job,job);
  }
 });
@@ -122,7 +124,7 @@ test('definitely unsent preflight task does not become an unknown paid request',
  assert.equal(task.job,null);assert.equal(task.unsentAttempt.requestId,'r');
 });
 test('a saved image is uploaded first even if an old error message exists',async()=>{
- const b=bridge(),image={base64:'keep'},task={job:{id:'s',position:2,scene_revision:1,requestId:'r'},result:image,error:'Сервис создания изображений недоступен.'};
+ const b=bridge(),image={base64:PNG,mimeType:'image/png',mediaId:'keep'},task={job:{id:'s',position:2,scene_revision:1,requestId:'r'},result:image,error:'Сервис создания изображений недоступен.'};
  let received=null;await b.recoverSceneTasks({state:{sceneTasks:{'s:1':task},done:[],refs:{}},save:()=>{},uploadSavedFn:async local=>{received=local.result;local.job=null;local.result=null;}});
  assert.equal(received,image);
 });
@@ -195,13 +197,14 @@ test('recovery closes confirmed tasks and definitely unsent slots but retains al
  await assert.rejects(b.recoverSceneTasks({state,save:()=>{},api:async(m,path,data)=>{calls.push(data);}}),/Старая попытка снята/);
  assert.deepEqual(calls.map(c=>c.code),['FLOW_SERVICE_UNAVAILABLE','NOT_SENT']);
  assert.equal(state.sceneTasks['unknown:1'].job.requestId,'unknown-r');
- await assert.rejects(b.recoverSceneTasks({state,save:()=>{},api:async()=>assert.fail('Must not close unknown request')}),/исход запроса Flow неизвестен/);
+ const left=await b.recoverSceneTasks({state,save:()=>{},api:async()=>assert.fail('Must not close unknown request')});
+ assert.deepEqual(Array.from(left,item=>item.requestId),['unknown-r']);
 });
 
 test('scoped recovery does not release another scene and saved images are never discarded',async()=>{
  const b=bridge(),state={failedScenes:{other:{requestId:'r',sceneId:'other',status:'failed_remote',reason:'Сервис создания изображений недоступен.'}}};
  await b.recoverSceneTasks({state,sceneIds:['wanted'],save:()=>{},api:async()=>assert.fail('Wrong scope')});
- const image={base64:'saved'},task={job:{id:'s',requestId:'r',scene_revision:1,admissionEnabled:true},result:image,error:'Сервис создания изображений недоступен.'};
+ const image={base64:PNG,mimeType:'image/png',mediaId:'saved'},task={job:{id:'s',requestId:'r',scene_revision:1,admissionEnabled:true},result:image,error:'Сервис создания изображений недоступен.'};
  let uploaded=false;await b.recoverSceneTasks({state:{sceneTasks:{'s:1':task}},save:()=>{},api:async()=>assert.fail('Must upload saved image'),uploadSavedFn:async local=>{assert.equal(local.result,image);uploaded=true;local.job=null;local.result=null;}});
  assert.equal(uploaded,true);
 });

@@ -289,16 +289,15 @@ class ResumeApiTests(unittest.TestCase):
         report=next(row for row in self.app.dispatch('GET',self.path,None)['reports'] if row['stage']=='timed')
         self.assertFalse(report['can_resume'])
 
-    def test_legacy_voice_mutations_return_gone(self):
+    def test_legacy_voice_mutations_do_not_exist(self):
         from imagegen.domain import DomainError
         path=f'/api/projects/{self.pid}/voice'
         for suffix in ('','/replan','/resume','/pause','/montage','/plans/old/apply','/plans/old/choose','/plans/old/boundary'):
             with self.subTest(suffix=suffix), self.assertRaises(DomainError) as caught:
                 self.app.dispatch('POST',path+suffix,{})
-            self.assertEqual(caught.exception.status,410)
-        self.assertEqual(self.app.dispatch('GET',path+'/plans',None)['versions'],[])
+            self.assertEqual(caught.exception.status,404)
 
-    def test_saved_voice_project_and_plan_remain_readable(self):
+    def test_saved_voice_project_remains_readable(self):
         from imagegen.db import dump, now
         voice_metadata={'voice_editorial': {'version':'historical'},
                         'narration_timeline': {'duration': 2}, 'v3_metadata': {'test': True}}
@@ -315,10 +314,6 @@ class ResumeApiTests(unittest.TestCase):
         for key,value in voice_metadata.items():
             self.assertEqual(project['analysis_metadata'][key],value)
         self.assertEqual(project['voice_workflow']['state'],'ready')
-        self.assertEqual(self.app.dispatch('GET',path+'/voice/plans',None)['candidate_id'],'old-plan')
-        saved=self.app.dispatch('GET',path+'/voice/plans/old-plan',None)
-        self.assertEqual(saved['document'],plan)
-        self.assertTrue(saved['apply_blocked_reason'])
 
 
 if __name__=='__main__':unittest.main()

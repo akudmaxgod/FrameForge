@@ -212,10 +212,10 @@ class CoverageServiceTests(unittest.TestCase):
         segment=self.item['segments'][0]
         with self.s.db.transaction() as db:db.execute("UPDATE media_segments SET analysis_status='completed' WHERE id=?",(segment['id'],))
         verified={'status':'matched','status_label':'подходит','reason':'test'}
-        with patch('imagegen.media_matching.evaluate_candidate_alignment',return_value=verified),patch('imagegen.media_matching.calculate_match_score',return_value=.95),patch('imagegen.media_matching.verify_candidate_with_qwen',return_value=verified):
+        with patch('imagegen.media_matching.evaluate_candidate_alignment',return_value=verified),patch('imagegen.media_matching.calculate_match_score',return_value=.95):
             proposed=self.s.media_matching.propose_inserts(self.pid,{'coverage':{'mode':'matched'}})
             self.assertEqual(len(proposed['proposals']),1)
-            applied=self.s.montage_inserts.apply_proposals(self.pid,proposed['proposal_id'],coverage={'mode':'matched'})
+            applied=self.s.montage_inserts.apply_proposals(self.pid,proposed['proposal_id'],[proposed['proposals'][0]['proposal_id']],coverage={'mode':'matched'})
             self.assertEqual(applied['applied_count'],1)
             again=self.s.media_matching.propose_inserts(self.pid,{'coverage':{'mode':'matched'}})
             self.assertEqual(again['proposals'],[])
@@ -270,13 +270,12 @@ class CoverageServiceTests(unittest.TestCase):
             self.s.montage_inserts.preview_proposals(self.pid,self.proposal_id,limited())
         self.assertEqual(error.exception.status,409)
 
-    def test_automatic_matching_skips_animated_frames_before_any_visual_verification(self):
+    def test_automatic_matching_skips_animated_frames(self):
         self.s.import_scene_video(self.scenes[0]['id'],self.fix._create_valid_mp4(width=160,height=90,duration=1),filename='animation.mp4')
         segment = self.item['segments'][0]
         with self.s.db.transaction() as db:
             db.execute("UPDATE media_segments SET analysis_status='completed', dominant_subject='coast', analysis_summary='coast', objects_json='[\"coast\"]' WHERE id=?",(segment['id'],))
-        with patch('imagegen.media_matching.verify_candidate_with_qwen',return_value={'status':'matched','status_label':'подходит','reason':'test'}):
-            result = self.s.media_matching.propose_inserts(self.pid,{'coverage':limited(100)})
+        result = self.s.media_matching.propose_inserts(self.pid,{'coverage':limited(100)})
         self.assertFalse(any(p['scene_id']==self.scenes[0]['id'] for p in result['proposals']))
 
     def test_batch_motion_changes_only_automatic_stills_preserves_manual_motion_and_is_idempotent(self):

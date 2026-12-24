@@ -50,7 +50,7 @@ $env:DEEPSEEK_API_KEY = "ваш ключ"
 node --test tests/flow_bridge.spec.mjs tests/flow_controls.spec.mjs tests/flow_v1.spec.mjs
 ```
 
-Известные падения на момент уборки — в [docs/TEST_BASELINE.md](docs/TEST_BASELINE.md).
+Состояние тестов — в [docs/TEST_BASELINE.md](docs/TEST_BASELINE.md).
 
 ## Структура
 

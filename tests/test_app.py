@@ -79,7 +79,7 @@ class AnalysisNormalizationTests(unittest.TestCase):
                       ' COMPOSITION OVERRIDE: ' + room['location_anchor'] + ' Keep this exact type of interior; do not substitute an exterior facade.')
 
     def test_runtime_api_key_survives_application_restart(self):
-        with tempfile.TemporaryDirectory() as root:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as root:
             first = RuntimeManager(root).text_key
             second = RuntimeManager(root).text_key
             self.assertEqual(first, second)
@@ -310,7 +310,7 @@ class PromptSafetyTests(unittest.TestCase):
 class ServiceTests(unittest.TestCase):
 
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
+        self.temp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(self.temp.cleanup)
         self.service = Service(self.temp.name)
         self.service.save_settings({'unet': 'flux-2-klein-4b-Q4.gguf', 'clip': 'qwen3-4b.gguf', 'vae': 'flux2-klein-vae.safetensors'})
@@ -553,8 +553,15 @@ class ServiceTests(unittest.TestCase):
         second = self.service.batch(project['id'], 'same')
         self.assertEqual(first['id'], second['id'])
         self.assertEqual(2, len(self.service.detail(project['id'])['generations']))
-        with self.assertRaises(DomainError):
-            self.service.batch(project['id'], 'same', [project['scenes'][0]['id']])
+        # A click on one frame that already waits reuses its queue.
+        self.assertEqual(first['id'], self.service.batch(project['id'], 'other', [project['scenes'][0]['id']])['id'])
+        self.assertEqual(2, len(self.service.detail(project['id'])['generations']))
+        # The same key must not cover changed frames.
+        scene = self.service.scene(project['scenes'][0]['id'])
+        self.service.edit_scene(scene['id'], {'beat': scene['data']['beat'] + ' Changed.'}, scene['current_revision'])
+        with self.assertRaises(DomainError) as caught:
+            self.service.batch(project['id'], 'same')
+        self.assertEqual(409, caught.exception.status)
 
     def test_scene_edit_preserves_other_results_and_old_snapshot(self):
         project = self.import_story(characters=False)
@@ -879,7 +886,7 @@ class HttpTests(unittest.TestCase):
     @classmethod
 
     def setUpClass(cls):
-        cls.temp = tempfile.TemporaryDirectory()
+        cls.temp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         cls.app = Application(cls.temp.name)
         cls.server = make_server(cls.app, 0)
         cls.thread = threading.Thread(target=cls.server.serve_forever,daemon=True)
@@ -906,7 +913,7 @@ class HttpTests(unittest.TestCase):
     def test_static_and_session(self):
         status,body=self.request('/')
         self.assertEqual(200,status)
-        self.assertIn(b'FrameForge',body)
+        self.assertIn(b'<title>Mirage</title>',body)
         for path in ('/app.js', '/ui-config.mjs', '/presets/realism.png'):
             self.assertEqual(200, self.request(path)[0])
         status,body=self.request('/api/session')
@@ -956,7 +963,7 @@ class HttpTests(unittest.TestCase):
 class GoogleFlowIntegrationTests(unittest.TestCase):
 
     def test_flow_proxy_generation_waits_for_bridge_and_is_completed_by_upload(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             service = Service(temp_dir)
             service.save_settings({'image_backend': 'flow', 'unet': 'u', 'clip': 'c', 'vae': 'v'})
             project = service.create_project({'title': 'Flow story', 'story': ' '.join(f'Event {i}.' for i in range(5)), 'style': 'realism'})
@@ -984,7 +991,7 @@ class GoogleFlowIntegrationTests(unittest.TestCase):
             self.assertEqual('completed', service.db.one('SELECT state FROM batches WHERE id=?', (batch['id'],))['state'])
 
     def test_flow_upload_completes_duplicate_and_paused_proxy_without_sticking(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             service = Service(temp_dir)
             service.save_settings({'image_backend': 'flow', 'unet': 'u', 'clip': 'c', 'vae': 'v'})
             project = service.create_project({'title': 'Flow story', 'story': ' '.join(f'Event {i}.' for i in range(5)), 'style': 'realism'})
@@ -1005,7 +1012,7 @@ class GoogleFlowIntegrationTests(unittest.TestCase):
                 self.assertEqual('completed', service.db.one('SELECT state FROM batches WHERE id=?', (batch['id'],))['state'])
 
     def test_upload_scene_image_updates_active_generation_and_creates_asset(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             service = Service(temp_dir)
             service.save_settings({'unet': 'u', 'clip': 'c', 'vae': 'v'})
             project = service.create_project({'title': 'Story', 'story': ' '.join(f'Event {i}.' for i in range(5)), 'style': 'realism'})
@@ -1028,7 +1035,7 @@ class GoogleFlowIntegrationTests(unittest.TestCase):
             self.assertTrue((service.root / asset['path']).exists())
 
     def test_upload_character_and_location_locks_references(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             service = Service(temp_dir)
             service.save_settings({'unet': 'u', 'clip': 'c', 'vae': 'v'})
             project = service.create_project({'title': 'Story', 'story': 'Ada and Ben in Room. Event 0.', 'style': 'realism'})
@@ -1052,7 +1059,7 @@ class GoogleFlowIntegrationTests(unittest.TestCase):
 
     def test_project_prompts_and_server_dispatch_upload(self):
         import base64
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             app = Application(temp_dir)
             app.service.save_settings({'unet': 'u', 'clip': 'c', 'vae': 'v'})
             project = app.service.create_project({'title': 'Story', 'story': ' '.join(f'Event {i}.' for i in range(5)), 'style': 'realism'})
@@ -1091,7 +1098,7 @@ class GoogleFlowIntegrationTests(unittest.TestCase):
 
     def test_upload_scene_image_rejects_duplicate_of_location_reference(self):
         import base64
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             app = Application(temp_dir)
             app.service.save_settings({'unet': 'u', 'clip': 'c', 'vae': 'v'})
             project = app.service.create_project({'title': 'Story', 'story': 'Ada in Room. Event 0.', 'style': 'realism'})
@@ -1122,7 +1129,7 @@ class GoogleFlowIntegrationTests(unittest.TestCase):
         self.assertIn('filename="frameforge.mp4"', download_disposition({'title': '  '}))
 
     def test_waiting_queue_does_not_block_an_update(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             app = Application(temp_dir)
             seen = []
             app.service.db.one = lambda sql, *args: seen.append(sql) or (
@@ -1131,7 +1138,7 @@ class GoogleFlowIntegrationTests(unittest.TestCase):
             self.assertTrue(any('generations' in sql for sql in seen))
 
     def test_flow_pacing_settings_reach_the_bridge(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             app = Application(temp_dir)
             hello = {'project_id': 'p', 'flow_project_id': 'f', 'adapter_connected': True,
                      'adapter_instance_id': 'tab', 'claim_adapter': True, 'running': False, 'status': 'ready'}
@@ -1159,12 +1166,12 @@ class GoogleFlowIntegrationTests(unittest.TestCase):
         header = (STATIC / 'frameforge-flow-v1.user.js').read_text(encoding='utf-8')[:2000]
         expected = next(line.split()[-1] for line in header.splitlines() if line.startswith('// @version'))
         self.assertEqual(expected, served_bridge_version())
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             app = Application(temp_dir)
             self.assertEqual(expected, app.dispatch('GET', '/api/bridge/v1/status', {})['latest_script_version'])
 
     def test_bridge_takeover_from_a_busy_tab_of_the_same_project(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             app = Application(temp_dir)
             project = app.dispatch('POST', '/api/projects', {'title': 'One', 'story': 'Event one. Event two.', 'style': 'realism'})
             app.service.active_project_id = project['id']
@@ -1178,7 +1185,7 @@ class GoogleFlowIntegrationTests(unittest.TestCase):
             self.assertTrue(app.dispatch('POST', '/api/bridge/v1/heartbeat', {**claim, 'force_claim': True})['owns_adapter'])
 
     def test_bridge_takeover_from_a_busy_other_project_needs_confirmation(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             app = Application(temp_dir)
             story = ' '.join(f'Event {i}.' for i in range(5))
             old = app.dispatch('POST', '/api/projects', {'title': 'Old', 'story': story, 'style': 'realism'})
@@ -1201,7 +1208,7 @@ class GoogleFlowIntegrationTests(unittest.TestCase):
                                           {**busy, 'claim_adapter': False})['owns_adapter'])
 
     def test_bridge_v1_status_and_project_scoped_commands(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             app = Application(temp_dir)
             project = app.dispatch('POST', '/api/projects', {'title': 'Bridge', 'story': ' '.join(f'Event {i}.' for i in range(5)), 'style': 'realism'})
             project_id = project['id']
@@ -1257,7 +1264,7 @@ class GoogleFlowIntegrationTests(unittest.TestCase):
 
     def test_scene_accepts_same_location_with_small_visible_change(self):
         from PIL import ImageDraw
-        with tempfile.TemporaryDirectory() as temp_dir:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp_dir:
             app = Application(temp_dir)
             app.service.save_settings({'unet': 'u', 'clip': 'c', 'vae': 'v'})
             project = app.service.create_project({'title': 'Story', 'story': 'Ada in Room. Event 0.', 'style': 'realism'})
@@ -1287,13 +1294,13 @@ class ProjectSettingsAndVideoTests(unittest.TestCase):
 
 
     def test_settings_defaults_to_deepseek(self):
-        with tempfile.TemporaryDirectory() as temp:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
             service = Service(temp)
             settings = service.settings()
             self.assertEqual('deepseek', settings['text_backend'])
 
     def test_scene_video_upload_and_delete(self):
-        with tempfile.TemporaryDirectory() as temp:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
             service = Service(temp)
             project = service.create_project({'title': 'Video Test', 'story': 'Event 0. Event 1.', 'style': 'realism'})
             service.import_analysis(project['id'], analysis(2), 1)
@@ -1321,7 +1328,7 @@ class ProjectSettingsAndVideoTests(unittest.TestCase):
 
     def test_server_scene_video_endpoint_and_mime(self):
         import base64
-        with tempfile.TemporaryDirectory() as temp:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
             app = Application(temp)
             project = app.service.create_project({'title': 'HTTP Video Test', 'story': 'Event 0. Event 1.', 'style': 'realism'})
             app.service.import_analysis(project['id'], analysis(2), 1)
@@ -1340,7 +1347,7 @@ class ProjectSettingsAndVideoTests(unittest.TestCase):
             self.assertEqual('animate_scene', flow_res['queued_command'])
 
     def test_camera_settings_migration_and_project_defaults(self):
-        with tempfile.TemporaryDirectory() as temp:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
             service = Service(temp)
             p_default = service.create_project({'title': 'Def Cam', 'story': 'Event 0.', 'style': 'realism'})
             self.assertEqual('cinema', p_default.get('camera_mode'))
@@ -1363,7 +1370,7 @@ class ProjectSettingsAndVideoTests(unittest.TestCase):
             self.assertEqual('9:16', updated['aspect_ratio'])
 
     def test_server_analyse_action_updates_camera_settings(self):
-        with tempfile.TemporaryDirectory() as temp:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
             app = Application(temp)
             project = app.service.create_project({'title': 'Analyse Cam', 'story': 'Event 0. Event 1.', 'style': 'realism'})
             self.assertEqual('cinema', project['camera_mode'])

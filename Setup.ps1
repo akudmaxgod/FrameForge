@@ -96,12 +96,16 @@ try {
     }
     $appPython=Join-Path $PSScriptRoot '.venv/Scripts/python.exe'
     if(!(Test-Path -LiteralPath $appPython)){Invoke-Checked $base @('-m','venv','.venv')}
+    # Start.cmd starts the program only when this file is there.
+    $ready=Join-Path $PSScriptRoot '.venv/frameforge-ready'
+    Remove-Item -LiteralPath $ready -ErrorAction SilentlyContinue
     Invoke-Checked $appPython @('-m','pip','install','-r','requirements.txt')
     if($render -like 'CUDA*'){Invoke-Checked $appPython @('-m','pip','install','-r','requirements-gpu.txt')}
     $configure=@('-m','imagegen.components','configure')
     if($Cpu){$configure+='--cpu'}
     Invoke-Checked $appPython $configure
     Invoke-Checked $appPython @('-c', 'import av; from imagegen.server import Application')
+    Set-Content -LiteralPath $ready -Value 'ready' -Encoding ascii
     if($Voice){Invoke-Checked $appPython @('-m','imagegen.components','install-voice')}
     if($Faces){Invoke-Checked $appPython @('-m','imagegen.components','install-faces')}
     if($Shortcut){

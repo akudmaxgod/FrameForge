@@ -4,7 +4,7 @@ import {mirageIcon,setIconLabel} from './mirage-ui-icons.mjs?v=1';
 import {mountPreparationResizer} from './preparation-resizer.mjs?v=1';
 import {createStyleSelectorCard, openStyleGallery} from './style-gallery.mjs?v=mirage-icons';
 import {STYLE_PRESETS, MODES, titleFromStory, clampSceneCount, presetForStyle, MAX_SCENES, SECONDS_PER_FRAME, recommendedSceneCount, storyboardTiming, countStoryWords, readingDurationSeconds} from './ui-config.mjs?v=impasto-epic-20261219';
-import {mountMontage} from './montage-editor.mjs?v=voicegen-2';
+import {mountMontage} from './montage-editor.mjs?v=voicegen-3';
 import {smartMotion} from './smart-motion.mjs';
 import {beginAnimationRun,animationRunProgress} from './animation-completion.mjs';
 import {pendingCloudAnimation,animationLaunchPlan} from './animation-launch.mjs';
@@ -525,6 +525,8 @@ const ASPECT_RATIO_OPTIONS = [
 
 function el(tag,text,cls){const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined){if(tag==='button')setIconLabel(node,String(text));else node.textContent=text;}return node;}
 function button(text,handler,cls='',testid='',icon){const node=el('button',undefined,cls);setIconLabel(node,text,icon);node.type='button';if(testid)node.dataset.testid=testid;node.addEventListener('click',async()=>{node.disabled=true;try{await handler();}catch(error){showNotice(error.message,true);}finally{node.disabled=false;}});return node;}
+// Script text and names may contain < or &: they are shown, never read as markup.
+function escapeHtml(value){return String(value??'').replace(/[&<>"']/g,sign=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[sign]);}
 function showNotice(text,isError=false){notice.textContent=text;notice.classList.toggle('error',isError);if(text)setTimeout(()=>{if(notice.textContent===text)notice.textContent='';},6000);}
 function sectionLabel(text,extra){const h=el('div',undefined,'section-label');h.append(el('span',text));if(extra)h.append(extra);return h;}
 function workspace(title,icon='✦'){const box=el('section',undefined,'workspace-section'),head=el('h2',undefined,'workspace-title');head.append(setIconLabel(el('i'),icon==='✦'?'▣':icon),document.createTextNode(title));box.append(head);return box;}
@@ -1496,7 +1498,8 @@ function renderSubjectDetail(subject,isObjects){
   if(active)detail.append(progressMeter(active,true));
 
   const lockedAsset=subject.locked?subject.references?.portrait:null;
-  const lockedGeneration=project.generations.find(g=>g.asset_id===lockedAsset);
+  // Without a fixed portrait nothing may match: an unfinished job has no picture either.
+  const lockedGeneration=lockedAsset?project.generations.find(g=>g.asset_id===lockedAsset):null;
   const variants=project.generations.filter(g=>g.character_id===subject.id&&g.character_revision===subject.revision&&
     g.state==='succeeded'&&g.asset_id&&!g.snapshot?.wardrobe_key&&g.asset_id!==lockedAsset&&
     (!lockedGeneration||Date.parse(g.created_at)>Date.parse(lockedGeneration.created_at))).slice(-1);
@@ -3392,7 +3395,7 @@ function showFlowInstructionsModal(scene){
 
     if(passport.stale){
       const alertBox=el('div',undefined,'flow-alert-stale');
-      alertBox.innerHTML=`⚠️ <b>Паспорт кадра устарел:</b> ${passport.stale_reason}<br><small>Рекомендуется сначала сгенерировать или обновить статичный кадр перед экспортом в Flow.</small>`;
+      alertBox.innerHTML=`⚠️ <b>Паспорт кадра устарел:</b> ${escapeHtml(passport.stale_reason)}<br><small>Рекомендуется сначала сгенерировать или обновить статичный кадр перед экспортом в Flow.</small>`;
       box.append(alertBox);
     }
 
@@ -3403,17 +3406,17 @@ function showFlowInstructionsModal(scene){
 
     secPassport.innerHTML+=`
       <div style="font-size:12px;display:flex;flex-direction:column;gap:6px;color:#cbd5e1;">
-        <div><b>Цитата сценария:</b> <i>«${passport.source_quote||'—'}»</i></div>
-        <div><b>Драматическое действие (beat):</b> ${passport.beat||'—'}</div>
-        <div><b>Персонажи:</b> ${charsText}</div>
-        <div><b>Локация и время:</b> ${passport.location?.name||'—'} (${passport.location?.time||'Day'})</div>
-        <div><b>Реквизит:</b> ${propsText}</div>
-        <div><b>Движение камеры:</b> <code>${passport.camera_motion}</code></div>
+        <div><b>Цитата сценария:</b> <i>«${escapeHtml(passport.source_quote||'—')}»</i></div>
+        <div><b>Драматическое действие (beat):</b> ${escapeHtml(passport.beat||'—')}</div>
+        <div><b>Персонажи:</b> ${escapeHtml(charsText)}</div>
+        <div><b>Локация и время:</b> ${escapeHtml(passport.location?.name||'—')} (${escapeHtml(passport.location?.time||'Day')})</div>
+        <div><b>Реквизит:</b> ${escapeHtml(propsText)}</div>
+        <div><b>Движение камеры:</b> <code>${escapeHtml(passport.camera_motion)}</code></div>
         <div style="background:rgba(0,0,0,0.25);padding:6px;border-radius:4px;margin-top:4px;">
           <b>Хронометраж микро-действий:</b><br>
-          &bull; <b>0–2 с:</b> ${passport.micro_actions['0_2s']}<br>
-          &bull; <b>2–5 с:</b> ${passport.micro_actions['2_5s']}<br>
-          &bull; <b>5–8 с:</b> ${passport.micro_actions['5_8s']}
+          &bull; <b>0–2 с:</b> ${escapeHtml(passport.micro_actions['0_2s'])}<br>
+          &bull; <b>2–5 с:</b> ${escapeHtml(passport.micro_actions['2_5s'])}<br>
+          &bull; <b>5–8 с:</b> ${escapeHtml(passport.micro_actions['5_8s'])}
         </div>
       </div>
     `;
@@ -3502,14 +3505,14 @@ function showVideoConfirmModal(scene,file){
   const question=el('p',undefined,'flow-confirm-question');
   question.style.fontSize='14px';
   question.style.fontWeight='bold';
-  question.innerHTML=`Это видео для кадра ${scene.position}?`;
+  question.innerHTML=`Это видео для кадра ${escapeHtml(scene.position)}?`;
 
   const details=el('div');
   details.style.fontSize='12px';
   details.style.color='#cbd5e1';
   details.innerHTML=`
-    <div><b>Сюжетное действие:</b> ${scene.data?.beat||scene.data?.source_quote||'—'}</div>
-    <div><b>Файл:</b> ${file.name} (${(file.size/(1024*1024)).toFixed(2)} МБ)</div>
+    <div><b>Сюжетное действие:</b> ${escapeHtml(scene.data?.beat||scene.data?.source_quote||'—')}</div>
+    <div><b>Файл:</b> ${escapeHtml(file.name)} (${(file.size/(1024*1024)).toFixed(2)} МБ)</div>
   `;
 
   const video=document.createElement('video');
@@ -4581,25 +4584,25 @@ async function openChannelUpdateModal(projectId){
     <thead>
       <tr>
         <th>Параметр</th>
-        <th>Текущая версия проекта (v${diff.style_diff.old_version_number||'—'})</th>
-        <th>Новая версия канала (v${diff.style_diff.new_version_number})</th>
+        <th>Текущая версия проекта (v${escapeHtml(diff.style_diff.old_version_number||'—')})</th>
+        <th>Новая версия канала (v${escapeHtml(diff.style_diff.new_version_number)})</th>
       </tr>
     </thead>
     <tbody>
       <tr>
         <td><strong>Стилевой промпт</strong></td>
-        <td class="diff-old">${diff.style_diff.old_style_prompt||'—'}</td>
-        <td class="diff-new">${diff.style_diff.new_style_prompt||'—'}</td>
+        <td class="diff-old">${escapeHtml(diff.style_diff.old_style_prompt||'—')}</td>
+        <td class="diff-new">${escapeHtml(diff.style_diff.new_style_prompt||'—')}</td>
       </tr>
       <tr>
         <td><strong>Стиль линий</strong></td>
-        <td class="diff-old">${diff.style_diff.old_line_style||'—'}</td>
-        <td class="diff-new">${diff.style_diff.new_line_style||'—'}</td>
+        <td class="diff-old">${escapeHtml(diff.style_diff.old_line_style||'—')}</td>
+        <td class="diff-new">${escapeHtml(diff.style_diff.new_line_style||'—')}</td>
       </tr>
       <tr>
         <td><strong>Стиль фона</strong></td>
-        <td class="diff-old">${diff.style_diff.old_background_style||'—'}</td>
-        <td class="diff-new">${diff.style_diff.new_background_style||'—'}</td>
+        <td class="diff-old">${escapeHtml(diff.style_diff.old_background_style||'—')}</td>
+        <td class="diff-new">${escapeHtml(diff.style_diff.new_background_style||'—')}</td>
       </tr>
     </tbody>
   `;
@@ -4697,6 +4700,7 @@ try{
   currentSettings=await api('/settings');
   await refreshChannels();
   await listProjects();
+  if(currentSettings.settings_problem)modal('Настройки сброшены').append(el('p',currentSettings.settings_problem));
   const opening=new URLSearchParams(location.search),openingProject=opening.get('project');
   if(openingProject&&[...projectSelect.options].some(option=>option.value===openingProject)){
     current=openingProject;projectSelect.value=current;view=opening.get('view')==='export'?'export':'studio';await activateProject(current);await refresh(true);

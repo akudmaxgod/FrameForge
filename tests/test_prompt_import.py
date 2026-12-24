@@ -87,10 +87,10 @@ class PromptImportTests(unittest.TestCase):
         app.service = self.service
         app.active_project_path = self.service.root / 'active-project.json'
         app.active_project_lock = threading.Lock()
-        project = app.dispatch('POST', '/api/projects/from-prompts', self.data)
+        project = app._dispatch('POST', '/api/projects/from-prompts', self.data)
         self.assertEqual(self.service.active_project_id, project['id'])
         scene = project['scenes'][0]
-        result = app.dispatch('POST', '/api/scenes/'+scene['id']+'/edit',
+        result = app._dispatch('POST', '/api/scenes/'+scene['id']+'/edit',
             {'revision': 1, 'data': {'manual_prompt': 'Новый общий план корабля.'}})
         self.assertEqual(result['current_revision'], 2)
         self.assertEqual(result['data']['beat'], 'Новый общий план корабля.')

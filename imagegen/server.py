@@ -100,6 +100,15 @@ def trusted_origin(origin, local_hosts):
             or origin.startswith(('chrome-extension://', 'moz-extension://')))
 
 
+# What the Flow bridge changes without the page's session token. Everything else needs the token
+# even when a request calls itself the bridge.
+FLOW_POST = re.compile(r'/api/(?:bridge/.+|flow/.+'
+                       r'|(?:scenes|characters|locations|props|generations)/[^/]+/(?:upload|video|video/import|cast|cast-start|cast-failed)'
+                       r'|scenes/[^/]+/animation/(?:progress|resolve)'
+                       r'|projects/[^/]+/animation/(?:generate|prepare-direction))')
+DRAIN_BYTES = 1024 * 1024
+
+
 def local_animation_request(service, path, data):
     """True for POST /api/projects/<id>/animation/generate or regenerate-local naming only local 2.5D (ken_burns) scenes."""
     parts = path.strip('/').split('/')
@@ -423,7 +432,7 @@ class Application:
             return gate.decide(str(service.root.resolve()),parts[3],(data or {}).get('decision'))
         if method == 'GET' and path == '/api/settings':
             from .service import public_settings
-            return public_settings(service.settings(), service.root)
+            return {**public_settings(service.settings(), service.root), 'settings_problem': service.settings_problem}
         if method == 'POST' and path == '/api/settings':
             from .service import public_settings
             return public_settings(service.save_settings(data), service.root)
@@ -1736,11 +1745,11 @@ class Application:
                     source=source, expected_scene_revision=rev, source_image_asset_id=source_img,
                     source_image_sha256=source_sha
                 )
-            if parts[3] == 'delete_video' and method in ('POST', 'DELETE', 'GET'):
+            if parts[3] == 'delete_video' and method in ('POST', 'DELETE'):
                 return service.delete_scene_video(parts[2])
             if parts[3] == 'video' and method == 'DELETE':
                 return service.delete_scene_video(parts[2])
-        if len(parts) == 4 and parts[:2] == ['api', 'scenes'] and method in ('DELETE', 'GET'):
+        if len(parts) == 4 and parts[:2] == ['api', 'scenes'] and method == 'DELETE':
             if parts[3] == 'delete_video':
                 return service.delete_scene_video(parts[2])
             if parts[3] == 'video' and method == 'DELETE':
@@ -1831,6 +1840,49 @@ def make_server(app, port=8765):
         def log_message(self, format, *args):
             log.debug(format, *args)
 
+        body_left = 0
+
+        def parse_request(self):
+            if not super().parse_request():
+                return False
+            # An answer may be sent before the body is read, for example a refusal to another
+            # site. Whatever stays unread must never be taken for the next request: a page
+            # could hide a command there, without the Origin header that would stop it.
+            lengths = self.headers.get_all('Content-Length') or ['0']
+            if self.headers.get('Transfer-Encoding') or len(set(lengths)) != 1 or not re.fullmatch(r'\d{1,15}', lengths[0].strip()):
+                self.send_error(400, 'Bad request body')  # Closes the connection.
+                return False
+            self.body_left = int(lengths[0])
+            return True
+
+        def read_body(self, size):
+            block = self.rfile.read(min(size, self.body_left))
+            self.body_left -= len(block)
+            return block
+
+        def end_headers(self):
+            if self.body_left:
+                self.send_header('Connection', 'close')
+            super().end_headers()
+
+        def finish_body(self):
+            """Close after an unread body. Taking a short one in first lets the browser see the answer."""
+            if not self.body_left:
+                return
+            self.close_connection = True
+            try:
+                self.wfile.flush()
+                self.connection.settimeout(2)
+                left = min(self.body_left, DRAIN_BYTES)
+                while left > 0:
+                    block = self.rfile.read(min(left, 65536))
+                    if not block:
+                        break
+                    left -= len(block)
+            except OSError:
+                pass
+            self.body_left = 0
+
         def send_body(self, status, body, content_type='application/json; charset=utf-8', extra=None):
             self.send_response(status)
             self.send_header('Content-Type', content_type)
@@ -1852,24 +1904,32 @@ def make_server(app, port=8765):
 
         def do_OPTIONS(self):
             self.send_response(200)
+            self.send_header('Content-Length', '0')
             self.send_header('Access-Control-Allow-Origin', '*')
             self.send_header('Access-Control-Allow-Private-Network', 'true')
             self.send_header('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS')
             self.send_header('Access-Control-Allow-Headers', 'Content-Type, X-Session-Token, X-Client, X-File-Name')
             self.send_header('Access-Control-Max-Age', '86400')
             self.end_headers()
+            self.finish_body()
 
         def do_GET(self):
-            self.handle_request('GET')
+            self.answer('GET')
 
         def do_POST(self):
-            self.handle_request('POST')
+            self.answer('POST')
 
         def do_PUT(self):
-            self.handle_request('PUT')
+            self.answer('PUT')
 
         def do_DELETE(self):
-            self.handle_request('DELETE')
+            self.answer('DELETE')
+
+        def answer(self, method):
+            try:
+                self.handle_request(method)
+            finally:
+                self.finish_body()
 
         def receive_edit_upload(self, project_id, length, filename, importer):
             import tempfile
@@ -1883,7 +1943,7 @@ def make_server(app, port=8765):
                     temporary = Path(upload.name)
                     remaining = length
                     while remaining:
-                        block = self.rfile.read(min(remaining, 1024 * 1024))
+                        block = self.read_body(min(remaining, 1024 * 1024))
                         if not block:
                             raise DomainError('Загрузка файла прервалась.')
                         upload.write(block)
@@ -1928,18 +1988,10 @@ def make_server(app, port=8765):
                     threading.Thread(target=self.server.shutdown, daemon=True).start()
                     return
 
+                if method == 'DELETE' and self.headers.get('X-Session-Token') != app.token:
+                    raise DomainError('Недействительная сессия. Перезагрузите страницу.', 403)
                 if method in ('POST', 'PUT'):
-                    is_flow = not voice_route and method == 'POST' and (
-                        origin == 'https://flow.google.com' or
-                        self.headers.get('X-Client') == 'google-flow' or
-                        path.endswith('/upload') or
-                        path.endswith('/video') or
-                        path.endswith('/video/import') or
-                        path.startswith('/api/flow/') or
-                        path.startswith('/api/bridge/')
-                    )
-                    if '/edit' in path or path.startswith(('/api/updates/','/api/components/','/api/setup/')) or path == '/api/flow-link':
-                        is_flow = False
+                    is_flow = not voice_route and method == 'POST' and bool(FLOW_POST.fullmatch(path))
                     if path.startswith(('/api/updates/','/api/components/','/api/setup/')) or path == '/api/flow-link':
                         if origin and origin not in {'http://' + value for value in allowed}:
                             raise DomainError('Операция доступна только в FrameForge.', 403)
@@ -1980,7 +2032,7 @@ def make_server(app, port=8765):
                                 temporary = Path(upload.name)
                                 remaining = length
                                 while remaining:
-                                    block = self.rfile.read(min(remaining, 1024 * 1024))
+                                    block = self.read_body(min(remaining, 1024 * 1024))
                                     if not block:
                                         raise DomainError('Загрузка видео прервалась.')
                                     upload.write(block)
@@ -2011,7 +2063,7 @@ def make_server(app, port=8765):
                             with temporary.open('wb') as upload:
                                 remaining = length
                                 while remaining:
-                                    block = self.rfile.read(min(remaining, 1024*1024))
+                                    block = self.read_body(min(remaining, 1024*1024))
                                     if not block:
                                         raise DomainError('Загрузка файла прервалась.')
                                     upload.write(block)
@@ -2057,7 +2109,7 @@ def make_server(app, port=8765):
                     if length > max_len or length < 0:
                         raise DomainError('Недопустимый размер запроса.', 413)
                     if length > 0:
-                        data = json.loads(self.rfile.read(length))
+                        data = json.loads(self.read_body(length))
                         if not isinstance(data, dict):
                             raise DomainError('Тело запроса должно быть объектом.')
                     else:

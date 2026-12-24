@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright-core';
-import {MAX_SCENES, SECONDS_PER_FRAME, recommendedSceneCount, storyboardTiming, readingDurationSeconds} from '../imagegen/static/ui-config.mjs';
+import {STYLE_PRESETS, MAX_SCENES, SECONDS_PER_FRAME, recommendedSceneCount, storyboardTiming, readingDurationSeconds} from '../imagegen/static/ui-config.mjs';
 
 const root = new URL('../', import.meta.url).pathname.replace(/^\/(.:)/, '$1');
-const python = 'C:/Users/Administrator/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe';
+const python = root + '.venv/Scripts/python.exe';
 const edge = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 
 function startFixture() {
@@ -43,36 +43,50 @@ test('основные кнопки и центральная сетка раб�
   t.after(() => browser.close());
   const page = await browser.newPage({viewport: {width: 1500, height: 1000}});
   await page.goto(fixture.url);
-  await page.getByTestId('style-select').waitFor();
-
-  assert.equal(await page.locator('#style-select option').count(), 6);
-  assert.equal(await page.getByTestId('style-medieval').textContent(), 'Средневековая киноживопись (Medieval Epic)');
+  // The styles open as a gallery with pictures.
+  await page.getByTestId('style-selector-card').click();
+  assert.equal(await page.locator('[data-testid^="style-card-"]').count(), STYLE_PRESETS.length);
+  assert.match(await page.getByTestId('style-card-medieval').innerText(), /Средневековая киноживопись/);
+  await page.getByTestId('style-card-noir').click();
+  assert.equal(await page.locator('#style-select').inputValue(), 'noir');
   assert.equal(await page.locator('[data-testid^="mode-"]').count(), 4);
-  await page.locator('#style-select').selectOption('noir');
   await page.getByTestId('mode-illustration').click();
   await page.getByTestId('story-input').fill('Короткая история для проверки интерфейса.');
   await page.getByTestId('auto-scene-count').click();
   assert.equal(await page.getByTestId('scene-count').getAttribute('max'), '2000');
   await page.getByTestId('scene-count').evaluate(node => { node.value = '6'; node.dispatchEvent(new Event('input', {bubbles:true})); });
   await page.getByTestId('generate-project').click();
-  await page.getByTestId('operation-progress').waitFor();
-  assert.ok(await page.locator('[data-testid="operation-progress"] .progress-track').count() >= 1);
+  // Nothing processes the queue here: the new project shows that it is waiting.
+  await page.getByText('Подготовка проекта').waitFor();
+  assert.match(await page.locator('#main').innerText(), /В очереди/);
 
   await page.locator('#project-select').selectOption(fixture.projectId);
   await page.getByRole('heading', {name:'Готовый тестовый проект'}).waitFor();
-  // Fixture contains two character candidates, two location candidates and one prop.
-  assert.equal(await page.locator('.candidate-grid .candidate').count(), 5);
+  // Frames are being made already, so the references are folded.
+  await page.locator('.casting-fold > summary').click();
+  // The newest portrait, two location candidates and one fixed prop.
+  assert.equal(await page.locator('.candidate-grid .candidate').count(), 4);
+  // An unfinished frame must not hide a portrait that still waits to be fixed.
+  assert.equal(await page.locator('[data-testid^="lock-"]').first().isDisabled(), false);
   assert.equal(await page.locator('.workspace-title').filter({hasText:'Локации'}).count(), 1);
   assert.equal(await page.locator('.workspace-title').filter({hasText:'Реквизит и классификация'}).count(), 1);
   assert.equal(await page.locator('.scene-card').count(), 4);
   assert.ok(await page.locator('.scene-visual img').count() >= 4);
   await page.screenshot({path: root + 'tests/ui-preview.png', fullPage: true});
-  await page.locator('.candidate-grid .candidate').first().click();
+  await page.locator('[data-testid^="location-candidate-"]').first().click();
+  await page.locator('.candidate.selected [data-testid^="location-candidate-"]').waitFor();
   // Selecting one reference does not clear the other reference group's selection.
-  assert.equal(await page.locator('.candidate-grid .candidate.selected').count(), 2);
+  assert.equal(await page.locator('.candidate-grid .candidate.selected').count(), 3);
+  // A new portrait is drawn by Flow, so a connected bridge is needed.
+  const commands=[];
+  await page.route('**/api/bridge/v1/status*', route => route.fulfill({json: {connected: true, character_casting: true, project_id: fixture.projectId}}));
+  await page.route('**/api/bridge/v1/command', route => { commands.push(route.request().postDataJSON()); return route.fulfill({json: {ok: true}}); });
   const subjectTestId=await page.locator('.subject-pill').first().getAttribute('data-testid');
   await page.getByTestId('regenerate-' + subjectTestId.replace('subject-','')).click();
-  await page.waitForFunction(() => document.querySelector('#notice')?.textContent.includes('Два варианта поставлены в очередь'));
+  await page.waitForFunction(() => document.querySelector('#notice')?.textContent.includes('Новый портрет поставлен в очередь'));
+  assert.equal(commands.length, 1);
+  assert.equal(commands[0].action, 'start');
+  assert.equal(commands[0].generation_ids.length, 1);
   assert.ok(await page.locator('.scene-card').count() >= 4);
 
   assert.equal(await page.locator('.scene-card .scene-actions').count(), 0);
@@ -83,11 +97,8 @@ test('основные кнопки и центральная сетка раб�
   const choice = page.getByTestId('omni-select-1');
   assert.equal(await choice.count(), 1);
   assert.equal(await choice.isChecked(), false);
-  assert.equal(await page.getByTestId('ken-burns-motion-1').count(), 1);
-  assert.equal(await page.getByTestId('veo-motion-1').count(), 0);
-  assert.match(await page.getByTestId('scene-anim-badge-1').textContent(), /2.5D/);
   await choice.check();
-  assert.match(await page.getByTestId('scene-anim-badge-1').textContent(), /Omni/);
+  assert.equal(await page.getByTestId('omni-select-1').isChecked(), true);
   const disclosure = page.getByTestId('scene-animation-disclosure-1');
   await disclosure.evaluate(node => { node.open = true; });
   await page.getByTestId('omni-resolution-1').waitFor({state:'visible'});

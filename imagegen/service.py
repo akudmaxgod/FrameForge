@@ -186,6 +186,9 @@ class Service:
         self.db = Database(self.root / 'app.sqlite')
         self.config_path = self.root / 'settings.json'
         self._settings_write_lock = _threading.Lock()
+        from . import settings_store
+        self.settings_problem = settings_store.prepare(self.config_path)
+        self._last_settings = {}
         from .flow_manifest_cache import ManifestCache
         self._flow_manifest = ManifestCache()
         from .editing import Editing
@@ -483,10 +486,8 @@ class Service:
                     'source_contract_enabled': False,
                     'real_people_enabled': True,
                     'google_quota_registry': {'version': 1, 'budget_fraction': 0.8, 'groups': []}}
-        if self.config_path.exists():
-            saved = json.loads(self.config_path.read_text(encoding='utf-8'))
-            if 'ollama_url' in saved and 'text_url' not in saved:
-                saved['text_url'] = defaults['text_url']
+        saved = self._saved_settings()
+        if saved:
             settings = {**defaults, **{key: value for key, value in saved.items() if key in defaults}}
             settings['local_image_generation_enabled'] = False
             if settings['image_backend'] == 'comfy':
@@ -508,7 +509,7 @@ class Service:
 
     def set_niche_api_key(self, key):
         with self._settings_write_lock:
-            current = json.loads(self.config_path.read_text(encoding='utf-8')) if self.config_path.exists() else {}
+            current = dict(self._saved_settings())
             if key:
                 current['niche_api_key'] = key
             else:
@@ -516,9 +517,17 @@ class Service:
             self._write_settings(current)
 
     def _write_settings(self, settings):
-        temporary = self.config_path.with_suffix('.tmp')
-        temporary.write_text(dump(settings), encoding='utf-8')
-        temporary.replace(self.config_path)
+        from . import settings_store
+        settings_store.save(self.config_path, settings)
+        self._last_settings = settings
+
+    def _saved_settings(self):
+        from . import settings_store
+        saved = settings_store.load(self.config_path)
+        if saved is None:  # Damaged while Mirage runs: keep working with the last good values.
+            return self._last_settings
+        self._last_settings = saved
+        return saved
 
     def save_settings(self, values):
         with self._settings_write_lock:
@@ -610,7 +619,9 @@ class Service:
                          'nvidia_groq_assist', 'story_analyzer_version', 'v3_semantic_first', 'v3_two_layer_audit',
                          'v3_two_layer_audit_mode', 'text_url', 'text_model'}
         clean_settings = {k: v for k, v in settings.items() if k not in obsolete_keys}
-        self._write_settings(clean_settings)
+        from .settings_store import without_environment_copies
+        self._write_settings(without_environment_copies(clean_settings, chosen=values))
+        self.settings_problem = ''
         from .real_people import set_enabled
         set_enabled(settings.get('real_people_enabled'))
         return settings

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import {lab} from './flow_lab.mjs';
 
 const app = fs.readFileSync(new URL('../imagegen/static/app.js', import.meta.url), 'utf8');
 const bridge = fs.readFileSync(new URL('../imagegen/static/frameforge-flow-v1.user.js', import.meta.url), 'utf8');
@@ -13,7 +14,7 @@ for(const alreadyRunning of [false,true])test(`portrait confirmation starts scen
   const subject = {id:'hero', revision:2, references:{}, locked:false};
   const project = {id:'p', scenes:[{id:'scene'}], generations:[]};
   const context = vm.createContext({
-    current:'p', project, currentSettings:{image_backend:'flow'}, picked:new Map(),
+    current:'p', project, currentSettings:{image_backend:'flow',real_people_enabled:false}, picked:new Map(),
     el:node, main:node(), render() {}, sceneDisplayGeneration:()=>null,
     stagedObjectReferences:()=>false,flowComposition:()=>'standard',
     referenceSubjects:()=>[subject], sceneBatchBlockReason:()=>null,
@@ -87,31 +88,20 @@ test('Flow settings use the portrait workflow for unconfirmed variants', async (
 });
 
 test('portrait stage skips reviewed and existing variants, registry entries and scenes', async () => {
-  const processed = [];
-  const context = vm.createContext({
-    processBridgeItem:async (item,kind)=>{processed.push([kind,item.id]);return {status:'succeeded'};},
-  });
-  vm.runInContext(bridge.slice(bridge.indexOf('async function processBridgeQueue('), bridge.indexOf('async function run(')), context);
   const manifest = {
-    characters:[{id:'ready',variants_count:1},{id:'locked',portrait_confirmed:true},{id:'missing'}],
-    manual_characters:[{id:'registry'}], locations:[{id:'place'}], props:[{id:'prop'}],
-    scenes:[{scene_id:'scene'}],
+    characters:[{id:'ready',name:'A',prompt:'A',variants_count:1},{id:'locked',name:'B',prompt:'B',portrait_confirmed:true},{id:'missing',name:'C',prompt:'C'}],
+    manual_characters:[{id:'registry'}], locations:[{id:'place',name:'Place',prompt:'Place'}], props:[{id:'prop',name:'Prop',prompt:'Prop'}],
+    scenes:[{scene_id:'scene',position:1,prompt:'S',flow_prompt:'S',revision:1,current_revision:1,references:[]}],
   };
-  await context.processBridgeQueue({
-    project_id:'p', batchStage:'portraits', api:async (_method,path)=>{
-      assert.match(path,/references_only=1$/);
-      return manifest;
-    },
-  });
-  assert.deepEqual(processed, [['characters','missing']]);
-  processed.length=0;
-  const requests = [];
-  await context.processBridgeQueue({project_id:'p', batchStage:'scenes', state:{}, api:async (_method,path)=>{
-    requests.push(path);
-    return manifest;
-  }});
-  assert.deepEqual(requests, ['/api/projects/p/prompts?pending_only=1&continuity=1&references_only=1', '/api/projects/p/prompts?pending_only=1&continuity=1']);
-  assert.deepEqual(processed.map(([kind])=>kind), ['locations','props','scenes']);
+  const stage = async (batch_stage, last) => {
+    const flow = lab({manifest});
+    flow.send({type:'ready'});
+    await flow.command({id:batch_stage,action:'start',project_id:'p',scene_ids:null,generation_ids:null,images_only:true,batch_stage});
+    await flow.until(()=>flow.uploads().some(call=>call.path.includes(last)), last);
+    return flow.sent.map(m=>[m.kind,m.id]);
+  };
+  assert.deepEqual(await stage('portraits','/missing/'), [['characters','missing']]);
+  assert.deepEqual(await stage('scenes','/scene/'), [['locations','place'],['props','prop'],['scenes','scene']]);
 });
 
 test('saved scene result survives an isolated portrait run', () => {

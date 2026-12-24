@@ -962,7 +962,7 @@ class TestVeoAnimationPlan(unittest.TestCase):
         rev_records = self.service.db.all('SELECT revision FROM scene_revisions WHERE scene_id=?', (sc0_id,))
         self.assertIn(sc_after['current_revision'], [r['revision'] for r in rev_records])
 
-    # 23. delete_video endpoint routing supports POST, DELETE, GET and /video DELETE
+    # 23. delete_video endpoint routing supports POST, DELETE and /video DELETE
     def test_23_delete_video_api_routing(self):
         p_id = self._create_sample_project(scene_count=1)
         detail = self.service.detail(p_id)
@@ -981,12 +981,12 @@ class TestVeoAnimationPlan(unittest.TestCase):
         self.assertIsNone(res_post['video_asset_id'])
         self.assertIsNone(self.service.scene(sc0_id)['video_asset_id'])
 
-        # Test GET /api/scenes/{id}/delete_video (fallback for GET client calls)
+        # Reading an address never deletes anything
         self.service.import_scene_video(sc0_id, valid_video, filename='test.mp4', source='flow_manual')
         self.assertIsNotNone(self.service.scene(sc0_id)['video_asset_id'])
-        res_get = self.app.dispatch('GET', f'/api/scenes/{sc0_id}/delete_video', None)
-        self.assertIsNone(res_get['video_asset_id'])
-        self.assertIsNone(self.service.scene(sc0_id)['video_asset_id'])
+        with self.assertRaises(DomainError):
+            self.app.dispatch('GET', f'/api/scenes/{sc0_id}/delete_video', None)
+        self.assertIsNotNone(self.service.scene(sc0_id)['video_asset_id'])
 
         # Test DELETE /api/scenes/{id}/delete_video
         self.service.import_scene_video(sc0_id, valid_video, filename='test.mp4', source='flow_manual')

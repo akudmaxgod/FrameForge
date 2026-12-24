@@ -5,6 +5,7 @@ import {webcrypto,createHash} from 'node:crypto';
 const imageBytes=new Uint8Array([137,80,78,71]);
 const imageSha=createHash('sha256').update(imageBytes).digest('hex');
 import {readFileSync} from 'node:fs';
+import {lab,clip} from './flow_lab.mjs';
 
 const source=readFileSync(new URL('../imagegen/static/frameforge-flow-v1.user.js',import.meta.url),'utf8');
 const video=(id='s1',requestId='old')=>({kind:'scene_video',id,scene_id:id,position:1,requestId,scene_revision:2,
@@ -14,7 +15,10 @@ function fixture(initial={},jobs=[],prepare=null,reply=null,clock=setTimeout,rec
  const events={},calls=[],sent=[],nodes=[],store=new Map(),uploaded=new Set();
  store.set('ff-flow-v1-state:p:flow',{projectId:'p',flowProject:'flow',refs:{},done:[],job:null,result:null,...initial});
  const message=m=>events.message({source:peer,origin:'https://app.scf.usercontent.goog',data:{channel:'frameforge.bridge.v1',...m}});
- const peer={postMessage(m){sent.push(m);setImmediate(()=>{
+ const peer={postMessage(m){
+  if(m.type==='ping'){setImmediate(()=>message({type:'pong',requestId:m.requestId,imageConcurrency:12}));return;}
+  if(!m.requestId)return;
+  sent.push(m);setImmediate(()=>{
    if(m.type==='import_source_image'){
     message({type:'source_image_imported',requestId:m.requestId,mediaId:'fresh-'+m.scene_id,
      source_image_asset_id:m.source_image_asset_id,source_image_sha256:m.source_image_sha256});
@@ -24,7 +28,7 @@ function fixture(initial={},jobs=[],prepare=null,reply=null,clock=setTimeout,rec
     else message({type:'result',requestId:m.requestId,result:{base64:'AA==',mimeType:'video/mp4',mediaId:'clip-'+m.scene_id}});
    }
  });}};
- const context={URL,Proxy,Buffer,console:{log(){},warn(){},error(){}},setTimeout:clock,clearTimeout,setInterval:()=>0,crypto:{subtle:webcrypto.subtle,randomUUID:()=>Math.random().toString(36)},
+ const context={URL,Proxy,Buffer,AbortController,console:{log(){},warn(){},error(){}},setTimeout:clock,clearTimeout,setInterval:()=>0,crypto:{subtle:webcrypto.subtle,randomUUID:()=>Math.random().toString(36)},
   location:{pathname:'/project/flow',origin:'https://flow.google.com'},
   GM_getValue:(key,fallback)=>store.get(key)??fallback,
   GM_setValue:(key,value)=>store.set(key,JSON.parse(JSON.stringify(value))),
@@ -33,6 +37,7 @@ function fixture(initial={},jobs=[],prepare=null,reply=null,clock=setTimeout,rec
    const data=options.data?JSON.parse(options.data):{};calls.push({url:options.url,data,method:options.method});
    let response={};
    if(options.url.endsWith('/current'))response={project_id:'p'};
+   else if(options.url.endsWith('/heartbeat'))response={owns_adapter:true,command:null};
    else if(options.url.endsWith('/settings'))response={};
    else if(options.url.endsWith('/animation/prepare-direction'))response=prepare?prepare(data):{};
    else if(options.url.endsWith('/animation/recovery'))response=recovery;
@@ -121,15 +126,16 @@ test('generic remote SDK error parks exact request and continues other selected 
  assert.equal(f.sentVideo().filter(m=>m.scene_id==='s1').length,1);
 });
 
-test('transport timeout stops before next request and retains late-result binding',async()=>{
- const clock=(fn,ms)=>setTimeout(fn,ms===240000?0:ms);
- const f=fixture({},[job('s1'),job('s2')],null,()=>{},clock);
- await f.bridge.run(['s1','s2'],null,false,null,'p',true);
- assert.deepEqual(f.sentVideo().map(m=>m.scene_id),['s1']);
- assert.equal(f.state().job.idempotency_key,'key-s1');
- assert.match(f.state().error,/Кадр 1/);
- f.message({type:'scene_video_result',requestId:f.sentVideo()[0].requestId,result:{base64:'AA==',mimeType:'video/mp4',mediaId:'late'}});
- assert.equal(f.state().result.mediaId,'late');
+test('a silent clip is kept, the next one continues and the late result is saved without a second charge',async()=>{
+ const flow=lab({clips:[clip('s1',1),clip('s2',2)],answer:(m,send,succeed)=>{if(m.scene_id==='s2')succeed();}});
+ flow.send({type:'ready'});await flow.start();
+ assert.deepEqual(flow.sent.map(m=>m.scene_id),['s1','s2']);
+ const task=flow.state().videoTasks[flow.sent[0].requestId];
+ assert.equal(task.job.idempotency_key,'key-s1');assert.match(task.error,/Кадр 1/);
+ assert.deepEqual(flow.uploads().map(call=>call.path),['/api/scenes/s2/video']);
+ flow.succeed(flow.sent[0]);await flow.start();
+ assert.equal(flow.sent.length,2);
+ assert.deepEqual(flow.uploads().map(call=>call.path),['/api/scenes/s2/video','/api/scenes/s1/video']);
 });
 
 test('late generic reply retains evidence without reclassifying it as definite rejection',async()=>{

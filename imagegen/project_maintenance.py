@@ -2,7 +2,6 @@
 import hashlib
 import json
 import os
-import shutil
 import stat
 import time
 from pathlib import Path
@@ -56,7 +55,53 @@ class ProjectMaintenance:
         if not row:
             return {'project_id':pid,'deleted':True,'freed_bytes':0,'deleted_files':0}
 
-        # Forceful deletion: abort any active jobs, unblock bridges and threads
+        # The database goes first and in one step: if it is busy or fails, nothing is
+        # lost and the project can be deleted again. Files left behind after that
+        # are only wasted space.
+        paths=self._project_files(pid)
+        self._delete_rows(pid)
+        self._forget_running_work(pid)
+        freed_bytes,deleted_files,failed_files=self._delete_files(pid,paths)
+        return {'project_id':pid,'deleted':True,'freed_bytes':freed_bytes,'deleted_files':deleted_files,'failed_files':failed_files}
+
+    def _project_files(self,pid):
+        """Files the database knows, wherever they are; the folders of the project are cleaned as a whole."""
+        paths={row['path'] for row in self.db.all('SELECT path FROM assets WHERE project_id=?',(pid,))}
+        for row in self.db.all('SELECT file_path,thumbnail_path FROM media_library_items WHERE project_id=?',(pid,)):
+            paths|={row['file_path'],row['thumbnail_path']}
+        paths|={row['srt_path'] for row in self.db.all('SELECT srt_path FROM voice_jobs WHERE project_id=?',(pid,))}
+        paths|={'metadata/'+row['id']+'.json' for row in self.db.all('SELECT id FROM generations WHERE project_id=?',(pid,))}
+        return {path for path in paths if path}
+
+    def _delete_rows(self,pid):
+        conn=self.db.connect()
+        try:
+            conn.execute('PRAGMA foreign_keys=OFF')
+            conn.execute('BEGIN IMMEDIATE')
+            # Rows that know the project only through their parent.
+            for table,parent in (('reviews','generation_id IN (SELECT id FROM generations'),
+                                 ('editorial_scene_applications','scene_id IN (SELECT id FROM scenes'),
+                                 ('scene_revisions','scene_id IN (SELECT id FROM scenes'),
+                                 ('scene_fidelity_runs','scene_id IN (SELECT id FROM scenes'),
+                                 ('material_search_candidates','job_id IN (SELECT id FROM material_search_jobs'),
+                                 ('material_search_requirements','plan_id IN (SELECT id FROM material_search_plans')):
+                conn.execute(f'DELETE FROM {table} WHERE {parent} WHERE project_id=?)',(pid,))
+            # Everything else is found by its column, so a new table is not forgotten.
+            tables=[row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
+                    if any(column[1]=='project_id' for column in conn.execute(f'PRAGMA table_info("{row[0]}")'))]
+            # Triggers write into the revision table while the other rows disappear: it is the last one.
+            tables.sort(key=lambda name:name=='flow_manifest_revisions')
+            conn.execute('DELETE FROM projects WHERE id=?',(pid,))
+            for table in tables:
+                conn.execute(f'DELETE FROM "{table}" WHERE project_id=?',(pid,))
+            conn.commit()
+        except BaseException:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+    def _forget_running_work(self,pid):
         try:
             with self.app.montage_voice_fit.lock:
                 for k in list(self.app.montage_voice_fit.running.keys()):
@@ -64,7 +109,6 @@ class ProjectMaintenance:
                         del self.app.montage_voice_fit.running[k]
         except Exception:
             pass
-
         if getattr(self.service,'active_project_id',None)==pid:
             self.service.active_project_id=None
         with self.app.flow_bridge_v1_lock:
@@ -75,78 +119,31 @@ class ProjectMaintenance:
             if getattr(self.app,'flow_queue',None):
                 self.app.flow_queue.forget_project(self.app,pid)
 
-        freed_bytes=0
-        deleted_files=0
-
-        # 1. Delete individual asset files
-        try:
-            asset_rows=self.db.all('SELECT path FROM assets WHERE project_id=?',(pid,))
-            for a in asset_rows:
-                rel=a.get('path')
-                if rel:
-                    p=(self.root/rel).resolve()
-                    if p.is_file() and p.is_relative_to(self.root):
-                        try:
-                            freed_bytes+=p.stat().st_size
-                            p.unlink(missing_ok=True)
-                            deleted_files+=1
-                        except Exception:
-                            pass
-        except Exception:
-            pass
-
-        # 2. Delete project directory: projects/{pid}
-        project_dir=(self.root/'projects'/pid).resolve()
-        if project_dir.is_dir() and project_dir.is_relative_to(self.root):
+    def _delete_files(self,pid,paths):
+        # The project is already gone from the database: what is listed there now belongs to others.
+        used={(self.root/row['path']).resolve() for row in self.db.all("""SELECT path FROM assets WHERE path IS NOT NULL
+            UNION SELECT file_path FROM media_library_items UNION SELECT thumbnail_path FROM media_library_items WHERE thumbnail_path!=''""")}
+        freed=deleted=failed=0
+        folders=[folder for parent in ('projects','assets','outputs/media_library','voice')
+                 if (folder:=self.root/parent/pid).is_dir() and not reparse(folder) and folder.resolve().parent==(self.root/parent).resolve()]
+        files=[self.root/path for path in paths]+[Path(parent)/name for folder in folders for parent,_,names in os.walk(folder) for name in names]
+        for path in files:
             try:
-                for p in project_dir.rglob('*'):
-                    if p.is_file():
-                        try:
-                            freed_bytes+=p.stat().st_size
-                            deleted_files+=1
-                        except Exception:
-                            pass
-                shutil.rmtree(project_dir,ignore_errors=True)
-            except Exception:
-                pass
-
-        # 3. Clean up all DB records with foreign_keys OFF before transaction
-        conn = self.db.connect()
-        try:
-            conn.execute('PRAGMA foreign_keys=OFF')
-            conn.execute('BEGIN IMMEDIATE')
-            conn.execute('DELETE FROM project_trash WHERE project_id=?',(pid,))
-            conn.execute('DELETE FROM reviews WHERE generation_id IN (SELECT id FROM generations WHERE project_id=?)',(pid,))
-            conn.execute('DELETE FROM assets WHERE project_id=?',(pid,))
-            conn.execute('DELETE FROM veo_jobs WHERE project_id=?',(pid,))
-            conn.execute('DELETE FROM generations WHERE project_id=?',(pid,))
-            conn.execute('DELETE FROM batches WHERE project_id=?',(pid,))
-            conn.execute('DELETE FROM reference_casts WHERE project_id=?',(pid,))
-            conn.execute('DELETE FROM editorial_scene_applications WHERE scene_id IN (SELECT id FROM scenes WHERE project_id=?)',(pid,))
-            conn.execute('DELETE FROM editorial_scene_plans WHERE project_id=?',(pid,))
-            conn.execute('DELETE FROM scene_revisions WHERE scene_id IN (SELECT id FROM scenes WHERE project_id=?)',(pid,))
-            conn.execute('DELETE FROM scene_fidelity_runs WHERE scene_id IN (SELECT id FROM scenes WHERE project_id=?)',(pid,))
-            conn.execute('DELETE FROM scenes WHERE project_id=?',(pid,))
-            conn.execute('DELETE FROM characters WHERE project_id=?',(pid,))
-            conn.execute('DELETE FROM locations WHERE project_id=?',(pid,))
-            conn.execute('DELETE FROM props WHERE project_id=?',(pid,))
-            conn.execute('DELETE FROM voice_plan_applications WHERE project_id=?',(pid,))
-            conn.execute('DELETE FROM voice_plan_versions WHERE project_id=?',(pid,))
-            conn.execute('DELETE FROM voice_workflows WHERE project_id=?',(pid,))
-            conn.execute('DELETE FROM project_edits WHERE project_id=?',(pid,))
-            conn.execute('DELETE FROM edit_exports WHERE project_id=?',(pid,))
-            conn.execute('DELETE FROM story_audits WHERE project_id=?',(pid,))
-            conn.execute('DELETE FROM events WHERE project_id=?',(pid,))
-            conn.execute('DELETE FROM projects WHERE id=?',(pid,))
-            conn.commit()
-            conn.execute('PRAGMA foreign_keys=ON')
-        except Exception:
-            conn.rollback()
-            raise
-        finally:
-            conn.close()
-
-        return {'project_id':pid,'deleted':True,'freed_bytes':freed_bytes,'deleted_files':deleted_files}
+                target=path.resolve()
+                if target in used or not target.is_relative_to(self.root) or not target.is_file():
+                    continue
+                size=target.stat().st_size
+                target.unlink()
+                freed+=size;deleted+=1
+            except OSError:
+                failed+=1
+        for folder in folders:
+            for parent,_,_ in os.walk(folder,topdown=False):
+                try:
+                    os.rmdir(parent)
+                except OSError:
+                    pass  # Something of another project or a file in use is still inside.
+        return freed,deleted,failed
 
     def delete_all_projects(self,data=None):
         data = data or {}

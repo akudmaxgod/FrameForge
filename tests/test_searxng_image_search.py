@@ -78,7 +78,7 @@ class TestSearxngImageSearch(unittest.TestCase):
         ]}
         with patch("urllib.request.OpenerDirector.open") as transport:
             transport.return_value.__enter__.return_value.read.return_value = json.dumps(response).encode()
-            search = app.dispatch("POST", path, {
+            search = app._dispatch("POST", path, {
                 "query": "Castle Ward", "provider": "openverse", "filters": {"orientation": "horizontal"},
             })
         query = parse_qs(urlsplit(transport.call_args.args[0].full_url).query)
@@ -93,7 +93,7 @@ class TestSearxngImageSearch(unittest.TestCase):
         Image.new("RGB", (160, 90), "blue").save(image, format="PNG")
         with patch("imagegen.material_search.web_image_fetch.fetch_safe_web_image",
                    return_value={"format": "png", "bytes": image.getvalue()}):
-            applied = app.dispatch("POST", f"{path}/{search['session_id']}/items/{item['id']}/apply", {
+            applied = app._dispatch("POST", f"{path}/{search['session_id']}/items/{item['id']}/apply", {
                 "clip_id": self.initial_doc["clips"][1]["edit_clip_id"], "expected_revision": self.initial_rev,
             })
         self.assertEqual(applied["document"]["clips"][1]["footage_overlay"]["provider"], "openverse")
@@ -106,7 +106,7 @@ class TestSearxngImageSearch(unittest.TestCase):
                         "rights_status": "recorded_license"}
         commons = self.service.material_search.providers["commons"]
         with patch.object(commons, "search", return_value={"items": [commons_item]}) as commons_search:
-            result = app.dispatch("POST", path, {"query": "Castle Ward", "provider": "commons"})
+            result = app._dispatch("POST", path, {"query": "Castle Ward", "provider": "commons"})
         commons_search.assert_called_once_with("Castle Ward")
         self.assertEqual(result["results"][0]["provider"], "commons")
         self.assertEqual(result["results"][0]["license_name"], "CC BY-SA 4.0")
@@ -117,14 +117,14 @@ class TestSearxngImageSearch(unittest.TestCase):
         app.service = self.service
         route = f"/api/projects/{self.pid}/material-search/image-link"
         with self.assertRaises(DomainError) as error:
-            app.dispatch("POST", route, {"url": "https://127.0.0.1/test.jpg"})
+            app._dispatch("POST", route, {"url": "https://127.0.0.1/test.jpg"})
         self.assertEqual(error.exception.status, 400)
         image = io.BytesIO()
         Image.new("RGB", (160, 90), "green").save(image, format="PNG")
         url = "https://example.com/reference.png?token=test"
         with patch("imagegen.material_search.web_image_fetch.fetch_safe_web_image",
                    return_value={"format": "png", "bytes": image.getvalue()}) as fetch:
-            imported = app.dispatch("POST", route, {"url": url})
+            imported = app._dispatch("POST", route, {"url": url})
         fetch.assert_called_once_with(url, is_preview=False)
         self.assertEqual(imported["source"]["source_page_url"], "https://example.com/reference.png")
         self.assertEqual(imported["source"]["rights_status"], "unknown")

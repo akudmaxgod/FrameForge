@@ -39,8 +39,10 @@ test('local clips do not inherit a Flow duration warning from old Veo settings',
     p.scenes[0].data.animation={selected_engine:'ken_burns',status:'completed',duration_seconds:6,ken_burns_preset:'gentle_pan_left',veo:{duration_seconds:5}};
     await route.fulfill({json:p});
   });
-  await page.goto(f.url);await page.locator('#project-select').selectOption(f.pid);await page.getByTestId('scene-anim-badge-1').waitFor();
-  assert.match(await page.getByTestId('scene-anim-badge-1').innerText(),/Спокойный проход влево/);
+  await page.goto(f.url);await page.locator('#project-select').selectOption(f.pid);await page.getByTestId('delete-video-btn-1').waitFor();
+  // A finished local clip is just a ready video: no engine badge, no Flow duration.
+  assert.match(await page.locator('.scene-card').first().innerText(),/Видео готово/);
+  assert.equal(await page.getByTestId('scene-anim-badge-1').count(),0);
   assert.equal(await page.getByTestId('animation-duration-hint-1').count(),0);
 });
 test('completion notification waits for cloud, survives reload, and stays until dismissed',{timeout:60000},async t=>{
@@ -107,6 +109,7 @@ test('a hidden stop notice stays hidden until Flow runs and stops again',{timeou
   running=true;await nextStatus();await nextStatus();await page.waitForTimeout(300);running=false;
   await box.waitFor({timeout:15000});
 });
+async function expectCommands(commands,count){for(let i=0;i<100&&commands.length<count;i++)await new Promise(r=>setTimeout(r,100));assert.equal(commands.length,count);}
 test('cloud model picker keeps choices, persists Veo, and scopes Flow commands',{timeout:90000},async t=>{
   const f=await fixture();t.after(()=>f.child.kill());const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});t.after(()=>browser.close());
   const page=await browser.newPage({viewport:{width:1500,height:1050}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -117,7 +120,7 @@ test('cloud model picker keeps choices, persists Veo, and scopes Flow commands',
   assert.equal(await page.getByTestId('animation-model-toolbar').inputValue(),'veo_lite');
   assert.equal(await page.getByTestId('omni-select-1').isChecked(),true);assert.equal(await page.getByTestId('omni-select-3').isChecked(),true);
   assert.match(await page.getByTestId('animation-selection-summary').textContent(),/Veo 3.1 Lite: 2 · 2.5D: 2/);
-  assert.match(await page.getByTestId('scene-anim-badge-1').textContent(),/Выбран Veo 3.1 Lite/);assert.match(await page.getByTestId('scene-anim-badge-2').textContent(),/2.5D/);
+  assert.match(await page.locator('.scene-card').first().locator('.omni-choice').innerText(),/Veo 3.1 Lite/);assert.equal(await page.getByTestId('omni-select-2').isChecked(),false);
   await page.getByTestId('btn-animation-plan').click();await page.waitForFunction(()=>document.querySelector('#notice').textContent.includes('Выбор сохранён'));
   const saved=await (await fetch(f.url+'/api/projects/'+f.pid)).json();assert.deepEqual(saved.scenes.map(s=>s.data.animation.selected_engine),['veo_lite','ken_burns','veo_lite','ken_burns']);assert.equal(saved.animation_settings.selected_animation_engine,'veo_lite');
   // Loading the saved project on a fresh browser must reconstruct both choices.
@@ -132,10 +135,11 @@ test('cloud model picker keeps choices, persists Veo, and scopes Flow commands',
   await page.getByTestId('scene-animation-disclosure-1').evaluate(n=>n.open=true);await page.getByTestId('btn-animate-veo-1').click();
   await page.waitForFunction(()=>document.querySelector('#notice').textContent.includes('Кадр 1: Veo 3.1 Lite отправлен'));
   assert.deepEqual(generated[0].scene_ids,[saved.scenes[0].id]);assert.deepEqual(commands[0].scene_ids,[saved.scenes[0].id]);
-  await page.getByTestId('btn-animation-generate').click();await page.waitForFunction(()=>document.querySelector('#notice').textContent.includes('Готово 2.5D: 2'));
-  assert.deepEqual(generated.slice(1).map(r=>r.scene_ids),[[saved.scenes[0].id,saved.scenes[2].id],[saved.scenes[1].id],[saved.scenes[3].id]]);assert.deepEqual(commands[1].scene_ids,[saved.scenes[0].id,saved.scenes[2].id]);
+  // The main button starts only the marked frames; the rest stay for the local button.
+  await page.getByTestId('btn-animation-generate').click();await expectCommands(commands,2);
+  assert.deepEqual(generated.slice(1).map(r=>r.scene_ids),[[saved.scenes[0].id,saved.scenes[2].id]]);assert.deepEqual(commands[1].scene_ids,[saved.scenes[0].id,saved.scenes[2].id]);
   await page.unroute('**/animation/generate');await page.route('**/animation/generate',route=>route.fulfill({json:{scenes:saved.scenes.map(s=>({scene_id:s.id,engine:s.data.animation.selected_engine,status:'failed',error:'Кадр не готов к Flow.'}))}}));
-  await page.getByTestId('btn-animation-generate').click();await page.getByTestId('animation-completion').waitFor();assert.match(await page.getByTestId('animation-completion').innerText(),/завершена с ошибками.*Готово 0 из 4/s);assert.equal(commands.length,2);
+  await page.getByTestId('btn-animation-generate').click();await page.getByTestId('animation-completion').waitFor();assert.match(await page.getByTestId('animation-completion').innerText(),/завершена с ошибками.*Готово 0 из 2/s);assert.equal(commands.length,2);
   await page.getByTestId('animation-model-toolbar').selectOption('omni_flash');assert.equal(await page.getByTestId('animation-model-sidebar').inputValue(),'omni_flash');
   assert.equal(await page.getByTestId('omni-select-1').isChecked(),true);assert.equal(await page.getByTestId('omni-select-3').isChecked(),true);assert.deepEqual(errors,[]);
 });
@@ -143,25 +147,21 @@ test('direct Omni choices persist, remaining frames use auto camera, local launc
   const f=await fixture();t.after(()=>f.child.kill());const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});t.after(()=>browser.close());
   const page=await browser.newPage({viewport:{width:1500,height:1050}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto(f.url);await page.locator('#project-select').selectOption(f.pid);await page.getByTestId('omni-select-1').waitFor();
-  assert.equal(await page.getByTestId('omni-select-1').isChecked(),false);assert.match(await page.getByTestId('scene-anim-badge-1').textContent(),/2.5D/);
+  assert.equal(await page.getByTestId('omni-select-1').isChecked(),false);
   await page.getByTestId('omni-select-1').check();await page.getByTestId('omni-select-3').check();
   assert.match(await page.getByTestId('animation-selection-summary').textContent(),/Omni: 2 · 2.5D: 2/);
   await page.reload();await page.locator('#project-select').selectOption(f.pid);await page.getByTestId('omni-select-1').waitFor();assert.equal(await page.getByTestId('omni-select-1').isChecked(),true);
   await page.getByTestId('btn-animation-plan').click();await page.waitForFunction(()=>document.querySelector('#notice')?.textContent.includes('Выбор сохранён'));
   const project=await (await fetch(f.url+'/api/projects/'+f.pid)).json();assert.deepEqual(project.scenes.map(s=>s.data.animation.selected_engine),['omni_flash','ken_burns','omni_flash','ken_burns']);
-  await page.getByTestId('scene-animation-disclosure-2').evaluate(n=>n.open=true);assert.equal(await page.getByTestId('ken-burns-motion-2').inputValue(),'auto');
-  await page.getByTestId('ken-burns-motion-2').selectOption('gentle_pull_back');await page.waitForFunction(()=>document.querySelector('#notice').textContent.includes('движение 2.5D сохранено'));
-  await page.getByTestId('scene-animation-disclosure-2').evaluate(n=>n.open=true);await page.getByTestId('ken-burns-motion-2').selectOption('auto');await page.waitForFunction(()=>document.querySelector('#notice').textContent.includes('движение 2.5D сохранено'));
-  if(process.env.FRAMEFORGE_UI_SCREENSHOT){await page.getByTestId('scene-animation-disclosure-2').evaluate(n=>n.open=true);await page.locator('.scene-card').nth(1).locator('.scene-animation-control').screenshot({path:process.env.FRAMEFORGE_UI_SCREENSHOT});}
   const bridgeCommands=[];page.on('request',r=>{if(r.url().endsWith('/bridge/v1/command'))bridgeCommands.push(r.url());});
-  await page.getByTestId('scene-animation-disclosure-2').evaluate(n=>n.open=true);await page.getByTestId('btn-animate-kb-2').click();
+  await page.getByTestId('animation-generate-unselected-local').click();
   await page.getByTestId('animation-completion').waitFor({timeout:45000});
-  assert.match(await page.getByTestId('animation-completion').innerText(),/Анимации готовы.*Готово 1 из 1/s);
-  const after=await (await fetch(f.url+'/api/projects/'+f.pid)).json();assert.ok(after.scenes[1].video_asset_id);assert.equal(after.scenes[0].video_asset_id,null);assert.equal(after.scenes[2].video_asset_id,null);assert.deepEqual(bridgeCommands,[]);
+  assert.match(await page.getByTestId('animation-completion').innerText(),/Анимации готовы.*Готово 2 из 2/s);
+  const after=await (await fetch(f.url+'/api/projects/'+f.pid)).json();assert.ok(after.scenes[1].video_asset_id);assert.ok(after.scenes[3].video_asset_id);assert.equal(after.scenes[0].video_asset_id,null);assert.equal(after.scenes[2].video_asset_id,null);assert.deepEqual(bridgeCommands,[]);
   assert.equal(await page.getByTestId('omni-select-2').isDisabled(),true);assert.deepEqual(errors,[]);
   const video=page.locator('.scene-video').first();assert.equal(await video.getAttribute('preload'),'none');assert.equal(await video.evaluate(v=>v.autoplay),false);
   await video.evaluate(v=>{window.selectionPreview=v;return v.play();});await page.waitForFunction(()=>window.selectionPreview.currentTime>0);
-  await page.locator('[data-view=queue]').click();assert.equal(await page.evaluate(()=>window.selectionPreview.paused&&!window.selectionPreview.getAttribute('src')),true);
+  await page.locator('[data-view=export]').click();assert.equal(await page.evaluate(()=>window.selectionPreview.paused&&!window.selectionPreview.getAttribute('src')),true);
 });
 test('visible one-frame trial queues only that frame and leaves bulk drafts and other revisions intact',{timeout:60000},async t=>{
   const f=await fixture();t.after(()=>f.child.kill());const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});t.after(()=>browser.close());
@@ -181,14 +181,16 @@ test('visible one-frame trial queues only that frame and leaves bulk drafts and 
   assert.equal(after.scenes[1].data.animation.status,'queued_omni');
   for(const i of [0,2,3])assert.deepEqual(after.scenes[i],before.scenes[i]);
   assert.equal(await page.getByTestId('omni-select-1').isChecked(),true);assert.equal(await page.getByTestId('omni-select-3').isChecked(),true);
-  assert.equal(await page.getByTestId('omni-select-2').isDisabled(),true);assert.deepEqual(errors,[]);
+  // A frame that waits for Flow stays marked, and unticking it withdraws the job.
+  assert.equal(await page.getByTestId('omni-select-2').isChecked(),true);assert.equal(await page.getByTestId('omni-select-2').isDisabled(),false);assert.deepEqual(errors,[]);
 });
 test('one-frame trial explains approval requirement before sending anything',{timeout:30000},async t=>{
   const f=await fixture();t.after(()=>f.child.kill());const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});t.after(()=>browser.close());const page=await browser.newPage();
-  await page.route(f.url+'/api/projects/'+f.pid,async route=>{const response=await route.fetch();const p=await response.json();p.channel_profile={...(p.channel_profile||{}),profile_type:'forgotten_cities'};p.scenes=p.scenes.map(s=>({...s,still_approval:{status:'pending'}}));await route.fulfill({json:p});});
+  await page.route(f.url+'/api/projects/'+f.pid,async route=>{const response=await route.fetch();const p=await response.json();p.still_approval_required=true;p.scenes=p.scenes.map(s=>({...s,still_approval:{status:'pending'}}));await route.fulfill({json:p});});
   await page.goto(f.url);await page.locator('#project-select').selectOption(f.pid);await page.getByTestId('animation-test-cloud-1').waitFor();
-  assert.equal(await page.getByTestId('animation-test-cloud-1').isDisabled(),true);assert.equal(await page.getByTestId('animation-test-local-1').isDisabled(),true);
-  assert.match(await page.locator('.scene-card').first().locator('.animation-single-hint').textContent(),/Утвердить/);
+  assert.equal(await page.getByTestId('animation-test-cloud-1').isDisabled(),true);
+  assert.match(await page.getByTestId('animation-test-cloud-1').getAttribute('title'),/утвердите/);
+  assert.match(await page.locator('.scene-card').first().locator('.still-review-banner').innerText(),/Ожидает утверждения/);
 });
 test('sparse Omni selection and bulk reset remain usable with 232 frames',{timeout:60000},async t=>{
   const f=await fixture();t.after(()=>f.child.kill());const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});t.after(()=>browser.close());const page=await browser.newPage();

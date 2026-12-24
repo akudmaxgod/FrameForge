@@ -153,12 +153,12 @@ class PortraitRetryTests(unittest.TestCase):
         from imagegen.server import Application
         app=Application.__new__(Application);app.service=self.service;app.flow_bridge_v1_lock=threading.Lock()
         self.service.active_project_id=self.pid
-        app.flow_bridge_v1=dict(last_seen=time.time(),adapter_connected=True,adapter_instance_id='test-adapter',project_id=self.pid,running=False,reference_casting=True,character_casting=False,scoped_scene_start=True)
+        app.flow_bridge_v1=dict(last_seen=time.time(),adapter_connected=True,adapter_instance_id='test-adapter',project_id=self.pid,running=False,reference_casting=True,character_casting=False,scoped_scene_start=True,command=None)
         gid=self.service.cast(self.cid)['generation_ids'][0]
         args=dict(action='start',project_id=self.pid,generation_ids=[gid])
-        with self.assertRaises(DomainError):app.dispatch('POST','/api/bridge/v1/command',args)
+        with self.assertRaises(DomainError):app._dispatch('POST','/api/bridge/v1/command',args)
         app.flow_bridge_v1['character_casting']=True
-        result=app.dispatch('POST','/api/bridge/v1/command',args)
+        result=app._dispatch('POST','/api/bridge/v1/command',args)
         self.assertTrue(result['ok']);self.assertEqual(app.flow_bridge_v1['command']['generation_ids'],[gid])
 
     def test_concurrent_clicks_reuse_one_waiting_request(self):
