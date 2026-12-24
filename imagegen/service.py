@@ -179,6 +179,12 @@ def _one_connection(method):
     return run
 
 
+# What the web page reads from a stored generation (see `page_detail`).
+PAGE_SNAPSHOT_KEYS = ('target', 'wardrobe_key', 'age_constraint', 'gender_constraint', 'portrait_review',
+                      'identity_review', 'composition_review', 'source_fidelity_review', 'quality_review',
+                      'flow_recovery', 'expected_people', 'plan_review_wait')
+
+
 class Service:
     def __init__(self, root):
         self.root = Path(root).resolve()
@@ -1281,6 +1287,25 @@ class Service:
         with self.db.shared_reads():
             return self._build_detail(project_id, for_prompts=for_prompts, references_only=references_only,
                                       _with_episode=_with_episode)
+
+    def page_detail(self, project_id):
+        """The project for the web page, which reads it again after every new frame.
+
+        Each generation stores everything it was made from (about 25 KB). With
+        900 frames that is 20 MB per reading, while the page shows a few fields.
+        """
+        result = self.detail(project_id)
+        result.pop('story_bible', None)
+        for generation in result['generations']:
+            snapshot = generation['snapshot']
+            shown = {key: snapshot[key] for key in PAGE_SNAPSHOT_KEYS if key in snapshot}
+            if isinstance(snapshot.get('profile'), dict):
+                shown['profile'] = {'text_backend': snapshot['profile'].get('text_backend')}
+            if isinstance(snapshot.get('pending_analysis'), dict):
+                # Only the number of prepared frames is shown.
+                shown['pending_analysis'] = {'scenes': [0] * len(snapshot['pending_analysis'].get('scenes') or [])}
+            generation['snapshot'] = shown
+        return result
 
     def _build_detail(self, project_id, *, for_prompts, references_only, _with_episode):
         result = self.project(project_id)

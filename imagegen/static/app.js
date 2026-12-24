@@ -555,7 +555,7 @@ async function api(path,data,method=data===undefined?'GET':'POST',retried=false)
   const binary=data instanceof Blob;
   const response=await fetch('/api'+path,{
     method,
-    headers:data===undefined?{}:{'Content-Type':binary?'application/octet-stream':'application/json','X-Session-Token':token,...(binary?{'X-File-Name':encodeURIComponent(data.name||'footage.mp4')}:{})},
+    headers:data===undefined?{'X-Client':'mirage-page'}:{'Content-Type':binary?'application/octet-stream':'application/json','X-Session-Token':token,...(binary?{'X-File-Name':encodeURIComponent(data.name||'footage.mp4')}:{})},
     body:data===undefined?undefined:binary?data:JSON.stringify(data)
   });
   const text=await response.text();
@@ -773,13 +773,27 @@ async function refreshFlowBridgeStatus(){
 }
 // A huge project takes seconds to assemble; polling it back to back starved 2.5D rendering.
 let autoRefreshAfter=0;
+// A field that merely keeps the focus after a choice must not stop the page
+// from showing new frames; an open list or unsaved text still does.
+let touchedAt=0,focusedField=null,focusedValue='';
+document.addEventListener('focusin',event=>{focusedField=event.target;focusedValue=event.target.value;});
+for(const kind of ['pointerdown','keydown','input'])document.addEventListener(kind,()=>{touchedAt=Date.now();},true);
+// A finished choice needs only a moment more.
+document.addEventListener('change',()=>{touchedAt=Math.min(touchedAt,Date.now()-7000);},true);
+function editingField(){
+  const field=document.activeElement;
+  if(!['INPUT','TEXTAREA','SELECT'].includes(field?.tagName))return false;
+  if(Date.now()-touchedAt<10000)return true;
+  const text=field.tagName==='TEXTAREA'||field.tagName==='INPUT'&&!['number','range','checkbox','radio','file'].includes(field.type);
+  return text&&(field!==focusedField||field.value!==focusedValue);
+}
 async function refresh(force=false){
   if(!current||refreshing)return;
-  refreshing=true;const pid=current,startedAt=Date.now();
+  refreshing=true;const pid=current,startedAt=Date.now();let readyAt=0;
   try{
-    const next=await api('/projects/'+pid);
+    const next=await api('/projects/'+pid);readyAt=Date.now();
     if(current!==pid||olderProjectSnapshot(next,project))return;
-    const editing=['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName)||Boolean(document.querySelector('.editorial-controls[open], .source-passport[open], .queue-recovery[open]'));
+    const editing=editingField()||Boolean(document.querySelector('.editorial-controls[open], .source-passport[open], .queue-recovery[open]'));
     const liveAnalysis=next.generations?.some(g=>g.purpose==='analysis'&&isActiveGeneration(g));
     const changed=force||liveAnalysis||JSON.stringify(next)!==JSON.stringify(project);
     if(changed){
@@ -790,7 +804,7 @@ async function refresh(force=false){
       deferredProjectRender=true;
     }
     if(deferredProjectRender&&(force||!editing)){deferredProjectRender=false;render();}
-  }finally{refreshing=false;autoRefreshAfter=Date.now()+4*(Date.now()-startedAt);updateAnimationCompletion();}
+  }finally{refreshing=false;const shownAt=Date.now();autoRefreshAfter=shownAt+Math.max(2000,4*((readyAt||shownAt)-startedAt)+(readyAt?shownAt-readyAt:0));updateAnimationCompletion();}
 }
 async function action(path,data,message='Готово'){const result=await api(path,data);showNotice(message);await refresh(true);return result;}
 
@@ -4718,7 +4732,7 @@ const flowStatusTimer=setInterval(()=>{
   refreshFlowLink().catch(()=>{}).finally(()=>{flowLinkPollRunning=false;});
 },3500);
 const stopPaidPassWatch=watchPaidPassApprovals(api);
-const projectRefreshTimer=setInterval(()=>{const watching=current&&animationRunFor(current)&&!animationRunFor(current).finished;if(current&&Date.now()>=autoRefreshAfter&&!dialog.open&&(watching||!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName)))refresh().catch(error=>{if(!studioClosing)showNotice('Не удалось обновить: '+error.message,true);});},2500);
+const projectRefreshTimer=setInterval(()=>{const watching=current&&animationRunFor(current)&&!animationRunFor(current).finished;if(current&&Date.now()>=autoRefreshAfter&&!dialog.open&&(watching||!editingField()))refresh().catch(error=>{if(!studioClosing)showNotice('Не удалось обновить: '+error.message,true);});},1000);
 
 let studioClosing=false;
 const closeStudioButton=document.querySelector('#close-studio-button');

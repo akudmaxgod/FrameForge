@@ -22,7 +22,7 @@ test('a foreign page cannot pose as the Flow tool',async()=>{
  await flow.start();
  assert.equal(flow.sent.length,0);assert.equal(flow.uploads().length,0);
  flow.send({type:'ready'});await flow.check();
- assert.ok(flow.calls.some(call=>call.path==='/api/projects/current'));assert.equal(flow.sent.length,0);
+ await flow.until(()=>flow.calls.some(call=>call.path==='/api/projects/current'),'the real tool is accepted');assert.equal(flow.sent.length,0);
  await flow.start();assert.equal(flow.uploads().length,1);
 });
 

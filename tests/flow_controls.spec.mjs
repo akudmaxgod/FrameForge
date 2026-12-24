@@ -28,7 +28,7 @@ test('FF shows bridge status and dispatches start for selected project', {timeou
  assert.equal(settings.flow_image_model,'🍌 Nano Banana Pro');
  await page.locator('#project-select').selectOption(f.projectId);
  await page.getByTestId('flow-bridge-check').waitFor();
- assert.match(await page.locator('#flow-bridge-status').innerText(),/не подключён/);
+ await page.locator('#flow-bridge-status').filter({hasText:/не подключён/}).waitFor();
  const sendHeartbeat = async (ackCommandId) => {
   const response=await fetch(f.url+'/api/bridge/v1/heartbeat',{
    method:'POST',
@@ -53,7 +53,7 @@ test('FF shows bridge status and dispatches start for selected project', {timeou
  assert.equal(check.project_id,f.projectId);
  await sendHeartbeat(check.id);
  await page.waitForFunction(() => document.querySelector('#notice')?.textContent.includes('Мост проверен и подключён'));
- assert.match(await page.locator('#flow-bridge-status').innerText(),/Flow · кадров одновременно 12 · Готов/);
+ await page.locator('#flow-bridge-status').filter({hasText:/Flow · кадров одновременно 12 · Готов/}).waitFor();
  const [startResponse]=await Promise.all([commandResponse(),page.getByTestId('flow-bridge-start').click()]);
  assert.equal(startResponse.status(),200);
  const status=await (await fetch(f.url+'/api/bridge/v1/status')).json();

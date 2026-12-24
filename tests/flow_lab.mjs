@@ -49,7 +49,8 @@ export function lab({project='p',manifest={},clips=[],settings={},states={},answ
   return {};
  };
  const context=vm.createContext({URL,TextEncoder,AbortController,AbortSignal,atob,btoa,clearTimeout,setInterval:run=>ticks.push(run),
-  setTimeout:(run,ms)=>setTimeout(run,Math.min(ms,20)).unref(),console:{log(){},warn(){},error(){}},crypto:{randomUUID,subtle:webcrypto.subtle},
+  // Waits are shortened; the 5 seconds given to the tool to answer stay enough for a busy computer.
+    setTimeout:(run,ms)=>setTimeout(run,Math.min(ms,ms===5000?600:20)).unref(),console:{log(){},warn(){},error(){}},crypto:{randomUUID,subtle:webcrypto.subtle},
   location:{pathname:'/project/flow/tool/x',origin:'https://flow.google.com'},
   GM_getValue:(key,fallback)=>values.has(key)?structuredClone(values.get(key)):fallback,
   GM_setValue:(key,value)=>values.set(key,value==null?value:JSON.parse(JSON.stringify(value))),GM_deleteValue:key=>values.delete(key),

@@ -1435,7 +1435,7 @@ class Application:
             # Reading a project (including background polling) never selects
             # it for Flow. Only an explicit selection or creation may do that.
             if len(parts) == 3 and method == 'GET':
-                return service.detail(project_id)
+                return service.page_detail(project_id) if client == 'mirage-page' else service.detail(project_id)
             if len(parts) == 4 and parts[3] == 'story-audit':
                 from .story_audit import audit_chunk, audit_results
                 if method == 'GET':
