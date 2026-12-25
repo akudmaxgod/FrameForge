@@ -305,3 +305,18 @@ body:has(#main .montage) .topbar :is(button, select):focus-visible {
     animation-duration: 0s !important;
   }
 }
+
+/* Dynamics and infographics follow the neutral studio colours */
+.montage :is(.montage-dynamics-level, .montage-accent-row, .montage-transition-type) {
+  background: var(--studio-panel);
+  border-color: var(--studio-line);
+}
+.montage :is(.montage-dynamics-level, .montage-transition-type):has(input:checked) {
+  background: var(--studio-amber-surface);
+  border-color: #695237;
+}
+.montage .montage-dynamics-level:has(input:focus-visible) { outline-color: var(--studio-amber); }
+.montage :is(.montage-dynamics-level strong, .montage-dynamics-switch) { color: var(--studio-text); }
+.montage :is(.montage-dynamics-level small, .montage-dynamics-levels legend) { color: var(--studio-muted); }
+.montage .montage-title-form { background: var(--studio-panel); border-color: var(--studio-line); }
+.montage .montage-graphic-form :is(input, select) { max-width: none; }

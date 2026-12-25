@@ -1,4 +1,9 @@
 export function smartMotion(scene,position=0){
+  const motion=motionByMeaning(scene,position),allowed=scene.camera_presets||[];
+  return !allowed.length||allowed.includes(motion.preset)?motion:{preset:allowed[position%allowed.length],reason:'Движение из профиля канала.'};
+}
+
+function motionByMeaning(scene,position){
   const shot=String(scene.shot||'').toLowerCase(),text=[scene.beat||'',scene.source_quote||''].join(' ').toLowerCase();
   const has=(value,words)=>words.some(word=>value.includes(word));
   if(has(shot,['close','portrait','face','detail','insert','крупн','портрет','лицо','деталь']))return position%3===2?{preset:'gentle_pull_back',reason:'Мягкое отдаление от детали: спокойная смена движения между соседними кадрами.'}:{preset:'gentle_push_in',reason:'Мягкий наезд: акцент на лице или детали, без сильного кадрирования.'};

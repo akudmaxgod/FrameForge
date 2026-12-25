@@ -1,6 +1,9 @@
+import {TRANSITION_KINDS,makeTransition} from './montage-motion.mjs?v=1';
+
+const KINDS=TRANSITION_KINDS.map(([kind])=>kind);
 export function applyAutomaticTransitions(doc,{kind='dissolve',kinds,every=3,duration_ms=300}={}){
  const chosen=kinds===undefined?[kind]:kinds;
- if(!Array.isArray(chosen)||!chosen.length||chosen.some(k=>!['dissolve','black','white'].includes(k))||
+ if(!Array.isArray(chosen)||!chosen.length||chosen.some(k=>!KINDS.includes(k))||
     new Set(chosen).size!==chosen.length||!Number.isInteger(every)||every<1||every>20||
     !Number.isFinite(duration_ms)||duration_ms<50||duration_ms>5000)throw Error('Отметьте хотя бы один вид перехода и проверьте частоту и длительность.');
  const clips=doc.clips.filter(c=>!c.excluded);
@@ -8,7 +11,7 @@ export function applyAutomaticTransitions(doc,{kind='dissolve',kinds,every=3,dur
  const manual=new Set(transitions.map(t=>`${t.left}|${t.right}`));
  let count=0;
  for(let i=0;i<clips.length-1;i++)if((i+1)%every===0&&!manual.has(`${clips[i].edit_clip_id}|${clips[i+1].edit_clip_id}`))
-  transitions.push({left:clips[i].edit_clip_id,right:clips[i+1].edit_clip_id,kind:chosen[count++%chosen.length],duration_ms,automatic:true});
+  transitions.push({...makeTransition(clips[i].edit_clip_id,clips[i+1].edit_clip_id,chosen[count++%chosen.length],duration_ms),automatic:true});
  doc.transitions=transitions;doc.auto_transitions={kind:chosen[0],kinds:[...chosen],every,duration_ms};return doc;
 }
 
@@ -24,7 +27,7 @@ export function mountTransitionControls(host,{getDocument,onEdit,onPause,onError
   const types=node('fieldset',undefined,'montage-transition-types');
   types.append(node('legend','Виды переходов'));
   const checks=new Map();
-  for(const [kind,title] of [['dissolve','Плавное смешивание'],['black','Через чёрный'],['white','Через белый']]){
+  for(const [kind,title] of TRANSITION_KINDS){
     const label=node('label',undefined,'montage-transition-type');
     const check=node('input');check.type='checkbox';check.name='transition';check.value=kind;
     const sample=node('span',undefined,'montage-transition-swatch');sample.dataset.kind=kind;sample.setAttribute('aria-hidden','true');
@@ -39,12 +42,20 @@ export function mountTransitionControls(host,{getDocument,onEdit,onPause,onError
   };
   const every=number('Интервал, стыков',1,20,1);
   const duration=number('Длительность, с',.05,5,.05);
+  // Works at once, for the joins that are already placed too; accents have their own sounds.
+  const soundBox=node('label',undefined,'montage-dynamics-switch'),sound=node('input');
+  sound.type='checkbox';soundBox.append(sound,node('span','Звуки на переходах'));
+  sound.onchange=()=>onEdit(doc=>{
+    doc.sound_design={enabled:false,volume:.45,...doc.sound_design};
+    if(sound.checked){doc.sound_design.enabled=true;delete doc.sound_design.transitions;}
+    else doc.sound_design.transitions=false;
+  });
   const actions=node('div',undefined,'montage-tool-actions');
   const apply=node('button','Применить переходы','montage-action-primary');apply.type='submit';
   const remove=node('button','Убрать автопереходы');remove.type='button';
   const status=node('p',undefined,'montage-tool-note');status.setAttribute('role','status');
   actions.append(apply,remove);
-  form.append(types,settings,actions,status);
+  form.append(types,settings,soundBox,actions,status);
   host.append(node('h3','Переходы между сценами'),form);
   let signature;
   const selected=()=>[...checks].filter(([,check])=>check.checked).map(([kind])=>kind);
@@ -54,6 +65,7 @@ export function mountTransitionControls(host,{getDocument,onEdit,onPause,onError
     const hasJoins=doc.clips.filter(clip=>!clip.excluded).length>=2;
     apply.disabled=!hasJoins||!selected().length;
     remove.disabled=!count;
+    sound.checked=Boolean(doc.sound_design?.enabled&&doc.sound_design.transitions!==false);
     status.textContent=hasJoins?(count?'Автопереходов на таймлайне: '+count+'.':'Отмеченные виды чередуются.'):
       'Добавьте хотя бы два клипа.';
   }

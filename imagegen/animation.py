@@ -19,6 +19,14 @@ DEFAULT_ANIMATION_SETTINGS = {
 
 
 def smart_ken_burns_motion(scene, position=0):
+    motion = _motion_by_meaning(scene, position)
+    allowed = [preset for preset in scene.get('camera_presets') or () if preset in KEN_BURNS_PRESETS]
+    if not allowed or motion['preset'] in allowed:
+        return motion
+    return {'preset': allowed[position % len(allowed)], 'reason': 'Движение из профиля канала.'}
+
+
+def _motion_by_meaning(scene, position):
     """Conservative editorial rules, not subject/face recognition."""
     shot = str(scene.get('shot') or '').casefold()
     text = ' '.join(str(scene.get(key) or '') for key in ('beat', 'source_quote')).casefold()

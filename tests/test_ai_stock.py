@@ -3,7 +3,7 @@ import tempfile
 import threading
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 from imagegen.material_search import ai_stock
 
@@ -184,6 +184,50 @@ class TestSearchLadder(unittest.TestCase):
         kept, _, failed = ai_stock.judge(broken, [dict(r) for r in ROWS], PROJECT, chosen)
         self.assertEqual((len(kept["a"]), failed), (2, 1))   # on failure the word-filtered candidates stay
 
+    def test_pictures_are_seen_and_the_wrong_ones_are_dropped(self):
+        from PIL import Image
+        from imagegen.material_search import picture_check
+        from imagegen.style_study import look
+        chosen = {"a": [dict(item(n, "salt caravan"), scenario_relevance=.9) for n in (1, 2, 3)], "b": [dict(item(4, "lab"), scenario_relevance=.6)]}
+        answer = lambda *args, **kw: (args[3].model_validate({"pictures": {"1": {"fits": 0, "why": "мяч"}, "2": {"fits": 3, "why": "лаборатория"},
+                                                                          "3": {"fits": 2, "why": "верблюды"}, "9": {"fits": 3}}}), .001)
+        images = lambda found: None if found["external_id"] == "3" else Image.new("RGB", (320, 180))
+        with patch.object(picture_check, "_small", images), patch.object(look, "ask_google", side_effect=answer) as asked:
+            kept, cost, unseen = picture_check.check("k", "m", [dict(r) for r in ROWS], chosen, threading.Event())
+        self.assertEqual((asked.call_count, cost, unseen), (1, .001, 1))
+        self.assertEqual([i["external_id"] for i in kept["a"]], ["2", "3"])          # the unseen file stays after the seen one
+        self.assertEqual(kept["b"][0]["picture_check"], {"fits": 3, "why": "лаборатория"})
+        self.assertGreater(kept["b"][0]["scenario_relevance"], .9)
+        with patch.object(picture_check, "_small", images), patch.object(look, "ask_google", side_effect=TimeoutError):
+            kept, cost, unseen = picture_check.check("k", "m", [dict(r) for r in ROWS], chosen, threading.Event())
+        self.assertEqual((len(kept["a"]), cost, unseen), (3, 0, 4))                  # no answer: nothing is lost
+
+    def test_small_files_are_not_offered_and_bigger_ones_go_first(self):
+        rate = lambda width: ai_stock.score(dict(item(1, "salt caravan"), width=width, height=width // 2), "specific", "salt caravan", 0, 4, avoid=[], duration_ms=0)
+        self.assertEqual(rate(640), 0)
+        self.assertLess(rate(1200), rate(1920))
+
+    def test_a_busy_commons_is_repeated_and_never_remembered_as_empty(self):
+        import tempfile
+        from imagegen.domain import DomainError
+        from imagegen.material_search.providers import commons
+        from imagegen.service import Service
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as root:
+            provider = commons.WikimediaCommonsProvider(Service(root))
+            busy, good = b'{"error":{"code":"cirrussearch-too-busy-error"}}', b'{"query":{"pages":[]}}'
+            opener = MagicMock(); reply = opener.open.return_value.__enter__.return_value.read
+            with patch.object(commons, "BUSY_PAUSE", 0), patch.object(commons.urllib.request, "build_opener", return_value=opener):
+                reply.side_effect = [busy] * 4
+                with self.assertRaises(DomainError):
+                    provider.search("salt")
+                with self.assertRaises(DomainError):        # the next query of the job does not stand in the same queue
+                    provider.search("caravan")
+                self.assertEqual(reply.call_count, 4)
+                provider.busy_until = 0
+                reply.side_effect = [busy, good]
+                self.assertEqual(provider.search("salt")["items"], [])
+                self.assertEqual(reply.call_count, 6)
+
     def test_each_file_is_used_once_and_every_fragment_gets_its_best_first(self):
         same = item(1, "salt caravan doctor microscope")
         table = {("salt caravan", "photo"): [same], ("doctor microscope", "photo"): [same, item(2, "doctor microscope lab")]}
@@ -260,6 +304,14 @@ class TestJob(unittest.TestCase):
         self.assertTrue(any("bison herd" in " ".join(c["reasons"]) for c in candidates))
         stored = ms.get_plan("proj_123", plan["plan_id"])
         self.assertEqual(stored["options"]["ai_stock_usage"]["requests"], 1)
+        from imagegen.material_search.shot_list import shot_list
+        service = SimpleNamespace(material_search=ms, db=fixture.mock_db, project=lambda _: {"title": "Прерии"},
+                                  editing=SimpleNamespace(get=lambda _: {"document": {"export_settings": {"width": 1080, "height": 1920}}}))
+        every, missing = (shot_list(service, "proj_123", plan["plan_id"], everything) for everything in (True, False))
+        self.assertEqual(every["places"], count)
+        self.assertLess(missing["places"], count)
+        for part in ("«Прерии»", "bison herd; grassland", "фото", "вертикальный"):
+            self.assertIn(part, every["text"])
         fixture.conn.close()
 
     def test_without_a_working_ai_plan_the_previous_search_still_runs(self):

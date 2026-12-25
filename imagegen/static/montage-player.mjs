@@ -1,7 +1,9 @@
 import {drawScienceAtlas} from './montage-science-atlas.mjs';
 import {drawForeground} from './montage-foreground.mjs';
 import {EFFECTS, cutPulse, drawEffects, effectLevel} from './montage-effects.mjs?v=montage-effects-20261214';
-import {normalize,opacity,audioGain,sourceSeconds,cameraBox,whiteFade,freezeScale} from './montage-timeline.mjs?v=map-card-20261126';
+import {normalize,opacity,audioGain,audioShare,ramped,sourceSeconds,cameraBox,whiteFade,freezeScale} from './montage-timeline.mjs?v=beats-1';
+import {MotionRenderer,camera,heldTime,joinAt,moving,overlapping,resolveAccents} from './montage-motion.mjs?v=1';
+import {resolveGraphics} from './montage-infographics.mjs?v=marks-2';
 import {cardAlpha,cardGeometry} from './montage-layers.mjs?v=resize-photo-card-20261205';
 import {mountCardPosition} from './montage-card-position.mjs?v=resize-photo-card-20261205';
 
@@ -25,7 +27,10 @@ export class MontagePlayer{
     this.effectsCanvas=document.createElement('canvas');this.effectsCanvas.className='montage-effect-preview';this.effectsCanvas.width=1280;this.effectsCanvas.height=720;
     this.effectsCanvas.style.cssText='visibility:hidden;z-index:51;pointer-events:none';
     stage.append(this.effectsCanvas);
-    this.composite=document.createElement('canvas');
+    // Drawn off screen for effects; shown itself while a moving join or an accent is on.
+    this.composite=document.createElement('canvas');this.composite.className='montage-motion-preview';
+    this.composite.style.cssText='visibility:hidden;z-index:51;pointer-events:none';stage.append(this.composite);
+    this.motion=new MotionRenderer();this.accents=[];this.sounds=null;
     this.faded=document.createElement('canvas');
     this.frameLayers=[];
     this.setFrameSize(1280,720);
@@ -45,6 +50,8 @@ export class MontagePlayer{
     const {width=1920,height=1080}=doc.export_settings||{};
     this.setFrameSize(width,height);
     this.timeline=normalize(doc);
+    this.accents=resolveAccents(doc.accents,this.timeline);
+    this.sounds?.update(this.doc,this.timeline,this.accents,resolveGraphics(doc.infographics,this.timeline));
     this.seek(Math.min(this.time,this.duration));
   }
   drawComposite(){
@@ -52,7 +59,8 @@ export class MontagePlayer{
     const ctx=this.composite.getContext('2d',{alpha:false});
     ctx.fillStyle='black';
     ctx.fillRect(0,0,width,height);
-    for(const {source,clip,alpha,fade} of this.frameLayers){
+    const index=Math.floor((this.frameTime??0)*24/1000+1e-8);
+    for(const {source,clip,alpha,fade,join} of this.frameLayers){
       let x=0,y=0,w=width,h=height;
       if(source instanceof HTMLVideoElement){
         const ratio=(clip.framing==='fill'?Math.max:Math.min)(width/source.videoWidth,height/source.videoHeight);
@@ -60,6 +68,15 @@ export class MontagePlayer{
         h=source.videoHeight*ratio;
         x=(width-w)/2;
         y=(height-h)/2;
+      }
+      if(join){
+        const arriving=this.faded.getContext('2d',{alpha:false});
+        arriving.fillStyle='black';
+        arriving.fillRect(0,0,width,height);
+        arriving.drawImage(source,x,y,w,h);
+        ctx.globalAlpha=1;
+        ctx.drawImage(this.motion.draw(this.composite,this.faded,{...join,index}),0,0);
+        continue;
       }
       ctx.globalAlpha=alpha;
       if(fade){
@@ -89,6 +106,8 @@ export class MontagePlayer{
       }
     }
     ctx.globalAlpha=1;
+    const pose=camera(this.accents,this.frameTime??0);
+    if(moving(pose))ctx.drawImage(this.motion.draw(this.composite,null,pose),0,0);
     return this.composite;
   }
   backdrop(){
@@ -96,8 +115,21 @@ export class MontagePlayer{
   }
   showEffects(settings,time=this.time){
     const active=this.timeline?.clips.filter(c=>c.start_ms<=time&&time<c.end_ms)??[];
+    this.composite.style.visibility='hidden';
     if(!active.length || !EFFECTS.some(([key])=>effectLevel(settings,key))){
       this.effectsCanvas.style.visibility='hidden';
+      if(active.length && !this.motionFailed && (this.frameLayers.some(layer=>layer.join) || moving(camera(this.accents,time)))){
+        try{
+          this.drawComposite();
+          this.composite.style.visibility='visible';
+        }catch(error){
+          // Without WebGL the join stays a plain cut in the preview; the export is not affected.
+          this.motionFailed=true;
+          this.frameLayers=this.frameLayers.map(layer=>({...layer,join:null}));
+          this.accents=[];
+          this.onError?.(error);
+        }
+      }
       return;
     }
     const next=this.timeline.clips.find(c=>c.start_ms>time);
@@ -114,7 +146,7 @@ export class MontagePlayer{
       }
     }
   }
-  pause(){this.playing=false;this.cardPosition?.setPlaying(false);this.version++;cancelAnimationFrame(this.raf);for(const m of [...this.videos,...this.audio])m.pause();this.onTime?.(this.time,false);}
+  pause(){this.playing=false;this.sounds?.stop();this.cardPosition?.setPlaying(false);this.version++;cancelAnimationFrame(this.raf);for(const m of [...this.videos,...this.audio])m.pause();this.onTime?.(this.time,false);}
   async position(media,asset,seconds,force){
     if(media.dataset.asset!==asset){media.pause();media.dataset.asset=asset;media.src='/api/assets/'+asset;media.load();force=true;}
     await waitMedia(media,'loadedmetadata',()=>media.readyState>=1);
@@ -172,7 +204,7 @@ export class MontagePlayer{
       if(c.media_type==='image'){
         v.style.visibility='hidden';v.volume=0;
         const effect=c.foreground_effect;
-        const seconds=sourceSeconds(c,time);
+        const held=heldTime(this.accents,c,time),seconds=sourceSeconds(c,held.time);
         if(effect?.motion){
           const base=Math.max(1000/24,c.base_duration_ms-1000/24);
           const progress=Math.max(0,Math.min(1,(seconds*1000-c.trim_in_ms)/(c.playback_rate??1)/base));
@@ -190,15 +222,16 @@ export class MontagePlayer{
         const image=still.image,canvas=still.canvas,ctx=canvas.getContext('2d');ctx.fillStyle='black';ctx.fillRect(0,0,canvas.width,canvas.height);
         if(c.science_atlas){const atlas={...c.science_atlas,illustration_motion:{...(c.science_atlas.illustration_motion||{strength:.07}),duration_seconds:c.base_duration_ms/1000}};await drawScienceAtlas(ctx,still,atlas,(time-c.start_ms)/1000);}
         else if(c.foreground_effect)await drawForeground(ctx,still,c,image,seconds,v);
-        else if(c.camera_motion){const box=cameraBox(image.naturalWidth,image.naturalHeight,c.camera_motion,sourceSeconds(c,time)/Math.max(1/24,((c.camera_motion_total_ms||c.base_duration_ms)-(c.hold_last_ms||0))/1000-1/24));ctx.drawImage(image,box.x,box.y,box.w,box.h,0,0,canvas.width,canvas.height);}
+        else if(c.camera_motion){const box=cameraBox(image.naturalWidth,image.naturalHeight,c.camera_motion,seconds/Math.max(1/24,((c.camera_motion_total_ms||c.base_duration_ms)-(c.hold_last_ms||0))/1000-1/24));ctx.drawImage(image,box.x,box.y,box.w,box.h,0,0,canvas.width,canvas.height);}
         else{const scale=(c.framing==='fill'?Math.max:Math.min)(canvas.width/image.naturalWidth,canvas.height/image.naturalHeight),w=image.naturalWidth*scale,h=image.naturalHeight*scale;ctx.drawImage(image,(canvas.width-w)/2,(canvas.height-h)/2,w,h);}
         canvas.style.visibility='visible';canvas.style.zIndex=depth;canvas.style.opacity=String(opacity(c,time));return;
       }
       still.canvas.style.visibility='hidden';
       delete v.dataset.foreground;
-      v.playbackRate=c.playback_rate??1;
-      await this.position(v,c.source_video_asset_id,sourceSeconds(c,time),force);
-      v.dataset.holding=String(sourceSeconds(c,time)>=(c.trim_out_ms/1000-.002));
+      const held=heldTime(this.accents,c,time),at=sourceSeconds(c,held.time);
+      v.playbackRate=(c.playback_rate??1)*(held.rate||1)*ramped(c,held.time-c.start_ms).rate;
+      await this.position(v,c.source_video_asset_id,at,force);
+      v.dataset.holding=String(!held.rate||at>=(c.trim_out_ms/1000-.002));
       if(v.dataset.holding==='true')v.pause();
       const zoom=freezeScale(c,time);
       if(zoom>1&&v.videoWidth&&v.videoHeight){
@@ -213,18 +246,20 @@ export class MontagePlayer{
       }
       v.style.visibility='visible';v.style.zIndex=depth;v.style.opacity=String(opacity(c,time));
       v.style.objectFit=c.framing==='fill'?'cover':'contain';
-      let gain=opacity(c,time);
-      if(c.out_kind==='dissolve'&&c.out_ms)gain*=Math.min(1,(c.end_ms-time)/c.out_ms);
+      let gain=audioShare(c,time);
+      if(overlapping(c.out_kind)&&c.out_ms)gain*=Math.min(1,(c.end_ms-time)/c.out_ms);
       v.muted=!this.doc.source_audio||c.muted;v.volume=Math.min(1,(c.volume??1)*gain*this.masterVolume);
     }));
     for(let i=0;i<this.videos.length;i++)if(!used.has(this.videos[i]))this.stills[i].canvas.style.visibility='hidden';
     if(version!==this.version)return;
+    this.frameTime=time;
     this.frameLayers=assignments.flatMap(([video,clip])=>{
       const still=this.stills[this.videos.indexOf(video)].canvas;
       const source=still.style.visibility==='visible'?still:video;
       if(source.style.visibility!=='visible')return [];
       const card=clip.overlay_mode==='card';
-      return [{source,clip,alpha:card?cardAlpha(clip,time):opacity(clip,time),fade:card?0:whiteFade(clip,time)}];
+      return [{source,clip,alpha:card?cardAlpha(clip,time):opacity(clip,time),fade:card?0:whiteFade(clip,time),
+        join:card||clip.owner_clip_id||this.motionFailed?null:joinAt(clip,time)}];
     });
     this.showEffects(this.previewEffects??this.doc.visual_effects,time);
     await Promise.all(this.audio.map(async(a,i)=>{
@@ -232,7 +267,7 @@ export class MontagePlayer{
       const length=track?track.trim_out_ms-track.trim_in_ms:0,local=track?time-track.offset_ms:0;
       if(!track||!track.enabled||local<0||local>=length){a.pause();a.dataset.active='';return;}
       a.dataset.active='1';await this.position(a,track.asset_id,(track.trim_in_ms+local)/1000,force);
-      a.volume=Math.min(1,audioGain(track,local,length)*this.masterVolume);
+      a.volume=Math.min(1,audioGain(track,local,length)*this.masterVolume*(track.role==='music'?this.sounds?.musicGain(time)??1:1));
     }));
     // Keep the next clip ready in the unused video element.
     if(clips.length===1){
@@ -261,12 +296,14 @@ export class MontagePlayer{
     const tick=async()=>{
       if(!this.playing||version!==this.version)return;
       const now=performance.now();const delta=Math.min(100,now-last);last=now;
+      const before=this.time;
       this.time=Math.min(this.duration,this.time+delta);
       if(this.time>=this.duration){this.pause();return;}
       try{
         await this.prepare(this.time);
         if(!this.playing||version!==this.version){for(const m of [...this.videos,...this.audio])m.pause();return;}
         await Promise.all([...this.videos.filter(v=>(v.style.visibility==='visible'||v.dataset.foreground==='1')&&v.dataset.holding!=='true'),...this.audio.filter(a=>a.dataset.active)].map(m=>m.paused?m.play():Promise.resolve()));
+        this.sounds?.tick(before,this.time,this.masterVolume);
         // Freeze the shared clock while media was buffering or seeking.
         if(performance.now()-now>80)last=performance.now();
         this.onTime?.(this.time,true);this.raf=requestAnimationFrame(tick);
@@ -274,5 +311,5 @@ export class MontagePlayer{
     };
     this.raf=requestAnimationFrame(tick);
   }
-  dispose(){this.pause();this.cardPosition?.dispose();this.onTime=null;this.onError=null;for(const m of [...this.videos,...this.audio]){m.removeAttribute('src');m.load();}this.stage.replaceChildren();}
+  dispose(){this.pause();this.sounds?.dispose();this.cardPosition?.dispose();this.onTime=null;this.onError=null;for(const m of [...this.videos,...this.audio]){m.removeAttribute('src');m.load();}this.stage.replaceChildren();}
 }

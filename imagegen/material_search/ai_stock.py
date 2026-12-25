@@ -298,6 +298,7 @@ def coverage(query: str, text_tokens: set) -> float:
     return len(wanted & text_tokens) / len(wanted) if wanted else 0.0
 
 
+MIN_WIDTH = 960          # мельче — мыло во весь экран
 MIN_VIDEO_ASPECT = 1.3   # 4:3 и шире; 9:16 и 1:1 не предлагаются
 
 
@@ -312,6 +313,9 @@ def score(item: Dict[str, Any], level: str, query: str, position: int, total: in
     if any(_stem(word) in text_tokens for word in avoid if ' ' not in word):
         return 0.0
     if item.get('media_type') not in ('photo', 'video'):
+        return 0.0
+    width = int(item.get('width') or 0)
+    if 0 < width < MIN_WIDTH:
         return 0.0
     if item.get('media_type') == 'video' and (item.get('duration_ms') or 0) < (duration_ms or 0):
         return 0.0
@@ -328,7 +332,8 @@ def score(item: Dict[str, Any], level: str, query: str, position: int, total: in
     if item.get('provider') == 'commons':
         share = .6 + .4 * share     # Commons сам ищет по описанию; смысл затем проверяет ИИ-судья
     base = WEIGHTS[level] * share
-    return round(max(0.0, base - .1 * position / max(total, 1)), 3)
+    soft = .04 if 0 < width < 1280 else .02 if 0 < width < 1920 else 0      # при равном смысле — файл крупнее
+    return round(max(0.0, base - .1 * position / max(total, 1) - soft), 3)
 
 
 def _identity(item: Dict[str, Any]) -> str:

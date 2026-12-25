@@ -3,9 +3,10 @@ from datetime import date, timedelta
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from imagegen.niche_finder import niche_finder, watch
+from imagegen.niche_finder import niche_finder, watch, youtube
 from imagegen.niche_finder.breakout import find_breakout, trend, usual_views, views_per_day
-from imagegen.niche_finder.niche_finder import Channel, Rules, SearchUnavailable, Video, YouTubeAPI, analyze, api_enrich_all, channel_stats
+from imagegen.niche_finder.niche_finder import Rules, analyze, channel_stats
+from imagegen.niche_finder.youtube import Channel, SearchUnavailable, Video, YouTubeAPI, api_enrich_all
 from imagegen.niche_finder.watch import WatchList, add_growth, page_of
 from imagegen.server import Application
 
@@ -109,7 +110,7 @@ class SearchTest(unittest.TestCase):
             return item
         with patch.object(niche_finder, 'search', return_value=found), \
              patch.object(niche_finder, 'web_enrich', side_effect=enrich), \
-             patch.object(niche_finder, 'original_title',
+             patch.object(youtube, 'original_title',
                           side_effect={'a' * 11: 'Врачи в СССР', 'b' * 11: 'How to cook'}.get):
             sheets = dict(analyze(['Медицина СССР'], OPTIONS, '', lambda *a, **k: None, lambda: None,
                                   judge=lambda niche, titles: ([True] * len(titles), 0)))
@@ -124,7 +125,7 @@ class SearchTest(unittest.TestCase):
                              'duration': 900, 'published': None}]
             return item
 
-        def by_title(title, keyword, period, n=20):
+        def by_title(title, keyword, period, n=20, language=None):
             asked.append(title)
             return [Video('z' * 11, 'Очередь за мебелью', 500, 900, 'c2', 'Второй', keyword)] if 'сапог' in title else []
         with patch.object(niche_finder, 'search', return_value=[
@@ -166,7 +167,7 @@ class SearchTest(unittest.TestCase):
         log = []
         with patch.object(niche_finder, 'search', return_value=[
                 Video(f'{c}-find'.ljust(11, '0'), 'Очередь', 700, 900, c, c, 'очереди') for c in uploads_of]), \
-             patch.object(niche_finder, 'original_title', return_value=None), \
+             patch.object(youtube, 'original_title', return_value=None), \
              patch.object(niche_finder, 'web_enrich', side_effect=enrich):
             return dict(analyze(['очереди'], OPTIONS, '', lambda v, m, **k: log.append(m), lambda: None, judge=judge)), log
 
@@ -226,10 +227,10 @@ class SearchTest(unittest.TestCase):
                     self.log.error('no connection')
                 return {'entries': [None] if self.fail else []}
         with patch('yt_dlp.YoutubeDL', Reader):
-            self.assertEqual(niche_finder._search_url('u', 5, 'к', 'поиск'), [])
+            self.assertEqual(youtube._search_url('u', 5, 'к', 'поиск'), [])
             Reader.fail = True
             with self.assertRaises(SearchUnavailable):
-                niche_finder._search_url('u', 5, 'к', 'поиск')
+                youtube._search_url('u', 5, 'к', 'поиск')
 
 
 class WatchTest(unittest.TestCase):

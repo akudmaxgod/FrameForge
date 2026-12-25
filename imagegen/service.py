@@ -777,8 +777,8 @@ class Service:
                 (channel_id, name, slug, description, profile_type, 0, ts, ts, version_id)
             )
             conn.execute(
-                """INSERT INTO channel_profile_versions(id, channel_id, version_number, style_prompt, negative_prompt, composition_rules, color_palette, line_style, background_style, aspect_ratio, animation_rules, created_at)
-                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+                """INSERT INTO channel_profile_versions(id, channel_id, version_number, style_prompt, negative_prompt, composition_rules, color_palette, line_style, background_style, aspect_ratio, animation_rules, story_rules, techniques, created_at)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (version_id, channel_id, 1,
                  version_data.get('style_prompt', ''),
                  version_data.get('negative_prompt', ''),
@@ -788,6 +788,8 @@ class Service:
                  version_data.get('background_style', ''),
                  version_data.get('aspect_ratio', '16:9'),
                  version_data.get('animation_rules', ''),
+                 version_data.get('story_rules', ''),
+                 version_data.get('techniques', '[]'),
                  ts)
             )
             if should_init_char:
@@ -842,7 +844,7 @@ class Service:
         ts = now()
         
         active_ver = ch.get('active_version') or {}
-        version_fields = ['style_prompt', 'negative_prompt', 'composition_rules', 'color_palette', 'line_style', 'background_style', 'aspect_ratio', 'animation_rules']
+        version_fields = ['style_prompt', 'negative_prompt', 'composition_rules', 'color_palette', 'line_style', 'background_style', 'aspect_ratio', 'animation_rules', 'story_rules', 'techniques']
         has_version_change = any(k in data and str(data[k]) != str(active_ver.get(k, '')) for k in version_fields)
         
         new_version_id = ch.get('active_version_id')
@@ -853,12 +855,13 @@ class Service:
                 new_ver_num = last_ver_num + 1
                 v_data = {k: data.get(k, active_ver.get(k, '')) for k in version_fields}
                 conn.execute(
-                    """INSERT INTO channel_profile_versions(id, channel_id, version_number, style_prompt, negative_prompt, composition_rules, color_palette, line_style, background_style, aspect_ratio, animation_rules, created_at)
-                       VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    """INSERT INTO channel_profile_versions(id, channel_id, version_number, style_prompt, negative_prompt, composition_rules, color_palette, line_style, background_style, aspect_ratio, animation_rules, story_rules, techniques, created_at)
+                       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                     (new_version_id, channel_id, new_ver_num,
                      v_data['style_prompt'], v_data['negative_prompt'], v_data['composition_rules'],
                      v_data['color_palette'], v_data['line_style'], v_data['background_style'],
-                     v_data.get('aspect_ratio', '16:9'), v_data['animation_rules'], ts)
+                     v_data.get('aspect_ratio', '16:9'), v_data['animation_rules'],
+                     v_data['story_rules'], v_data['techniques'] or '[]', ts)
                 )
             conn.execute(
                 "UPDATE channel_profiles SET name=?, slug=?, description=?, active_version_id=?, updated_at=? WHERE id=?",
@@ -884,8 +887,8 @@ class Service:
                 (new_channel_id, name, slug, orig.get('description', ''), orig.get('profile_type', 'stickman_story'), 0, ts, ts, new_version_id)
             )
             conn.execute(
-                """INSERT INTO channel_profile_versions(id, channel_id, version_number, style_prompt, negative_prompt, composition_rules, color_palette, line_style, background_style, aspect_ratio, animation_rules, created_at)
-                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+                """INSERT INTO channel_profile_versions(id, channel_id, version_number, style_prompt, negative_prompt, composition_rules, color_palette, line_style, background_style, aspect_ratio, animation_rules, story_rules, techniques, created_at)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (new_version_id, new_channel_id, 1,
                  active_ver.get('style_prompt', ''),
                  active_ver.get('negative_prompt', ''),
@@ -895,6 +898,8 @@ class Service:
                  active_ver.get('background_style', ''),
                  active_ver.get('aspect_ratio', '16:9'),
                  active_ver.get('animation_rules', ''),
+                 active_ver.get('story_rules', ''),
+                 active_ver.get('techniques') or '[]',
                  ts)
             )
             
@@ -960,8 +965,8 @@ class Service:
         
         with self.db.transaction() as conn:
             conn.execute(
-                """INSERT INTO channel_profile_versions(id, channel_id, version_number, style_prompt, negative_prompt, composition_rules, color_palette, line_style, background_style, aspect_ratio, animation_rules, created_at)
-                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+                """INSERT INTO channel_profile_versions(id, channel_id, version_number, style_prompt, negative_prompt, composition_rules, color_palette, line_style, background_style, aspect_ratio, animation_rules, story_rules, techniques, created_at)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (new_version_id, channel_id, new_ver_num,
                  data.get('style_prompt', active_ver.get('style_prompt', '')),
                  data.get('negative_prompt', active_ver.get('negative_prompt', '')),
@@ -971,6 +976,8 @@ class Service:
                  data.get('background_style', active_ver.get('background_style', '')),
                  data.get('aspect_ratio', active_ver.get('aspect_ratio', '16:9')),
                  data.get('animation_rules', active_ver.get('animation_rules', '')),
+                 data.get('story_rules', active_ver.get('story_rules', '')),
+                 data.get('techniques', active_ver.get('techniques') or '[]'),
                  ts)
             )
             conn.execute(
@@ -3282,6 +3289,14 @@ class Service:
                 wire['prompt_hash'] = fingerprint(wire['prompt'])
                 if units(wire['prompt']) > BASE_BUDGET:
                     wire['error'] = 'Эталон эпизода и условия кадра превышают лимит Flow.'
+            if wire.get('prompt'):
+                from .flow_prompt_budget import BASE_BUDGET, pack, units
+                from .style_study.profile import directions
+                for text in directions(self, project, prompt_scene):
+                    full = pack(text+'\n'+wire['prompt'])
+                    if units(full) <= BASE_BUDGET:
+                        wire['prompt'], wire['prompt_hash'] = full, fingerprint(full)
+                        break
             snapshot['flow_wire'] = wire
             if wire.get('error') and snapshot.get('source_contract'):
                 snapshot['source_contract']['conflicts'].append(wire['error'])
@@ -3835,6 +3850,8 @@ class Service:
         source_contract_enabled = settings.get('source_contract_enabled') is True
         google_queue_enabled = settings.get('google_queue_enabled') is True
         flow_items = {}
+        from .style_study.profile import context as profile_context
+        studied_look = profile_context(self, detail)
         for s in source_scenes:
             source_scene = s
             sid = s['id']
@@ -3943,7 +3960,8 @@ class Service:
                                       for r in snapshot.get('references', []) if r.get('location_id') in loc_map]
                     scene_props = [p for p in detail.get('props', []) if prop_is_story(p) and any(sp.get('name') == p['name'] and sp.get('visible', True) and sp.get('state') != 'absent' for sp in normalized_scene_data.get('props', []))]
                     normalized_scene_data = {**normalized_scene_data, 'camera_sequence_index': max(0, s.get('position', 1)-1)}
-                    flow_prompt = compile_flow_prompt(detail, normalized_scene_data, characters=scene_chars, locations=scene_locs, props=scene_props)
+                    flow_prompt = compile_flow_prompt(detail, normalized_scene_data, characters=scene_chars, locations=scene_locs, props=scene_props,
+                                                      channel_context=studied_look)
                     from .forgotten_cities.retries import retry_prompt
                     flow_prompt = retry_prompt(flow_prompt, snapshot.get('source_fidelity_retry'))
                     if snapshot.get('source_contract'):

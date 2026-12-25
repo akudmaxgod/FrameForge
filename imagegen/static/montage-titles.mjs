@@ -1,4 +1,4 @@
-import {timelineTime} from './montage-lanes.mjs?v=titles-20261126';
+import {timelineTime} from './montage-lanes.mjs?v=beats-1';
 
 const FRAME = 1000 / 24;
 export const MAX_TITLES = 80;
@@ -260,6 +260,7 @@ export class MontageTitlePreview {
         const [image,ink]=await Promise.all([decodeArtwork(artwork.base??artwork.image),decodeArtwork(artwork.ink)]);
         entry.art = {...artwork,image,ink};
         this.draw(this.time);
+        this.onArt?.();
       }).catch(error => {
         entry.failed = true;
         this.onError(error);

@@ -679,3 +679,6 @@
 .material-search-spare-kind { position: absolute; left: 3px; bottom: 2px; font-size: 10px; color: #fff;
   text-shadow: 0 0 3px #000; }
 .material-search-apply-count { font-weight: 600; margin-right: 10px; }
+.material-search-envato { margin-top: 14px; padding: 12px 14px; border: 1px solid #3a3a3c; border-radius: 8px; }
+.material-search-envato summary { cursor: pointer; font-weight: 600; }
+.material-search-envato textarea { display: block; width: 100%; box-sizing: border-box; margin: 10px 0; padding: 10px; border: 1px solid #3a3a3c; border-radius: 6px; background: #161617; color: #efeeea; font: 13px/1.5 ui-monospace, Consolas, monospace; resize: vertical; }

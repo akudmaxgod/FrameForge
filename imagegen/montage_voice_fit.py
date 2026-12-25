@@ -431,7 +431,7 @@ class MontageVoiceFit:
         metadata=self.service.project(pid).get('analysis_metadata') or {}
         if isinstance(metadata,str):metadata=json.loads(metadata)
         mode=data.get('timing_mode') or ('condense' if metadata.get('prompt_import') else 'smooth')
-        if mode not in ('auto','words','phrases','smooth','duration_freeze','semantic','condense'):raise DomainError('Неизвестный способ подгонки.')
+        if mode not in ('auto','words','phrases','smooth','duration_freeze','semantic','condense','captions'):raise DomainError('Неизвестный способ подгонки.')
         if mode in ('words','phrases','smooth'):
             missing=unbound_phrase_clips(snap)
             if missing:
@@ -449,6 +449,7 @@ class MontageVoiceFit:
             if previous:
                 old=self._read(pid,previous)
                 if old.get('timing_mode')=='auto' and old.get('applied_revision')==edit['revision'] and old.get('applied_hash')==signature(edit['document']):return self.get(pid,previous)
+        if mode=='captions' and metadata.get('prompt_import'):snap['story']=''   # the story holds prompts, not the read text
         with self.lock:
             for jid,(other_pid,event) in self.running.items():
                 if other_pid==pid:
@@ -457,7 +458,7 @@ class MontageVoiceFit:
                     raise DomainError('Для этого проекта уже рассчитывается подгонка. Дождитесь результата или отмените её.',409)
             jid=uid();event=threading.Event();self.running[jid]=(pid,event)
             self._write(pid,jid,{'id':jid,'snapshot':snap,'policy':policy,'timing_mode':mode,'keep_clip_ids':data.get('keep_clip_ids'),'status':'queued',
-                                'compute_device':'cuda' if mode in ('words','phrases','smooth','semantic','condense') else None,
+                                'compute_device':'cuda' if mode in ('words','phrases','smooth','semantic','condense','captions') else None,
                                 'stage':'Распределяю стоп-кадры по озвучке' if mode=='duration_freeze' else 'Ожидаю локальное распознавание речи','progress':0})
             threading.Thread(target=self._run,args=(pid,jid,event),daemon=True,name='montage-voice-fit').start()
         return self.get(pid,jid)
@@ -510,6 +511,15 @@ class MontageVoiceFit:
             with self.slot:
                 if event.is_set():raise InterruptedError()
                 value=self._read(pid,jid);snap=value['snapshot']
+                if value.get('timing_mode')=='captions':
+                    from .montage_captions import words_from
+                    self._update(pid,jid,status='recognizing',stage='Слушаю озвучку на видеокарте')
+                    asr=self.recognize(pid,jid,snap,event)
+                    words=words_from(asr,snap['story'])
+                    with self.lock:
+                        if event.is_set():raise InterruptedError()
+                        self._update(pid,jid,status='ready',progress=100,stage='Субтитры готовы.',words=words,asset_id=snap['audio_binding']['asset_id'])
+                    return
                 if value.get('timing_mode')=='auto':
                     proposal=self.auto_proposal(snap)
                 elif value.get('timing_mode')=='duration_freeze':
@@ -726,6 +736,10 @@ def subtitles(document):
         ms=round(ms);s,ms=divmod(ms,1000);m,s=divmod(s,60);h,m=divmod(m,60)
         return f'{h:02}:{m:02}:{s:02},{ms:03}'
     lines=[]
+    from .montage_captions import resolve
+    captions=resolve(document,normalize(document))
+    if captions:
+        return '\n'.join(f"{n}\n{stamp(c['start_ms'])} --> {stamp(c['end_ms'])}\n"+'\n'.join(map(' '.join,c['rows']))+'\n' for n,c in enumerate(captions,1))
     groups=[]
     for c in normalize(document)['clips']:
         origin=c.get('narration_origin_clip_id',c['edit_clip_id'])

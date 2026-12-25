@@ -248,6 +248,21 @@ class IntegrationTests(unittest.TestCase):
         with self.assertRaises(DomainError):self.manager.get(foreign,job['id'])
         with self.assertRaises(DomainError):self.manager.get(self.pid,'../../app.sqlite')
 
+    def test_subtitles_are_made_saved_and_exported_as_text(self):
+        with patch.object(self.manager,'recognize',return_value=self.asr):
+            job=self.manager.start(self.pid,{'expected_revision':1,'timing_mode':'captions'})
+            for _ in range(200):
+                job=self.manager.get(self.pid,job['id'])
+                if job['status'] not in ('queued','recognizing'):break
+                time.sleep(.02)
+        self.assertEqual(job['status'],'ready',job.get('error'))
+        self.assertEqual(self.editor.get(self.pid)['revision'],1)      # only the user's edit changes the montage
+        doc=self.editor.get(self.pid)['document']
+        doc['captions']={'style':'plate','size':'large','place':'bottom','asset_id':job['asset_id'],'words':job['words']}
+        saved=self.editor.save(self.pid,{'expected_revision':1,'document':doc})['document']
+        self.assertTrue(saved['captions']['enabled'])
+        self.assertIn(job['words'][0][2],subtitles(saved))
+
     def test_cancel_and_restart_preserve_montage(self):
         entered=threading.Event();release=threading.Event()
         def recognize(pid,jid,snap,event):entered.set();release.wait(2);return self.asr

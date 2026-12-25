@@ -3,13 +3,18 @@ import {uploadAudio} from './audio-upload.mjs';
 import {buildScienceMovie} from './science-build.mjs';
 import {foregroundPairDialog} from './montage-foreground.mjs';
 import {overlayFootage,segmentDuration,setClipSpeed} from './montage-layers.mjs?v=map-card-20261126';
-import {normalize} from './montage-timeline.mjs?v=map-card-20261126';
-import {MontagePlayer} from './montage-player.mjs?v=montage-effects-20261214';
-import {MontageLanes,timelineExtent,timelineTime,detachOverlay,moveOverlay,trimTimelineItem} from './montage-lanes.mjs?v=montage-tools-20261128';
+import {RAMPS,normalize} from './montage-timeline.mjs?v=beats-1';
+import {MontagePlayer} from './montage-player.mjs?v=beats-1';
+import {JOIN_SOUND,SOUND_KINDS,TRANSITION_KINDS,makeTransition} from './montage-motion.mjs?v=1';
+import {MontageSounds} from './montage-sounds.mjs?v=2';
+import {mountDynamicsControls} from './montage-dynamics.mjs?v=profile-1';
+import {MAX_GRAPHICS,MontageGraphicPreview,graphicCaption,mountGraphicControls,resolveGraphics} from './montage-infographics.mjs?v=marks-2';
+import {MontageCaptionPreview,mountCaptionControls,plaqueBoxes} from './montage-captions.mjs?v=1';
+import {MontageLanes,timelineExtent,timelineTime,detachOverlay,moveOverlay,trimTimelineItem} from './montage-lanes.mjs?v=beats-1';
 import {mountVoiceFit} from './montage-fit-controls.mjs?v=mirage-icons';
-import {mountTransitionControls} from './montage-transitions.mjs?v=montage-tools-20261128';
+import {mountTransitionControls} from './montage-transitions.mjs?v=dynamics-2';
 import {mountMediaLibraryButton} from './media-library-panel.mjs?v=mirage-icons';
-import {mountMaterialSearchButton} from './material-search.mjs?v=mirage-icons';
+import {mountMaterialSearchButton} from './material-search.mjs?v=envato-1';
 import {MAX_TITLES, MontageTitlePreview, mountTitleControls, resolveTitles} from './montage-titles.mjs?v=title-drag-20261215';
 import {EFFECTS,effectLevel,effectThumbnails} from './montage-effects.mjs?v=montage-effects-20261214';
 const sessions=new Map();
@@ -79,6 +84,8 @@ export async function mountMontage(host,{project,api,downloadZip,notice}){
   const play=button('▶ Воспроизвести',()=>player.playing?player.pause():player.play());
   stage.tabIndex=0;stage.setAttribute('role','region');stage.setAttribute('aria-label','Предпросмотр видео');
   const loadTitle=title=>api(`/projects/${id}/edit/titles/preview`,title);
+  const graphicPreview=new MontageGraphicPreview(stage,data=>api(`/projects/${id}/edit/infographics/preview`,data),
+    error=>{if(!disposed)notice(error.message,true);});
   const titlePreview=new MontageTitlePreview(stage,loadTitle,
     error=>{if(!disposed)notice(error.message,true);},()=>player.backdrop(),
     (titleId,position)=>edit(doc=>{
@@ -87,7 +94,9 @@ export async function mountMontage(host,{project,api,downloadZip,notice}){
       if(position)title.position={x:+position.x.toFixed(4),y:+position.y.toFixed(4)};
       else delete title.position;
     }));
-  const player=new MontagePlayer(stage,(t,playing)=>{titlePreview.setPlaying(playing);titlePreview.draw(t);seek.value=t;clock.textContent=`${timelineTime(t)} / ${timelineTime(player.duration||0)}`;setIconLabel(play,playing?'Ⅱ Пауза':'▶ Воспроизвести',undefined,{preserveName:true});lanes?.setTime(t,playing);},e=>notice(e.message,true),(clip,changes)=>{
+  const captionPreview=new MontageCaptionPreview(stage,(start,end)=>plaqueBoxes(titlePreview,start,end));
+  titlePreview.onArt=()=>captionPreview.draw(captionPreview.time);
+  const player=new MontagePlayer(stage,(t,playing)=>{titlePreview.setPlaying(playing);titlePreview.draw(t);graphicPreview.draw(t);captionPreview.draw(t);seek.value=t;clock.textContent=`${timelineTime(t)} / ${timelineTime(player.duration||0)}`;setIconLabel(play,playing?'Ⅱ Пауза':'▶ Воспроизвести',undefined,{preserveName:true});lanes?.setTime(t,playing);},e=>notice(e.message,true),(clip,changes)=>{
     const base=s.doc.clips.find(c=>c.edit_clip_id===clip.owner_clip_id);
     const layer=base?.footage_overlay;
     if(layer?.overlay_mode!=='card'||layer.source_image_asset_id!==clip.source_image_asset_id)return;
@@ -99,6 +108,8 @@ export async function mountMontage(host,{project,api,downloadZip,notice}){
       }
     });
   });
+  player.sounds=new MontageSounds(()=>api(`/projects/${id}/edit/sounds`),assetId=>api(`/projects/${id}/edit/speech/${assetId}`),
+    error=>{if(!disposed)notice(error.message,true);});
   seek.oninput=()=>player.seek(Number(seek.value));
   const jump=direction=>{const clips=player.timeline.clips;const index=clips.findIndex(c=>c.start_ms<=player.time&&player.time<c.end_ms);player.seek(clips[Math.max(0,Math.min(clips.length-1,index+direction))]?.start_ms||0);};
   const fullscreen=button('⛶',()=>stage.requestFullscreen());
@@ -169,7 +180,10 @@ export async function mountMontage(host,{project,api,downloadZip,notice}){
   const undo=()=>{if(!s.history.length)return;s.future.push(copy(s.doc));s.doc=s.history.pop();changed();};
   const redo=()=>{if(!s.future.length)return;s.history.push(copy(s.doc));s.doc=s.future.pop();changed();};
   const deleteTitle=id=>edit(doc=>{doc.titles=(doc.titles||[]).filter(title=>title.id!==id);});
+  const GRAPHIC='graphic:',selectedGraphic=()=>selectedKind==='title'&&selected?.startsWith(GRAPHIC)?selected.slice(GRAPHIC.length):null;
+  const deleteGraphic=graphicId=>edit(doc=>{doc.infographics=(doc.infographics||[]).filter(row=>row.id!==graphicId);});
   const deleteSelected=()=>{
+    if(selectedGraphic()){deleteGraphic(selectedGraphic());return;}
     if(selectedKind==='title'){
       deleteTitle(selected);
       return;
@@ -189,6 +203,7 @@ export async function mountMontage(host,{project,api,downloadZip,notice}){
         if(i>=0){
           doc.clips.splice(i,1);
           if(doc.titles)doc.titles=doc.titles.filter(title=>title.clip_id!==selected);
+          for(const list of ['accents','infographics'])if(doc[list])doc[list]=doc[list].filter(row=>row.clip_id!==selected);
           doc.transitions=(doc.transitions||[]).filter(t=>t.left!==selected&&t.right!==selected);
         }
       });
@@ -387,18 +402,77 @@ export async function mountMontage(host,{project,api,downloadZip,notice}){
     onSeek:time=>{titlePreview.override=null;player.seek(time);},
     onError:error=>notice(error.message,true),
   });
-  const panels={media:sceneList,audio:audioPanel,transitions:transitionPane,fit:fitHost,titles:titlesPane},tabButtons={};
+  // Both tools read the saved montage on the server and return only their own rows.
+  const silenced=new Set();       // clips whose sound was switched off by «Ход видео»
+  const suggestion=async(path,data)=>{
+    await flush(s);
+    const version=s.version,revision=s.revision;
+    const result=await api(`/projects/${id}/edit/${path}`,data&&{...data,expected_revision:revision});
+    if(disposed||version!==s.version||revision!==s.revision||result.revision!==revision)throw Error('Монтаж изменился. Запустите подбор ещё раз.');
+    return result;
+  };
+  const dynamicsPane=node('div',undefined,'montage-tool-pane montage-dynamics-pane');
+  const dynamicsControls=mountDynamicsControls(dynamicsPane,{
+    getDocument:()=>s.doc,getTimeline:()=>normalize(s.doc),getTime:()=>player.time,onEdit:edit,onPause:()=>player.pause(),
+    onSeek:time=>player.seek(time),onError:error=>notice(error.message,true),find:level=>suggestion('dynamics',{level}),findBeats:assetId=>api(`/projects/${id}/edit/beats/${assetId}`),
+  });
+  const graphicsPane=node('div',undefined,'montage-tool-pane montage-graphics-pane');
+  const graphicControls=mountGraphicControls(graphicsPane,{
+    getDocument:()=>s.doc,getTimeline:()=>normalize(s.doc),getTime:()=>player.time,
+    getPictures:()=>{
+      const seen=new Set();
+      return normalize(s.doc).clips.flatMap(clip=>{
+        const asset_id=clip.source_image_asset_id;if(!asset_id||seen.has(asset_id))return [];
+        seen.add(asset_id);return [{asset_id,start_ms:clip.start_ms,name:clip.source_kind==='footage'?clip.title||'Футаж':'Сцена '+(sceneMap.get(clip.scene_id)?.position||'?')}];
+      });
+    },
+    find:async()=>{
+      const result=await suggestion('infographics/suggest');
+      edit(doc=>{doc.infographics=[...(doc.infographics||[]).filter(row=>!row.automatic),...result.suggestions].slice(0,MAX_GRAPHICS);});
+      return {count:result.suggestions.length,by_meaning:result.by_meaning};
+    },
+    onCommit:async row=>{
+      if(!resolveGraphics([row],normalize(s.doc)).length)throw Error('Инфографика должна находиться в пределах видеоряда.');
+      edit(doc=>{const rows=doc.infographics??=[],index=rows.findIndex(item=>item.id===row.id);if(index<0)rows.push(row);else rows[index]=row;});
+      await flush(s);
+    },
+    onDelete:async graphicId=>{deleteGraphic(graphicId);await flush(s);},
+    onDeleteAutomatic:()=>edit(doc=>{doc.infographics=(doc.infographics||[]).filter(row=>!row.automatic);}),
+    onPreview:(row,done)=>{player.pause();graphicPreview.preview(row,done);},
+    onPlace:(row,changed,moved)=>{if(!row){graphicPreview.finish();return;}if(moved){graphicPreview.draw(player.time);return;}player.pause();graphicPreview.edit(row,changed);},onStopPreview:()=>graphicPreview.stop(),
+    onSeek:time=>{graphicPreview.stop();player.seek(time);},onError:error=>notice(error.message,true),
+  });
+  const captionsPane=node('div',undefined,'montage-tool-pane montage-captions-pane');
+  const captionControls=mountCaptionControls(captionsPane,{
+    getDocument:()=>s.doc,getDuration:()=>normalize(s.doc).duration_ms,getTime:()=>player.time,onEdit:edit,isDisposed:()=>disposed,
+    onSeek:time=>{player.pause();player.seek(time);},
+    make:async report=>{
+      await flush(s);
+      const path=`/projects/${id}/edit/voice-fit`;
+      let work=await api(path,{expected_revision:s.revision,timing_mode:'captions'});
+      while(['queued','recognizing'].includes(work.status)){
+        report('Слушаю озвучку',work.progress);
+        await new Promise(resolve=>setTimeout(resolve,700));
+        if(disposed)throw Error('Монтаж закрыт.');
+        work=await api(path+'/'+work.id);
+      }
+      if(work.status!=='ready')throw Error(work.error||work.stage);
+      return work;
+    },
+  });
+  const panels={media:sceneList,dynamics:dynamicsPane,infographics:graphicsPane,audio:audioPanel,transitions:transitionPane,fit:fitHost,titles:titlesPane,captions:captionsPane},tabButtons={};
   if(s.effectsSupported)panels.effects=effectsPane;
   const activateLibrary=name=>{
     if(name==='titles')titleControls.showSamples();
     if(name==='effects'&&!sampledEffects){sampledEffects=true;effectThumbnails(effectSamples);}
     if(name!=='titles'){titlePreview.override=null;titlePreview.draw(player.time);}
+    if(name!=='infographics'){graphicPreview.stop();graphicControls.leave();}
     for(const [key,panel] of Object.entries(panels)){
       const current=key===name;
       panel.hidden=!current;tabButtons[key].setAttribute('aria-selected',String(current));tabButtons[key].tabIndex=current?0:-1;
     }
   };
-  for(const [name,label] of [['media','Медиа'],['audio','Звук'],['transitions','Переходы'],['fit','Подгонка'],['effects','Эффекты'],['titles','Подписи']]){
+  for(const [name,label] of [['media','Медиа'],['audio','Звук'],['fit','Подгонка'],['dynamics','Динамика'],['transitions','Переходы'],['effects','Эффекты'],['titles','Подписи'],['captions','Субтитры'],['infographics','Инфографика']]){
    if(!panels[name])continue;
    const tab=button(label,()=>activateLibrary(name));tab.setAttribute('role','tab');tab.id='montage-tab-'+name;tab.setAttribute('aria-controls','montage-panel-'+name);tabButtons[name]=tab;libraryTabs.append(tab);
    const panel=panels[name];panel.id='montage-panel-'+name;panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby',tab.id);if(panel.tagName==='DETAILS')panel.open=true;
@@ -474,10 +548,15 @@ export async function mountMontage(host,{project,api,downloadZip,notice}){
    s.history.push(copy(s.doc));s.future=[];s.doc=result.document;s.revision=result.revision;s.sources=result.sources;s.version++;s.dirty=false;s.error='';s.conflict=false;localStorage.removeItem(key(id));render();showJob();
   }});
   lanes=new MontageLanes(timelineHost,{projectId:id,getDocument:()=>s.doc,
-    getTitles:timeline=>resolveTitles(s.doc.titles||[],timeline),sceneLabel:sid=>sceneMap.get(sid)?.position||'?',onEdit:edit,onPause:()=>player.pause(),onSeek:ms=>player.seek(ms),onError:e=>notice(e.message,true),onUpload:role=>audio.querySelector(`[data-upload-role="${role}"]`)?.click(),onDelete:deleteSelected,onSelect:(kind,cid)=>{
+    getTitles:timeline=>[...resolveTitles(s.doc.titles||[],timeline),
+      ...resolveGraphics(s.doc.infographics,timeline).map(row=>({...row,id:GRAPHIC+row.id,text:graphicCaption(row)}))],sceneLabel:sid=>sceneMap.get(sid)?.position||'?',onEdit:edit,onPause:()=>player.pause(),onSeek:ms=>player.seek(ms),onError:e=>notice(e.message,true),onUpload:role=>audio.querySelector(`[data-upload-role="${role}"]`)?.click(),onDelete:deleteSelected,onSelect:(kind,cid)=>{
     selectedLayer=kind==='overlay'?'footage':'base';selectedKind=kind==='overlay'?'video':kind;
     if(selectedKind==='video'){selected=cid;inspectorPanel.open=true;}
-    else if(kind==='title'){selected=cid;activateLibrary('titles');titleControls.select(cid);}
+    else if(kind==='title'){
+      selected=cid;
+      if(selectedGraphic()){activateLibrary('infographics');graphicControls.select(selectedGraphic());}
+      else{activateLibrary('titles');titleControls.select(cid);}
+    }
     else{activateLibrary('audio');audioPanel.open=true;}
     renderInspector(normalize(s.doc));for(const n of strip.children)n.classList.toggle('selected',kind==='video'&&n.dataset.clip===selected);
     for(const n of audio.children)n.classList.toggle('selected',n.dataset.audioRole===kind);
@@ -485,6 +564,8 @@ export async function mountMontage(host,{project,api,downloadZip,notice}){
   function renderInspector(timeline){
     if(selectedKind==='title'){
       inspector.replaceChildren();
+      const graphic=(s.doc.infographics||[]).find(row=>row.id===selectedGraphic());
+      if(graphic)inspector.append(node('h3',graphicCaption(graphic)),button('Настроить инфографику',()=>{activateLibrary('infographics');graphicControls.select(graphic.id);}));
       const title=(s.doc.titles||[]).find(item=>item.id===selected);
       if(title)inspector.append(node('h3',title.text),button('Настроить подпись',()=>{activateLibrary('titles');titleControls.select(title.id);}));
       return;
@@ -540,6 +621,7 @@ export async function mountMontage(host,{project,api,downloadZip,notice}){
     const set=(name,value)=>edit(()=>{
       if(c!==base&&name==='excluded'){c.enabled=!value;return;}
       if(isOverlay&&['trim_in_ms','trim_out_ms','hold_last_ms'].includes(name))detachOverlay(s.doc,base.edit_clip_id);
+      if(name==='muted'&&!value)delete c.speed_ramp;       // the sound of a clip cannot follow a changing speed
       c[name]=value;if(['trim_in_ms','trim_out_ms','hold_last_ms'].includes(name)){c.manual_timing=true;c.timing_locked=true;}
     });
     if(c.science_atlas&&(c.science_atlas.illustrations||[]).length===1){
@@ -613,6 +695,13 @@ export async function mountMontage(host,{project,api,downloadZip,notice}){
     }
     if(c.media_type!=='image'){
       field(inspector,'Скорость клипа, ×',c.playback_rate??1,v=>edit(doc=>{if(isOverlay)detachOverlay(doc,base.edit_clip_id);setClipSpeed(doc,base.edit_clip_id,isOverlay,v);}),{min:.05,max:4,step:.05});
+      const course=node('label','Ход видео','montage-field'),ramp=node('select');ramp.setAttribute('aria-label','Ход видео');
+      for(const [value,label] of RAMPS){const option=node('option',label);option.value=value;ramp.append(option);}
+      ramp.value=c.speed_ramp||'';ramp.onchange=()=>edit(()=>{
+        if(ramp.value){if(!c.muted)silenced.add(c.edit_clip_id);c.speed_ramp=ramp.value;c.muted=true;}
+        else{delete c.speed_ramp;if(silenced.delete(c.edit_clip_id))c.muted=false;}
+      });course.append(ramp);inspector.append(course);
+      if(c.speed_ramp)inspector.append(node('p','Пока ход видео меняется, звук самого клипа выключен. Озвучка и музыка звучат как обычно.','muted'));
       inspector.append(node('p',isOverlay?'Скорость и границы относятся к выбранной вставке.':'Изменение скорости меняет длительность выбранной сцены.','muted'));
     }
     field(inspector,c!==base?'Скрыть футаж, показать исходный кадр':'Исключён из монтажа',c!==base?c.enabled===false:c.excluded,v=>set('excluded',v),{type:'checkbox'});
@@ -628,11 +717,26 @@ export async function mountMontage(host,{project,api,downloadZip,notice}){
     const active=timeline.clips,index=active.findIndex(x=>x.edit_clip_id===c.edit_clip_id),next=active[index+1];
     if(index<0||!next)return;
     const existing=s.doc.transitions.find(t=>t.left===c.edit_clip_id&&t.right===next.edit_clip_id)||{kind:'cut',duration_ms:s.doc.auto_transitions?.duration_ms||500};
-    const transition=kind=>edit(doc=>{doc.transitions=doc.transitions.filter(t=>!(t.left===c.edit_clip_id&&t.right===next.edit_clip_id));doc.transitions.push({left:c.edit_clip_id,right:next.edit_clip_id,kind,duration_ms:existing.duration_ms});});
-    const select=node('select');for(const [value,label] of [['cut','Склейка'],['dissolve','Растворение'],['black','Через чёрный'],['white','Через белый']]){const option=node('option',label);option.value=value;option.selected=value===existing.kind;select.append(option);}select.onchange=()=>transition(select.value);
+    const transition=(kind,sound=kind===existing.kind?existing.sound:JOIN_SOUND[kind])=>edit(doc=>{
+      doc.transitions=doc.transitions.filter(t=>!(t.left===c.edit_clip_id&&t.right===next.edit_clip_id));
+      doc.transitions.push({left:c.edit_clip_id,right:next.edit_clip_id,kind,duration_ms:existing.duration_ms,...(sound?{sound}:{})});
+    });
+    const select=node('select');select.setAttribute('aria-label','Переход к следующему клипу');for(const [value,label] of [['cut','Склейка'],...TRANSITION_KINDS]){const option=node('option',label);option.value=value;option.selected=value===existing.kind;select.append(option);}select.onchange=()=>transition(select.value);
     inspector.append(node('h4','Переход к следующему клипу'),select);
     field(inspector,'Длительность стыка, с',existing.duration_ms/1000,v=>{existing.duration_ms=v*1000;transition(existing.kind);},{max:5,step:.05});
-    inspector.append(node('p',`Фактический стык: ${time(active[index].out_ms)}. Длина ограничена соседними клипами.`,'muted'),button('Применить ко всем стыкам',()=>edit(doc=>{doc.transitions=active.slice(0,-1).map((clip,i)=>({left:clip.edit_clip_id,right:active[i+1].edit_clip_id,kind:existing.kind,duration_ms:existing.duration_ms}));})));
+    if(existing.kind!=='cut'){
+      const sound=node('select');sound.setAttribute('aria-label','Звук перехода');
+      for(const [value,label] of SOUND_KINDS){const option=node('option',label);option.value=value;sound.append(option);}
+      sound.value=existing.sound||'';sound.onchange=()=>transition(existing.kind,sound.value);
+      const label=node('label','Звук перехода','montage-field');label.append(sound);inspector.append(label);
+      if(existing.sound&&s.doc.sound_design?.enabled&&s.doc.sound_design.transitions===false)inspector.append(node('p','Звуки на переходах выключены. Включить их можно на вкладке «Переходы».','muted'));
+      else if(existing.sound&&!s.doc.sound_design?.enabled)inspector.append(node('p','Звуки монтажа выключены. Включить их можно на вкладке «Динамика».','muted'));
+    }
+    inspector.append(node('p',`Фактический стык: ${time(active[index].out_ms)}. Длина ограничена соседними клипами.`,'muted'),button('Применить ко всем стыкам',()=>edit(doc=>{doc.transitions=active.slice(0,-1).map((clip,i)=>{
+      const row=makeTransition(clip.edit_clip_id,active[i+1].edit_clip_id,existing.kind,existing.duration_ms);
+      if(existing.sound)row.sound=existing.sound;else delete row.sound;
+      return row;
+    });})));
   }
   const sourceAudio=field(audio,'Включить звуки исходных клипов',s.doc.source_audio,
     value=>edit(doc=>{doc.source_audio=value;}),{type:'checkbox'});
@@ -783,8 +887,9 @@ export async function mountMontage(host,{project,api,downloadZip,notice}){
     const timeline=normalize(s.doc);
     const {width=1920,height=1080}=s.doc.export_settings||{};
     titlePreview.setSize(width,height);
+    graphicPreview.setSize(width,height);graphicPreview.items=resolveGraphics(s.doc.infographics,timeline);
     titlePreview.setTitles(resolveTitles(s.doc.titles||[],timeline,true));
-    player.setDocument(s.doc);titleControls.render();seek.max=timelineExtent(s.doc);
+    player.setDocument(s.doc);titleControls.render();captionPreview.set(s.doc,timeline.duration_ms);captionControls.render();dynamicsControls.render();graphicControls.render();seek.max=timelineExtent(s.doc);
     saveStatus();renderInspector(timeline);renderAudio();lanes.selection={kind:selectedKind==='video'&&selectedLayer==='footage'&&s.doc.clips.find(c=>c.edit_clip_id===selected)?.footage_overlay?'overlay':selectedKind,id:['video','title'].includes(selectedKind)?selected:selectedKind};lanes.render();strip.replaceChildren();pagination.replaceChildren();
     page=Math.min(page,Math.max(0,Math.ceil(s.doc.clips.length/32)-1));
     pagination.append(node('span',`${timeline.clips.length} клипов · ${timelineTime(timeline.duration_ms)}`),button('‹ Лента',()=>{page=Math.max(0,page-1);render();}),node('span',`Страница ${page+1} / ${Math.max(1,Math.ceil(s.doc.clips.length/32))}`),button('Лента ›',()=>{page=Math.min(Math.max(0,Math.ceil(s.doc.clips.length/32)-1),page+1);render();}));
@@ -830,7 +935,7 @@ export async function mountMontage(host,{project,api,downloadZip,notice}){
     };
     quality.append(select);exports.append(quality);
     more.replaceChildren(...[...more.children].filter(n=>n.dataset.exportExtra!=='true'));const zip=button('Скачать кадры (.zip)',downloadZip);zip.dataset.exportExtra='true';more.append(zip);exports.append(button('Экспортировать MP4',async()=>{await flush(s);job=await api(`/projects/${id}/edit/export`,{expected_revision:s.revision});s.lastExport=job.id;localStorage.setItem(key(id)+':job',job.id);showJob();poll();}));
-    if(s.doc.voice_fit?.cues?.length)exports.append(button('Скачать субтитры (.srt)',async()=>{await flush(s);const result=await api(`/projects/${id}/edit/subtitles`);const url=URL.createObjectURL(new Blob([result.srt],{type:'text/plain;charset=utf-8'}));const a=node('a');a.href=url;a.download='frameforge.srt';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);}));
+    if(s.doc.captions||s.doc.voice_fit?.cues?.length)exports.append(button('Скачать субтитры (.srt)',async()=>{await flush(s);const result=await api(`/projects/${id}/edit/subtitles`);const url=URL.createObjectURL(new Blob([result.srt],{type:'text/plain;charset=utf-8'}));const a=node('a');a.href=url;a.download='frameforge.srt';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);}));
     if(!job)return;
     if(['queued','running'].includes(job.status)){const progress=node('progress');progress.max=100;progress.value=job.progress;exports.append(node('p',`${job.stage} · ${Math.round(job.progress)}%`),progress);}
     if(job.error){exports.append(node('p',job.error,'montage-warning'));localStorage.removeItem(scienceBuildKey);}

@@ -1,4 +1,5 @@
 import {effectiveClip,overlaySlots} from './montage-layers.mjs?v=map-card-20261126';
+import {overlapping} from './montage-motion.mjs?v=1';
 // Same millisecond contract as editing.normalize; shared fixtures test parity.
 export function normalize(document){
   const clips=document.clips.filter(c=>!c.excluded).map(effectiveClip).map(c=>{const duration_ms=(c.trim_out_ms-c.trim_in_ms)/(c.playback_rate??1)+(c.hold_last_ms||0);return {...c,duration_ms,base_duration_ms:duration_ms,in_ms:0,out_ms:0,out_kind:'cut'};});
@@ -10,10 +11,19 @@ export function normalize(document){
     left.out_ms=right.in_ms=duration;left.out_kind=kind;right.in_kind=kind;
   }
   let cursor=0;
-  for(const c of clips){c.start_ms=cursor;c.end_ms=cursor+c.duration_ms;if(document.timing_mode==='voice_fit'){cursor=c.end_ms;c.base_end_ms=cursor;if(c.out_kind==='dissolve'){c.end_ms+=c.out_ms;c.duration_ms+=c.out_ms;}}else cursor=c.end_ms-(c.out_kind==='dissolve'?c.out_ms:0);}
+  for(const c of clips){c.start_ms=cursor;c.end_ms=cursor+c.duration_ms;if(document.timing_mode==='voice_fit'){cursor=c.end_ms;c.base_end_ms=cursor;if(overlapping(c.out_kind)){c.end_ms+=c.out_ms;c.duration_ms+=c.out_ms;}}else cursor=c.end_ms-(overlapping(c.out_kind)?c.out_ms:0);}
   return {clips,overlays:overlaySlots(clips,cursor,document.footage_muted),duration_ms:cursor,audio_tracks:structuredClone(document.audio_tracks||[])};
 }
-export function sourceSeconds(c,time){const seconds=(c.trim_in_ms+(time-c.start_ms)*(c.playback_rate??1))/1000;return c.media_type==='image'?seconds:Math.min(seconds,Math.max(c.trim_in_ms/1000,c.trim_out_ms/1000-.001));}
+// Same rule as montage_motion.ramped: the speed changes on the way, the length of the clip stays.
+export const RAMPS=[['','Ровная'],['slow_end','Быстро, затем медленно'],['slow_start','Медленно, затем быстро'],['slow_middle','Замедлить середину'],['fast_middle','Ускорить середину']];
+export function ramped(c,local){
+  const span=(c.trim_out_ms-c.trim_in_ms)/(c.playback_rate??1);
+  if(!c.speed_ramp||!(local>0&&local<span))return {local,rate:1};
+  const u=local/span,wave=.5*Math.sin(2*Math.PI*u)/(2*Math.PI),turn=.5*Math.cos(2*Math.PI*u);
+  const [share,rate]={slow_end:[1.5*u-.5*u*u,1.5-u],slow_start:[.5*u+.5*u*u,.5+u],slow_middle:[u+wave,1+turn],fast_middle:[u-wave,1-turn]}[c.speed_ramp];
+  return {local:span*share,rate};
+}
+export function sourceSeconds(c,time){const seconds=(c.trim_in_ms+ramped(c,time-c.start_ms).local*(c.playback_rate??1))/1000;return c.media_type==='image'?seconds:Math.min(seconds,Math.max(c.trim_in_ms/1000,c.trim_out_ms/1000-.001));}
 export function freezeScale(clip,time){
   const hold=clip.hold_last_ms||0;
   if(!hold||clip.freeze_motion!=='gentle_push_in')return 1;
@@ -40,6 +50,11 @@ export function opacity(c,time){
   if(c.in_kind==='black'&&c.in_ms&&local<c.in_ms/2)return Math.max(0,local/(c.in_ms/2));
   if(c.out_kind==='black'&&c.out_ms&&c.duration_ms-local<c.out_ms/2)return Math.max(0,(c.duration_ms-local)/(c.out_ms/2));
   return 1;
+}
+// Every join with both pictures on screen is a crossfade for the clip's own sound.
+export function audioShare(c,time){
+  const local=time-c.start_ms;
+  return overlapping(c.in_kind)&&c.in_ms&&local<c.in_ms?Math.max(0,local/c.in_ms):opacity(c,time);
 }
 export function audioGain(track,local,length){
   return (track.volume??1)*Math.min(1,track.fade_in_ms?Math.max(0,local/track.fade_in_ms):1)*Math.min(1,track.fade_out_ms?Math.max(0,(length-local)/track.fade_out_ms):1);

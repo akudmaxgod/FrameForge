@@ -329,7 +329,7 @@ class MaterialSearchJobManager:
         if len(planned) < len(rows):
             provider_notes.append(f'ИИ-план составлен для {len(planned)} из {len(rows)} фраз')
         ai_stock.apply_plan(self.db, rows, planned)
-        self._save_plan_usage(plan_id, usage)
+        self._save_plan_usage(plan_id, usage, {rid: entry['media'] for rid, entry in planned.items() if entry.get('insert', True)})
         names = {'pixabay': 'Pixabay', 'commons': 'Wikimedia Commons'}
 
         def report(done, total, provider, query):
@@ -355,15 +355,32 @@ class MaterialSearchJobManager:
                     judge_sdk.close()
                 except Exception:
                     pass
+        settings = self.service.settings()
+        google = settings.get('google_api_key') if by_req and not cancellation.is_set() else ''
+        if isinstance(google, str) and google.strip():
+            from .picture_check import check
+            self._update_job_progress(job_id, 'running', 'searching', done, done, 0, 'ИИ смотрит на найденные картинки…')
+            by_req, spent, unseen = check(
+                google.strip(), settings.get('google_text_model') or 'gemini-3.1-flash-lite', rows, by_req, cancellation,
+                lambda ready, total: self._update_job_progress(job_id, 'running', 'searching', ready, total, 0,
+                                                               f'ИИ смотрит на найденные картинки · лист {ready} из {total}'))
+            usage['cost_usd'] = round(usage.get('cost_usd', 0.0) + spent, 6)
+            self._save_plan_usage(plan_id, usage)
+            if unseen:
+                provider_notes.append(f'ИИ не увидел картинок: {unseen}, они оставлены по названию')
+        elif by_req and not cancellation.is_set():
+            provider_notes.append('Картинки проверены только по названиям: для взгляда на них нужен ключ Google в настройках')
         refreshed = self.db.all(
             "SELECT * FROM material_search_requirements WHERE plan_id = ? AND enabled = 1 ORDER BY created_at ASC",
             (plan_id,))
         return by_req, done, refreshed
 
-    def _save_plan_usage(self, plan_id, usage):
+    def _save_plan_usage(self, plan_id, usage, places=None):
         row = self.db.one("SELECT options_json FROM material_search_plans WHERE id = ?", (plan_id,))
         options = json.loads((row or {}).get("options_json") or "{}")
         options['ai_stock_usage'] = usage
+        if places is not None:
+            options['ai_stock_places'] = places        # where footage is wanted at all, found or not
         with self.db.transaction() as conn:
             conn.execute("UPDATE material_search_plans SET options_json=?, updated_at=? WHERE id=?",
                          (json.dumps(options), now(), plan_id))
@@ -522,6 +539,8 @@ class MaterialSearchJobManager:
                             continue
                         sem_stat = "needs_review"
                         score = it.get("scenario_relevance", score)
+                        if it.get('picture_check'):
+                            reasons.append(f"ИИ посмотрел: {it['picture_check']['why'] or 'подходит'}.")
                         reasons.append("Подбор по теме фразы; проверьте изображение перед применением. Оригинал проверяется при импорте.")
                         if it.get("ai_query"):
                             reasons.append(f"Запрос ИИ-плана: {it['ai_query']} ({it.get('ai_level', '')}).")

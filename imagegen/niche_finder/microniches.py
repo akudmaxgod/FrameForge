@@ -4,6 +4,8 @@ from typing import List
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from .formats import LABEL_BATCH, label_channels
+from .languages import RUSSIAN
 from .verdict import upload_hits
 
 MAX_TITLES = 150      # hits of new channels shown to DeepSeek in one request
@@ -56,12 +58,16 @@ class _Sellers(BaseModel):
 class Scout:
     """DeepSeek side of the micro-niche search. Every method returns (answer, cost_usd)."""
 
-    def __init__(self, sdk):
+    def __init__(self, sdk, language=RUSSIAN):
         self.sdk = sdk
+        self.described = set()      # ids of channels whose format is already known
+        self.groups_system = GROUPS_SYSTEM if language.russian else GROUPS_SYSTEM.replace(
+            'нового русскоязычного канала', f'нового канала {language.where} языке') + (
+            f' Ролики и канал {language.where} языке: query и ideas пиши {language.where}, а name и hook по-русски.')
 
     def groups(self, queries, videos):
         from ..material_search.ai_stock import ask_json
-        reply, usage = ask_json(self.sdk, GROUPS_SYSTEM, {'queries': queries, 'videos': videos}, _Groups,
+        reply, usage = ask_json(self.sdk, self.groups_system, {'queries': queries, 'videos': videos}, _Groups,
                                 max_tokens=4000)
         return [item.model_dump() for item in reply.niches], usage['cost_usd']
 
@@ -70,11 +76,14 @@ class Scout:
         reply, usage = ask_json(self.sdk, SELLERS_SYSTEM, {'channels': channels}, _Sellers, max_tokens=600)
         return reply.sellers, usage['cost_usd']
 
+    def labels(self, channels):
+        return label_channels(self.sdk, channels)
 
-def make_scout(service):
+
+def make_scout(service, language=RUSSIAN):
     from ..material_search.ai_stock import api_key, make_sdk
     key = api_key(service)
-    return Scout(make_sdk(key)) if key else None
+    return Scout(make_sdk(key), language) if key else None
 
 
 def find_sellers(scout, topic, channels):
@@ -86,6 +95,24 @@ def find_sellers(scout, topic, channels):
                for n, c in enumerate(channels)}
     reply = topic.paid(lambda: scout.sellers(payload)) if scout else None
     return {channels[n].id for n in reply or () if 0 <= n < len(channels)}
+
+
+def unlabelled(scout, rows):
+    """Rows of the channels DeepSeek has to describe; every row gets the columns of a description."""
+    for row in rows:
+        row.update({'Формат': '', 'Тема': '', 'О канале': ''})
+    if not hasattr(scout, 'labels'):
+        return []
+    return [row for row in rows if row['Ссылка на канал'].rsplit('/', 1)[-1] not in scout.described][:2 * LABEL_BATCH]
+
+
+def label_rows(scout, topic, rows):
+    """Format, theme and one line about the channel, within the money limit of the search."""
+    for start in range(0, len(rows), LABEL_BATCH):
+        part = rows[start:start + LABEL_BATCH]
+        payload = [{'name': row['Канал'], 'videos': [hit['Название'][:120] for hit in row['_Хиты']]} for row in part]
+        for n, label in (topic.paid(lambda: scout.labels(payload)) or {}).items():
+            part[n].update({'Формат': label['format'], 'Тема': label['theme'], 'О канале': label['about']})
 
 
 def pick_hits(channels, queries_of, min_seconds, accept):

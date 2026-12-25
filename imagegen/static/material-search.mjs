@@ -52,7 +52,7 @@ export async function openMaterialSearchModal({ projectId, api, notice, onDocume
   if (!document.querySelector('link[href*="material-search.css"]')) {
     const link = document.createElement('link');
     link.rel = 'stylesheet';
-    link.href = '/static/material-search.css?v=places-review-20261213';
+    link.href = '/static/material-search.css?v=envato-1';
     document.head.append(link);
   }
 
@@ -941,6 +941,7 @@ export async function openMaterialSearchModal({ projectId, api, notice, onDocume
       Number.isFinite(req.start_ms)&&Number.isFinite(req.end_ms)).sort((a,b)=>a.start_ms-b.start_ms);
     if(!reqs.length){
       resultsSection.append(node('p','Подходящих материалов для предложенных мест не найдено.'));
+      const envato=envatoList();if(envato)resultsSection.append(envato);
       return;
     }
     // Одно место на таймлайне = одна карточка: лучший кадр уже выбран, ниже до 5 запасных.
@@ -1025,6 +1026,7 @@ export async function openMaterialSearchModal({ projectId, api, notice, onDocume
       const title=item.title||'Материал для вставки';
       place.wrap.replaceChildren(preview(item,'material-search-preview-img',true));
       place.title.textContent=title;
+      place.seen.textContent=item.picture_check?`ИИ видит: ${item.picture_check.why||"подходит"}`:"";
       place.meta.textContent=describe(item);
       place.check.setAttribute('aria-label',`Ставить ${title} · ${place.timing}`);
       place.source.onclick=e=>{e.preventDefault();openExternal(item.source_page_url);};
@@ -1076,11 +1078,12 @@ export async function openMaterialSearchModal({ projectId, api, notice, onDocume
       const source=button('Источник ↗',null,'btn-sm');
       const strip=node('div',null,'material-search-spares');
       const note=node('div',applied?'На таймлайне':'','material-search-card-reasons');
-      const place={req,card,wrap,check,title:titleNode,meta,source,strip,note,timing,options,
+      const seen=node('div',null,'material-search-card-meta');
+      const place={req,card,wrap,check,title:titleNode,meta,seen,source,strip,note,timing,options,
         current:applied||options[0],applied:Boolean(applied),
         include:!applied&&options[0]?.semantic_status!=='rejected'};
       check.onchange=()=>{place.include=check.checked;refresh();};
-      content.append(label,node('p',req.quote,'material-search-card-reasons'),titleNode,meta,strip,source,note);
+      content.append(label,node('p',req.quote,'material-search-card-reasons'),titleNode,seen,meta,strip,source,note);
       card.append(wrap,content);
       grid.append(card);
       places.push(place);
@@ -1091,6 +1094,31 @@ export async function openMaterialSearchModal({ projectId, api, notice, onDocume
     actions.append(feedback,clearAll,apply);
     resultsSection.append(node('h3',`Найденные кадры · ${places.length}`),
       node('p','Для каждого места уже выбран лучший кадр. Снимите галочку, чтобы не ставить, или нажмите на запасной кадр, чтобы заменить. На таймлайн встанет только то, что оставите. Где достойного кадра не нашлось, вставки нет — это лучше случайной картинки.'),grid,actions);
+    const envato=envatoList();if(envato)resultsSection.append(envato);
+  }
+
+  // Places without a good free file go to Envato: the person asks Claude there with this text.
+  function envatoList(){
+    if(currentPlan.options?.ai_stock!==true||!currentPlan.plan_id)return null;
+    const box=node('details',null,'material-search-envato'),text=node('textarea'),all=node('input'),label=node('label'),note=node('p');
+    box.append(node('summary','Список для Envato'));note.setAttribute('role','status');
+    text.readOnly=true;text.rows=12;text.setAttribute('aria-label','Список материалов для Envato');all.type='checkbox';
+    label.append(all,document.createTextNode(' И те места, где кадр уже нашёлся'));
+    const copy=button('Скопировать',async()=>{
+      try{await navigator.clipboard.writeText(text.value);note.textContent='Скопировано. Вставьте в чат Claude, где подключён Envato.';}
+      catch{text.select();note.textContent='Выделено: нажмите Ctrl+C.';}
+    },'btn-sm primary');
+    const load=async()=>{
+      note.textContent='Составляю…';copy.disabled=true;
+      try{
+        const found=await api(`/projects/${projectId}/material-search/plans/${currentPlan.plan_id}/shot-list`,{everything:all.checked},'POST');
+        text.value=found.text;text.hidden=copy.hidden=!found.places;copy.disabled=false;
+        note.textContent=found.places?`Мест в списке: ${found.places}. Выбранные файлы добавьте кнопкой «Добавить фото / видео».`:'Для всех мест кадры уже нашлись.';
+      }catch(error){text.hidden=copy.hidden=true;note.textContent=error.message;}
+    };
+    all.onchange=load;box.ontoggle=()=>{if(box.open)void load();};
+    box.append(node('p','Текст для чата Claude, к которому подключён ваш Envato: там подберут платные кадры для мест, где бесплатных не нашлось.'),label,text,copy,note);
+    return box;
   }
 
   function openCreditsModal(creditsText) {

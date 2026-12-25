@@ -622,6 +622,9 @@ class Worker:
                 api_key=settings.get('deepseek_api_key') or os.environ.get('DEEPSEEK_API_KEY'),
                 progress=lambda message, percent: self.update(generation,
                     progress={'stage': message, 'percent': percent}))
+        if project.get('visual_format') != 'science_atlas' and project.get('channel_profile_version_id'):
+            from .style_study.profile import assign
+            assign(self.service, project, analysis)
         if project.get('visual_format')=='science_atlas':
             from .science_details import prepare
             analysis=prepare(analysis)

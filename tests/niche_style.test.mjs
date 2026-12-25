@@ -1,0 +1,142 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {spawn} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+import {chromium} from 'playwright-core';
+
+const root=fileURLToPath(new URL('../',import.meta.url));
+
+test('The study of a style shows techniques with proofs and keeps the choice',{timeout:60000},async t=>{
+  const child=spawn(root+'/.venv/Scripts/python.exe',['tests/montage_fixture_server.py'],{cwd:root});
+  t.after(()=>child.kill());
+  const origin=await new Promise((resolve,reject)=>{
+    let output='';const timer=setTimeout(()=>reject(Error(output)),25000);
+    child.stderr.on('data',data=>{output+=data;});
+    child.stdout.on('data',data=>{output+=data;const found=output.match(/READY (\S+) /);if(found){clearTimeout(timer);resolve(found[1]);}});
+  });
+  const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:1440,height:900}});page.setDefaultTimeout(8000);
+  const errors=[],calls=[];page.on('pageerror',error=>errors.push(error.message));
+  await page.route('**/api/updates/**',route=>route.fulfill({json:{mode:'developer'}}));
+  await page.route('https://www.youtube-nocookie.com/**',route=>route.fulfill({contentType:'text/html',body:'player'}));
+  const id='UC'+'x'.repeat(22),video='abcdefghijk',frame=base=>({base,over:[],size:'крупно',background:'тёмный'});
+  const row={_id:id,'Канал':'Город','Тип':'взлетел','Подписчики':10,'Ссылка на канал':'https://www.youtube.com/channel/'+id,'_Хиты':[]};
+  await page.route(/\/api\/niches\/watch/,route=>route.fulfill({json:{channels:[row,{...row,_id:other,'Канал':'Море'}],stale:false}}));
+  const technique=(kind,name,status,take)=>({kind,name,share:40,videos:1,status,take,about:'Описание.',how:'Как.',places:[{video,frame:1,time:65,length:2}]});
+  let study=null,job={id:'j1',state:'running',progress:30,message:'Google смотрит кадры',keywords:['Город'],created_at:new Date().toISOString(),options:{kind:'style',channel:id,videos:[video]},activity:{steps:{videos:[0,1]},log:[]},results:{}};
+  const ready={videos:[{id:video,title:'Большой город',duration:120,times:[0,65],frames:[frame('карта'),null],scenes:2,palette:['#102030']}],
+    techniques:[technique('base','карта','частично',true),technique('over','субтитры','умеет',true),technique('move','наезд','умеет',true)],pace:6,sizes:[{name:'крупно',share:100}],backgrounds:[],agreement:60,known:100,cost:.01,exact_pace:3.5,words_per_minute:150,gaps:['речь второго ролика'],
+    story:{opening:'Вопрос.',blocks:[{name:'Загадка',what:'Показывают место.'}],repeat:'Факт.',ending:'Вывод.',tone:'Спокойный.'}};
+  const reply=()=>({channel:id,name:'Город',offered:['https://www.youtube.com/watch?v='+video],ai:true,limit:.06,study,language:'en',profile});
+  const judged={stats:{views:377721,likes:11.9,times:7.6,subs:24.5,day:'2026-11-14'},interest:{values:Array.from({length:100},(_,n)=>n<3?1:.25+.2*Math.sin(n/5)+(n===40?.5:0)),again:[48],least:[84],duration:120},
+    cover:{shown:'Крупный рисунок города.',words:'Два слова, крупно.',hook:'Непонятно, что случилось.',weak:''},promise:'Ответ даётся на второй минуте.',hook:'Сразу опасная ситуация от второго лица.',
+    strong:[{what:'Начинает с момента опасности, а не с вступления',do:'Начни с самой напряжённой минуты и объясни её позже.',at:2,proofs:['слова ролика','комментарии: 4 из 40'],take:true},{what:'Простые рисунки',do:'Рисуй одно действие в кадре.',at:null,proofs:[],take:false}],
+    weak:[{what:'В середине повторяет сказанное',do:'Каждые 20 секунд давай новый факт.',at:84,proofs:['интерес ниже'],take:true}],likes:'Понятные рисунки.',dislikes:'Резкий конец.',asks:'Ролик про сердце.',comments:40,plan:['Возьми одну опасную ситуацию.','Покажи её по минутам.']};
+  let profile=null;const own={id:'p1',name:'Мой город',version:1,style_prompt:'Рисунок тушью',profile_type:'custom_story',active_version:{style_prompt:'Рисунок тушью',techniques:JSON.stringify([{kind:'montage',seconds:9}])}};
+  const other='UC'+'y'.repeat(22);let slow=0;
+  await page.route(/\/api\/niches\/style/,route=>{
+    const path=new URL(route.request().url()).pathname;
+    if(/\/\d+$/.test(path))return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"/>'});
+    if(path.endsWith('/text'))return route.fulfill({json:{text:'Первый абзац.\n\nВторой абзац.',words:4}});
+    if(path.endsWith('/compare'))return route.fulfill({json:{projects:[{id:'q1',title:'Проба',frames:12,ready:1,ours:{usual:[],'base:карта':[{position:3,asset:'a1'}],'move:наезд':4}}]}});
+    if(route.request().method()==='GET')return route.fulfill({json:path.includes(other)?{...reply(),channel:other,name:'Море'}:reply()});
+    const data=route.request().postDataJSON();calls.push([path.split('/')[4]??'start',data]);
+    if(path.endsWith('/keep')&&data.kind==='strong')judged.strong[Number(data.name.split(':')[1])].take=data.take;
+    else if(path.endsWith('/keep'))study.techniques.find(item=>item.name===data.name).take=data.take;
+    else if(path.endsWith('/review'))study.reviews={[video]:judged};
+    else if(path.endsWith('/profile'))profile=own;
+    else if(path.endsWith('/topics'))return new Promise(done=>setTimeout(done,slow)).then(()=>route.fulfill({json:{topics:[{title:'Тема один',idea:'Идея.'}]}}));
+    else if(path.endsWith('/script'))return route.fulfill({json:{title:'Тема один',story:'Текст пробного ролика.',frames:12,profile_id:'p1'}});
+    else if(path.endsWith('/remove'))study=null;
+    else if(path.endsWith('/profile-remove'))profile=null;
+    else return route.fulfill({json:{job_id:'j1'}});
+    return route.fulfill({json:reply()});
+  });
+  await page.route(/\/api\/channels(\?|$)/,route=>route.fulfill({json:profile?[own,{id:'old',name:'Старый',profile_type:'forgotten_cities'}]:[]}));
+  await page.route('**/api/assets/a1',route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg"/>'}));
+  let polls=0;
+  await page.route(/\/api\/niches\/jobs\/j1/,route=>{if(++polls>1){study=ready;job={...job,state:'done',progress:100,message:''};}return route.fulfill({json:job});});
+
+  await page.goto(origin+'/?mode=niches');
+  await page.getByRole('button',{name:/^Слежу/}).click();
+  await page.getByRole('button',{name:'Как сделаны ролики канала Город'}).click();
+  await page.getByText('Как это сделано: Город').waitFor();
+  const start=page.getByTestId('study-style'),link=page.getByLabel('Ролик 1',{exact:true});
+  assert.equal(await link.inputValue(),'https://www.youtube.com/watch?v='+video);
+  await link.fill('');assert.equal(await start.isDisabled(),true);
+  await link.fill('https://youtu.be/'+video);await start.click();
+  await page.getByText(/Ролики: 0 из 1/).waitFor();
+  await page.getByText(/Разбор неточный/).waitFor();
+  assert.deepEqual(calls[0],['start',{channel:id,videos:['https://youtu.be/'+video]}]);
+  assert.equal(await page.locator('.made-card').count(),3);
+  await page.getByRole('button',{name:'Найти сильные и слабые стороны'}).click();await page.getByText('В середине повторяет сказанное').waitFor();
+  assert.deepEqual(calls.at(-1),['review',{channel:id,video}]);
+  await page.getByText('мнение ИИ, без доказательства').waitFor();
+  const advice=page.getByRole('button',{name:'Беру совет: Начни с самой напряжённой минуты и объясни её позже.'});
+  await advice.click();await page.locator('.made-lesson [aria-pressed=false]').nth(1).waitFor();
+  assert.deepEqual(calls.at(-1),['keep',{channel:id,kind:'strong',name:video+':0',take:false}]);
+  await page.locator('.made-interest-plot').hover();await page.getByText(/^1:0\d · \d+%$/).waitFor();
+  if(process.env.SHOT_REVIEW)await page.locator('.made-review').screenshot({path:process.env.SHOT_REVIEW});
+  await page.getByRole('button',{name:'Интерес ниже всего: 1:24'}).click();
+  assert.match(await page.locator('iframe').getAttribute('src'),/start=83/);calls.splice(1);
+  await page.context().grantPermissions(['clipboard-read','clipboard-write'],{origin});
+  await page.getByRole('button',{name:'Показать полный текст'}).click();await page.getByText('Слов: 4').waitFor();
+  assert.equal(await page.getByLabel('Полный текст ролика').inputValue(),'Первый абзац.\n\nВторой абзац.');
+  await page.getByRole('button',{name:'Скопировать текст'}).click();await page.getByText('Скопировано.').waitFor();
+  assert.equal((await page.evaluate(()=>navigator.clipboard.readText())).replaceAll('\r',''),'Первый абзац.\n\nВторой абзац.');
+  if(process.env.SHOT_TEXT)await page.screenshot({path:process.env.SHOT_TEXT,fullPage:true});
+  await page.getByRole('button',{name:'1:05: не разобрано'}).click();
+  await page.getByRole('button',{name:'▶ Смотреть с 1:05'}).click();
+  assert.match(await page.locator('iframe').getAttribute('src'),/nocookie\.com\/embed\/abcdefghijk\?start=64/);
+  const take=page.getByRole('button',{name:'Беру приём: карта'});
+  assert.equal(await take.getAttribute('aria-pressed'),'true');
+  await take.click();await page.locator('[aria-label="Беру приём: карта"][aria-pressed=false]').waitFor();
+  assert.deepEqual(calls[1],['keep',{channel:id,kind:'base',name:'карта',take:false}]);
+  await page.getByText('Загадка.').waitFor();await page.getByText(/Не удалось узнать: речь/).waitFor();
+  await page.getByLabel('Название моего профиля').fill('Мой город');
+  await page.getByRole('button',{name:'Сделать профиль'}).click();
+  await page.getByText('Мой город, версия 1').waitFor();
+  assert.deepEqual(calls[2],['profile',{channel:id,name:'Мой город'}]);
+  await page.getByText('Есть в монтаже: 4').waitFor();
+  if(process.env.SHOT)await page.locator('.made-profile').screenshot({path:process.env.SHOT});
+  await page.setViewportSize({width:390,height:800});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
+  await page.getByRole('button',{name:'Удалить разбор и его кадры'}).click();
+  await page.locator('.made-card').first().waitFor({state:'detached'});
+  await page.getByText(/Разбор удалён, профиль работает/).waitFor();
+  assert.equal(await page.getByRole('button',{name:'Обновить профиль'}).count(),0);
+  study=ready;await page.reload();await page.getByRole('button',{name:/^Слежу/}).click();
+  await page.setViewportSize({width:1440,height:900});
+  await page.getByRole('button',{name:'Как сделаны ролики канала Город'}).click();
+  // Another channel opened while the answer is on its way neither gets it nor stays locked.
+  slow=700;await page.getByRole('button',{name:'Предложить три темы'}).click();
+  await page.getByRole('button',{name:'← Назад'}).click();
+  await page.getByRole('button',{name:'Как сделаны ролики канала Море'}).click();
+  await page.getByText('Как это сделано: Море').waitFor();await page.waitForTimeout(1000);slow=0;
+  assert.equal(await page.getByText('Тема один').count(),0);
+  assert.equal(await page.getByRole('button',{name:'Предложить три темы'}).isDisabled(),false);
+  await page.getByRole('button',{name:'← Назад'}).click();
+  await page.locator('[data-mode-target=stories]').click();await page.getByTestId('story-input').fill('Мой набранный текст.');
+  await page.locator('[data-mode-target=niches]').click();await page.getByRole('button',{name:/^Слежу/}).click();
+  await page.getByRole('button',{name:'Как сделаны ролики канала Город'}).click();
+  await page.getByRole('button',{name:'К моему профилю ↓'}).click();
+  await page.waitForFunction(()=>{const box=document.querySelector('.made-profile').getBoundingClientRect();return Math.abs(box.top)<innerHeight/2;});
+  await page.getByRole('button',{name:'Предложить три темы'}).click();
+  await page.getByRole('button',{name:'Написать текст: Тема один'}).click();
+  const chosen=page.getByTestId('channel-profile');await chosen.waitFor();
+  assert.equal(await chosen.inputValue(),'p1');
+  assert.deepEqual(await chosen.locator('option').allTextContents(),['Без профиля','Мой город']);
+  assert.equal(await page.locator('textarea').first().inputValue(),'Текст пробного ролика.');
+  const back=page.getByTestId('return-draft'),story=page.getByTestId('story-input');
+  await back.click();assert.equal(await story.inputValue(),'Мой набранный текст.');
+  await back.click();assert.equal(await story.inputValue(),'Текст пробного ролика.');
+  await story.fill('Слово о городе. '.repeat(100));const frames=page.getByTestId('scene-count-number'),auto=page.getByTestId('auto-scene-count');
+  await auto.click();const byPace=Number(await frames.inputValue());
+  await chosen.selectOption('');const usual=Number(await frames.inputValue());
+  assert.ok(Math.abs(usual/byPace-2)<.1,byPace+' '+usual);          // 9 seconds in the profile, 4.5 usually
+  await chosen.selectOption('p1');const drop=page.getByTestId('remove-channel-profile');
+  await page.route('**/api/channels/p1/archive',route=>{profile=null;return route.fulfill({json:own});});
+  await drop.click();assert.equal(profile,own);await drop.click();await chosen.waitFor({state:'detached'});
+  assert.deepEqual(errors,[]);
+});

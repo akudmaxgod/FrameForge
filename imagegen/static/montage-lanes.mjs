@@ -1,4 +1,6 @@
-import {normalize,freezeRegion} from './montage-timeline.mjs?v=map-card-20261126';
+import {normalize,freezeRegion} from './montage-timeline.mjs?v=beats-1';
+import {ACCENT_KINDS,TRANSITION_KINDS,makeTransition,overlapping,resolveAccents} from './montage-motion.mjs?v=1';
+const TRANSITION_NAME=new Map(TRANSITION_KINDS),ACCENT_NAME=new Map(ACCENT_KINDS);
 import {segmentDuration} from './montage-layers.mjs?v=map-card-20261126';
 
 const FRAME=1000/24;
@@ -226,7 +228,7 @@ export class MontageLanes{
       if(raw.source_image_asset_id){const img=element('img');img.loading='lazy';img.draggable=false;img.src='/api/assets/'+raw.source_image_asset_id;img.alt='';block.prepend(img);}
       const frozen=freezeRegion(c);
       if(frozen){const tail=element('div',undefined,'timeline-freeze');tail.style.left=`${frozen.left_percent}%`;tail.style.width=`${frozen.width_percent}%`;tail.dataset.testid='timeline-freeze';tail.setAttribute('role','img');tail.setAttribute('aria-label',`СТОП-КАДР · ${(frozen.duration_ms/1000).toFixed(2)} с`);tail.append(element('span','СТОП-КАДР'));block.append(tail);block.title+=` · Стоп-кадр ${(frozen.duration_ms/1000).toFixed(2)} с`;}
-      if(c.in_kind==='dissolve'&&c.in_ms)block.classList.add('timeline-overlap');this.lanes.video.append(block);
+      if(overlapping(c.in_kind)&&c.in_ms)block.classList.add('timeline-overlap');this.lanes.video.append(block);
       const next=clips[i+1];
       if(next){
         const marker=control('',()=>this.quickTransition(c.edit_clip_id,next.edit_clip_id,marker));
@@ -237,12 +239,18 @@ export class MontageLanes{
         const spacing=Math.min(next.start_ms-c.start_ms,next.end_ms-c.end_ms)/1000*this.scale;
         marker.classList.toggle('is-dense',spacing<22);
         marker.style.left=`${join/1000*this.scale}px`;
-        const titles={dissolve:'Растворение',black:'Через чёрный',white:'Через белый'};
-        marker.title=active?`${titles[c.out_kind]} · ${c.out_ms/1000} с`:'Без перехода';
+        marker.title=active?`${TRANSITION_NAME.get(c.out_kind)} · ${c.out_ms/1000} с`:'Без перехода';
         marker.setAttribute('aria-label',`Переход после сцены ${label}`);
         marker.setAttribute('aria-description',marker.title);
         this.lanes.video.append(marker);
       }
+    }
+    for(const accent of resolveAccents(this.doc.accents,this.timeline)){
+      if(accent.end_ms<lo||accent.start_ms>hi)continue;
+      const mark=element('span',undefined,'timeline-accent');
+      mark.style.left=`${accent.start_ms/1000*this.scale}px`;mark.dataset.kind=accent.kind;
+      mark.title=`${ACCENT_NAME.get(accent.kind)} · ${timelineTime(accent.start_ms)}`;
+      this.lanes.video.append(mark);
     }
     for(const slot of this.timeline.overlays){
       if(slot.end_ms<lo||slot.start_ms>hi)continue;
@@ -332,9 +340,9 @@ export class MontageLanes{
     this.transitionMenu?.remove();this.onPause();
     const menu=element('div',undefined,'timeline-transition-menu');this.transitionMenu=menu;
     menu.setAttribute('role','dialog');menu.setAttribute('aria-label','Быстрый переход');
-    const box=anchor.getBoundingClientRect();menu.style.cssText=`position:fixed;z-index:10000;left:${Math.min(box.left,window.innerWidth-230)}px;top:${Math.max(8,box.top-145)}px;background:#191827;border:1px solid #8764d4;border-radius:8px;padding:10px;display:grid;gap:5px;`;
-    for(const [kind,title] of [['cut','Без перехода'],['dissolve','Растворение'],['black','Через чёрный'],['white','Через белый']])menu.append(control(title,()=>{this.onEdit(doc=>{doc.transitions=doc.transitions.filter(t=>!(t.left===left&&t.right===right));if(kind!=='cut')doc.transitions.push({left,right,kind,duration_ms:doc.auto_transitions?.duration_ms||500});});menu.remove();}));
-    menu.append(control('Закрыть',()=>menu.remove()));menu.onkeydown=e=>{if(e.key==='Escape'){menu.remove();anchor.focus();}};document.body.append(menu);menu.querySelector('button').focus();
+    const box=anchor.getBoundingClientRect();menu.style.cssText=`position:fixed;z-index:10000;left:${Math.min(box.left,window.innerWidth-230)}px;background:#191827;border:1px solid #8764d4;border-radius:8px;padding:10px;display:grid;gap:5px;`;
+    for(const [kind,title] of [['cut','Без перехода'],...TRANSITION_KINDS])menu.append(control(title,()=>{this.onEdit(doc=>{doc.transitions=doc.transitions.filter(t=>!(t.left===left&&t.right===right));if(kind!=='cut')doc.transitions.push(makeTransition(left,right,kind,doc.auto_transitions?.duration_ms||500));});menu.remove();}));
+    menu.append(control('Закрыть',()=>menu.remove()));menu.onkeydown=e=>{if(e.key==='Escape'){menu.remove();anchor.focus();}};document.body.append(menu);menu.style.top=`${Math.max(8,box.top-menu.offsetHeight-6)}px`;menu.querySelector('button').focus();
   }
   dispose(){this.disposed=true;this.transitionMenu?.remove();this.cleanupGesture?.();this.cleanupWheel?.();this.resize.disconnect();cancelAnimationFrame(this.scrollFrame);this.root.remove();}
 }

@@ -3053,10 +3053,14 @@ def compile_flow_prompt(project, scene, characters=(), locations=(), props=(), c
     from .visual_style import is_marker_style, marker_contract, is_gritty_style, GRITTY_FLOW_STYLE, is_film_style, FILM_FLOW_STYLE, FILM_GROUNDING
     marker_style = is_marker_style(project.get('style')) and not (channel_version and channel_version.get('style_prompt'))
     film_style = is_film_style(project.get('style')) and not (channel_version and channel_version.get('style_prompt'))
-    is_illustration = marker_style
+    from .style_study.profile import PROFILE_TYPE, drawn, look_direction, shot_direction
+    is_illustration = marker_style or profile_type == PROFILE_TYPE and drawn((channel_version or {}).get('style_prompt'))
     # 1. Visual style
     if channel_version and channel_version.get('style_prompt'):
-        parts.append(channel_version['style_prompt'])
+        if profile_type == PROFILE_TYPE:
+            parts += filter(None, [look_direction(channel_version), shot_direction(scene)])
+        else:
+            parts.append(channel_version['style_prompt'])
     else:
         style = (project.get('style') or '').strip()
         is_illustration = any(w in style.casefold() for w in ('illustration', 'comic', 'cartoon', 'animated', 'painting', 'drawing', 'mystery'))

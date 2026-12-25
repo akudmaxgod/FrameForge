@@ -6,6 +6,8 @@ from typing import List
 
 from pydantic import BaseModel
 
+from .translation import reason
+
 BATCH = 100            # titles per DeepSeek request
 MAX_COST_USD = .02     # per search; beyond it the topic is checked by words for free
 # How much may be spent by the end of each stage, so that search results do not eat the money of the micro-niches.
@@ -31,6 +33,9 @@ SEASONS = {
     'майские праздники': re.compile(r'9 мая|дн\w+ победы|1 мая|первомай', re.I),
     'школьный сезон': re.compile(r'1 сентября|перв\w+ сентября', re.I),
     'весенние праздники': re.compile(r'8 марта|23 февраля|маслениц|пасх', re.I),
+    'Рождество': re.compile(r'christmas|x-?mas|weihnacht|navidad|noël|\bnatale?\b|boże narodzenie|\bwigili|yılbaşı', re.I),
+    'Хэллоуин': re.compile(r'hallowe?en', re.I),
+    'Пасха': re.compile(r'\beaster\b|\bostern\b|semana santa|pâques|wielkanoc|páscoa|pasqua', re.I),
 }
 
 SYSTEM = (
@@ -69,13 +74,16 @@ def make_judge(service):
 class Topic:
     """Remembers which videos belong to which niche. Without AI falls back to the words of the query."""
 
-    def __init__(self, judge, stems, check_cancel, queries=()):
-        self.judge, self.stems, self.check_cancel = judge, stems, check_cancel
+    def __init__(self, judge, about, check_cancel, queries=()):
+        """about(query, title) -> bool judges a title by its words when AI is unavailable."""
+        self.judge, self.about, self.check_cancel = judge, about, check_cancel
         self.queries = set(queries)
+        self.aliases = {}       # niche -> words to look for in titles when its name is in another language
         self.known = {}
         self.guessed = set()    # (niche, video) judged by words because the AI check was unavailable
         self.cost = 0.0
         self.failures = 0
+        self.problem = ''       # why AI has not answered the last failed request
         self.price = TITLE_COST
         self.begun = {stage: set() for stage in STAGES}
         self.spent = {}         # (stage, niche) -> USD
@@ -97,16 +105,16 @@ class Topic:
             return None
         try:
             answer, cost = call()
-        except Exception:  # network, balance or malformed reply: the search itself must survive
+        except Exception as error:  # network, balance or malformed reply: the search itself must survive
             self.failures += 1
+            self.problem = reason(error)
             return None
         self.failures = 0
         self.cost += cost
         return answer
 
     def _words(self, niche, title):
-        wanted = self.stems(niche)
-        return wanted <= self.stems(title)
+        return self.about(self.aliases.get(niche, niche), title)
 
     def _affordable(self, niche, stage):
         """Titles this niche may still send to AI: the money of a stage is shared by the niches left in it."""

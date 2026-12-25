@@ -216,7 +216,11 @@ class PixabayProvider:
                 preview_url = tiny.get('url') or download_url
 
                 pic_id = hit.get('picture_id')
-                if pic_id:
+                poster = next((size['thumbnail'] for size in (videos_dict.get('small') or {}, videos_dict.get('medium') or {}, tiny)
+                               if size.get('thumbnail')), '')
+                if poster:
+                    thumb_url = poster
+                elif pic_id:
                     thumb_url = f"https://i.vimeocdn.com/video/{pic_id}_640x360.jpg"
                 else:
                     thumb_url = preview_url

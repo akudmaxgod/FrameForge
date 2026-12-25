@@ -139,6 +139,11 @@ def animate_stills(service, pid, proposal):
 
     doc = proposal['document']
     added = 0
+    # A profile made from a channel says how its stills move, or that they stand still.
+    from .style_study.profile import camera_presets, montage
+    moves = montage(service, service.project(pid))['moves']
+    presets = camera_presets(moves) or ['gentle_push_in', 'gentle_pull_back']
+    still = moves is not None and not camera_presets(moves) and 'нет' in moves
     for index, base in enumerate(doc['clips']):
         if base.get('excluded') or base.get('timing_locked') or base.get('manual_timing'):
             continue
@@ -146,6 +151,8 @@ def animate_stills(service, pid, proposal):
             if not clip or clip.get('enabled') is False:
                 continue
             if clip.get('media_type') == 'image':
+                if still:
+                    continue
                 asset_id = clip.get('source_image_asset_id')
                 if (not asset_id or clip.get('camera_motion') or clip.get('foreground_effect')
                         or clip.get('science_atlas')):
@@ -155,7 +162,7 @@ def animate_stills(service, pid, proposal):
                 except DomainError:
                     continue
                 if asset['project_id'] == pid and min(asset.get('width') or 0,asset.get('height') or 0) >= 64:
-                    preset = 'gentle_push_in' if index % 2 == 0 else 'gentle_pull_back'
+                    preset = presets[index % len(presets)]
                     clip['camera_motion'] = camera_plan(asset['width'],asset['height'],preset)
                     added += 1
             elif clip.get('hold_last_ms',0) >= 300 and not clip.get('freeze_motion'):

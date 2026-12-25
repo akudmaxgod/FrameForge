@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Макет: мои каналы</title>
+<style>
+:root{--base:#161617;--panel:#1e1e20;--control:#262628;--line:#3a3a3c;--text:#efeeea;--second:#c6c3bd;--muted:#adaaa4;--amber:#efba68;--amber-bg:#352c22;--good:#9fd3a4;--good-bg:#22302a;--bad:#f1a29e;--bad-bg:#3a2427;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--base);color:var(--text);font:15px/1.45 "Segoe UI",system-ui,sans-serif}
+h1,h2,h3,p{margin:0}h1{font-size:28px;font-weight:600}h2{font-size:18px;font-weight:600}h3{font-size:17px;font-weight:600}
+button{font:inherit;font-size:14px;color:inherit;min-height:36px;background:var(--control);border:1px solid var(--line);border-radius:8px;padding:6px 14px;cursor:pointer}
+button:hover{background:#303033}button[aria-pressed=true]{border-color:var(--amber);color:var(--amber)}
+button.main{background:var(--amber);border-color:var(--amber);color:#211a12;font-weight:600}
+button.quiet{background:none;border-color:transparent;padding:6px 8px;color:var(--second)}
+:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.note{background:var(--amber-bg);color:var(--second);padding:7px 20px;font-size:13px}
+.app{max-width:1440px;margin:auto;padding:20px 20px 60px;display:grid;gap:16px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.push{margin-left:auto}
+.small{font-size:13px}.muted{color:var(--muted)}.second{color:var(--second)}
+.up{color:var(--good)}.down{color:var(--bad)}
+.panel,.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;min-width:0}
+.totals{display:grid;grid-template-columns:repeat(4,1fr);padding:0}.totals>div{padding:14px 16px}.totals>div+div{border-left:1px solid var(--line)}
+.totals b{display:block;font-size:26px;font-weight:600;line-height:1.25}
+.todo{display:grid;gap:0}.todo li{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.todo ul{list-style:none;margin:10px 0 0;padding:0}.todo li div{flex:1 1 320px}.todo li:last-child{padding-bottom:0}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,520px),1fr));gap:14px}
+.card{display:grid;gap:14px;align-content:start}
+.body{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:18px}
+.big{font-size:30px;font-weight:600;line-height:1.15}
+svg.line{display:block;width:100%;height:76px;overflow:visible}svg.line.tall{height:220px}
+.plot{position:relative;margin-top:8px}.dates{display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted);margin-top:4px}
+.tip{position:absolute;top:-6px;transform:translate(-50%,-100%);background:#0f0f10;border:1px solid var(--line);border-radius:6px;padding:4px 9px;font-size:13px;white-space:nowrap;pointer-events:none;z-index:2}
+.best{display:grid;gap:8px;align-content:start}.best div{display:grid;grid-template-columns:54px 46px 1fr;gap:9px;align-items:center;font-size:14px}
+.cover{width:54px;aspect-ratio:16/9;border-radius:4px;display:block}
+.x{background:var(--good-bg);color:var(--good);border-radius:5px;padding:1px 6px;font-size:13px;text-align:center}.x.low{background:var(--control);color:var(--second)}
+.nums{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;border-top:1px solid var(--line);padding-top:12px}.nums b{display:block;font-size:16px;font-weight:600}.nums span{font-size:13px;color:var(--muted)}
+.tag{display:inline-block;padding:1px 8px;border-radius:5px;background:var(--control);font-size:13px;color:var(--second)}.tag.good{background:var(--good-bg);color:var(--good)}.tag.warn{background:var(--amber-bg);color:var(--amber)}.tag.bad{background:var(--bad-bg);color:var(--bad)}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:680px}th{font-weight:500;font-size:13px;color:var(--muted);text-align:left}th,td{padding:10px;border-bottom:1px solid var(--line)}tr:last-child td{border-bottom:0}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:760px){.totals{grid-template-columns:1fr 1fr}.totals>div:nth-child(3){border-left:0}.totals>div:nth-child(n+3){border-top:1px solid var(--line)}.push{margin-left:0}}
+@media(max-width:480px){.body{grid-template-columns:1fr}.nums{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<div class="note">Макет. Каналы и числа выдуманы, кнопки ничего не отправляют.</div>
+<main class="app">
+  <div class="row"><h1>Мои каналы</h1><div class="row push" id="tabs">
+    <button data-go="all" aria-pressed="true">Обзор</button><button data-go="one" aria-pressed="false">Канал</button><button data-go="link" aria-pressed="false">Подключение</button></div></div>
+
+  <section id="all" class="app" style="padding:0;margin:0;max-width:none">
+    <div class="row"><div class="row" id="days"><button data-d="7" aria-pressed="false">7 дней</button><button data-d="28" aria-pressed="true">28 дней</button></div>
+      <span class="small muted push">Обновлено сегодня в 14:24. Данные YouTube по 23 декабря</span><button>Обновить</button></div>
+    <div class="panel totals" id="totals"></div>
+    <div class="panel todo"><h2>Что сделать</h2><ul>
+      <li><div><b>Сделать похожий ролик на «Космос по-немецки»</b><p class="small second">«Самая одинокая планета» набрала в 6,1 раза больше обычного ролика канала</p></div><button>Создать проект</button></li>
+      <li><div><b>Сменить обложку на «Психология DE»</b><p class="small second">11 400 показов, но нажимают 1,9%. Обычно на канале 3,4%</p></div><button>Открыть ролик</button></li>
+      <li><div><b>Ответить на 2 комментария на «Психология DE»</b><p class="small second">Самый старый ждёт ответа 3 дня</p></div><button>Открыть в AdsPower</button></li></ul></div>
+    <div class="cards" id="cards"></div>
+  </section>
+
+  <section id="one" class="app" style="padding:0;margin:0;max-width:none" hidden>
+    <div class="row"><h2>Космос по-немецки</h2><span class="tag">AdsPower, профиль 10</span><button class="push">Открыть студию в AdsPower</button></div>
+    <div class="panel"><p class="muted">Просмотры за 28 дней</p><p class="big" id="onebig"></p><div id="oneplot"></div></div>
+    <div class="panel scroll"><table><thead><tr><th>Ролик</th><th class="n">Просмотры</th><th class="n">К обычному</th><th class="n">Нажимают</th><th class="n">Досматривают</th><th>Что видно</th></tr></thead><tbody id="videos"></tbody></table></div>
+  </section>
+
+  <section id="link" class="app" style="padding:0;margin:0;max-width:none" hidden>
+    <div class="panel row"><div><h2>AdsPower подключён</h2><p class="small second">Найдено профилей: 5. Мираж берёт только название и номер профиля</p></div><button class="push">Обновить список</button></div>
+    <div class="panel scroll"><table><thead><tr><th>Профиль</th><th>Канал</th><th>Доступ к статистике</th><th></th></tr></thead><tbody>
+      <tr><td>10. NASA DE</td><td>Космос по-немецки</td><td><span class="tag good">Работает</span></td><td><button class="quiet">Отключить</button></td></tr>
+      <tr><td>7. Psychology</td><td>Психология DE</td><td><span class="tag good">Работает</span></td><td><button class="quiet">Отключить</button></td></tr>
+      <tr><td>8. NASA EN</td><td>Космос по-английски</td><td><span class="tag bad">Вход истёк</span></td><td><button>Войти снова</button></td></tr>
+      <tr><td>16. MAP</td><td>Карты и страны</td><td><span class="tag good">Работает</span></td><td><button class="quiet">Отключить</button></td></tr>
+      <tr><td>21. Новый</td><td class="muted">не выбран</td><td><span class="tag">Не подключён</span></td><td><button class="main">Подключить канал</button></td></tr></tbody></table></div>
+    <p class="second">«Подключить канал» открывает окно Google в этом профиле. Разрешение даёте вы сами, Мираж пароля не видит. После этого числа обновляются без открытия браузера.</p>
+  </section>
+</main>
+<script>
+const f=n=>Math.round(n).toLocaleString('ru-RU'),$=s=>document.querySelector(s);
+const wave=(base,grow,k)=>Array.from({length:28},(_,i)=>Math.round(base*(1+grow*i/27)*(1+.22*Math.sin(i*1.3+k)+.12*Math.sin(i*2.7+k))));
+const channels=[
+ {name:'Космос по-немецки',tag:'',v:wave(150,1.7,1),ctr:'4,2%',keep:'37,7%',time:'1:58',subs:14,all:112,best:[['×6,1',1735],['×2,1',1265],['×1,5',905]],hue:20},
+ {name:'Психология DE',tag:'<span class="tag warn">2 комментария ждут ответа</span>',v:wave(170,.9,3),ctr:'3,4%',keep:'33,2%',time:'1:38',subs:19,all:133,best:[['×5,2',1106],['×2,4',948],['×1,1',526]],hue:190},
+ {name:'Космос по-английски',tag:'<span class="tag bad">Вход истёк, числа от 19 декабря</span>',v:wave(120,.5,5),ctr:'3,9%',keep:'35,0%',time:'1:44',subs:9,all:87,best:[['×2,8',840],['×1,9',610],['×1,2',390]],hue:260},
+ {name:'Карты и страны',tag:'',v:wave(95,-.45,2),ctr:'2,6%',keep:'29,8%',time:'1:21',subs:6,all:54,best:[['×1,7',455],['×1,3',350],['×1,0',270]],hue:120}];
+let days=28;const sum=a=>a.reduce((x,y)=>x+y,0);
+const day=i=>{const d=new Date(2026,11,23);d.setDate(d.getDate()-i);return d.toLocaleDateString('ru-RU',{day:'numeric',month:'short'})};
+function plot(host,values,tall){
+  const w=600,h=tall?220:76,max=Math.max(...values)*1.08,x=i=>i*w/(values.length-1),y=v=>h-2-v/max*(h-6),line=values.map((v,i)=>`${x(i)},${y(v)}`).join(' ');
+  host.className='plot';host.innerHTML=`<svg class="line ${tall?'tall':''}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="Просмотры по дням, от ${f(Math.min(...values))} до ${f(Math.max(...values))}"><polygon points="0,${h} ${line} ${w},${h}" fill="#efba68" opacity=".1"/><polyline points="${line}" fill="none" stroke="#efba68" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><line y2="${h}" stroke="#adaaa4" vector-effect="non-scaling-stroke" visibility="hidden"/></svg><div class="tip" hidden></div><div class="dates"><span>${day(values.length-1)}</span><span>${day(0)}</span></div>`;
+  const svg=host.querySelector('svg'),tip=host.querySelector('.tip'),mark=host.querySelector('svg line');
+  svg.onpointermove=e=>{const r=svg.getBoundingClientRect(),i=Math.max(0,Math.min(values.length-1,Math.round((e.clientX-r.left)/r.width*(values.length-1))));mark.setAttribute('x1',x(i));mark.setAttribute('x2',x(i));mark.setAttribute('visibility','visible');tip.hidden=false;tip.textContent=`${day(values.length-1-i)}: ${f(values[i])}`;tip.style.left=Math.max(12,Math.min(88,i/(values.length-1)*100))+'%'};
+  svg.onpointerleave=()=>{tip.hidden=true;mark.setAttribute('visibility','hidden')};
+}
+const cover=h=>`<i class="cover" style="background:linear-gradient(120deg,hsl(${h} 45% 28%),hsl(${h+40} 55% 52%))"></i>`;
+function change(v){const half=Math.floor(v.length/2),d=Math.round(100*(sum(v.slice(-half))/sum(v.slice(0,half))-1));return `<span class="${d<0?'down':'up'}">${d<0?'▼':'▲'} ${Math.abs(d)}%</span> <span class="muted">к первой половине срока</span>`}
+function draw(){
+  const views=channels.map(c=>c.v.slice(-days)),total=sum(views.map(sum)),k=days/28;
+  $('#totals').innerHTML=`<div><span class="muted">Просмотры</span><b>${f(total)}</b><span class="small muted">все каналы вместе</span></div><div><span class="muted">Новые подписчики</span><b>+${f(sum(channels.map(c=>Math.round(c.subs*k))))}</b><span class="small muted">за ${days} дней</span></div><div><span class="muted">Быстрее всех растёт</span><b style="font-size:19px;line-height:1.4;padding:4px 0">Космос по-немецки</b></div><div><span class="muted">Лучший ролик</span><b style="font-size:19px;line-height:1.4;padding:4px 0">×6,1 к обычному</b><span class="small muted">Космос по-немецки</span></div>`;
+  $('#cards').innerHTML=channels.map((c,n)=>`<article class="card"><div class="row"><h3>${c.name}</h3>${c.tag}<button class="push quiet" data-go="one">Подробнее</button></div><div class="body"><div><p class="big">${f(sum(views[n]))}</p><p class="small">${change(views[n])}</p><div data-plot="${n}"></div></div><div class="best"><span class="small muted">Лучшие ролики</span>${c.best.map(([x,v],i)=>`<div>${cover(c.hue+i*25)}<span class="x ${parseFloat(x.slice(1).replace(',','.'))<1.5?'low':''}">${x}</span><span>${f(v)}</span></div>`).join('')}</div></div><div class="nums"><div><span>Нажимают</span><b>${c.ctr}</b></div><div><span>Досматривают</span><b>${c.keep}</b></div><div><span>Смотрят</span><b>${c.time}</b></div><div><span>Подписчики</span><b>${c.all} <small class="up">+${Math.round(c.subs*k)}</small></b></div></div></article>`).join('');
+  document.querySelectorAll('[data-plot]').forEach(e=>plot(e,views[e.dataset.plot]));
+}
+draw();$('#onebig').textContent=f(sum(channels[0].v));
+$('#videos').innerHTML=[['Самая одинокая планета','1 735','×6,1','5,8%','44%','<span class="tag good">Выстрелил</span>',20],['Что внутри Юпитера','1 265','×2,1','4,4%','39%','<span class="tag good">Выше обычного</span>',45],['Звук на Марсе','905','×1,5','4,1%','36%','<span class="tag">Обычный</span>',70],['Почему Луна уходит','212','×0,4','1,8%','38%','<span class="tag warn">Слабая обложка</span>',200],['Край Солнечной системы','188','×0,3','4,0%','17%','<span class="tag warn">Уходят в начале</span>',230]].map(r=>`<tr><td><span class="row" style="flex-wrap:nowrap">${cover(r[6])}${r[0]}</span></td>${r.slice(1,5).map(v=>`<td class="n">${v}</td>`).join('')}<td>${r[5]}</td></tr>`).join('');
+document.onclick=e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.d){days=+b.dataset.d;document.querySelectorAll('#days button').forEach(x=>x.setAttribute('aria-pressed',x===b));draw()}
+  if(b.dataset.go){for(const id of['all','one','link'])$('#'+id).hidden=id!==b.dataset.go;document.querySelectorAll('#tabs button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.go===b.dataset.go));if(b.dataset.go==='one')plot($('#oneplot'),channels[0].v,true)}};
+</script>
+</body>
+</html>

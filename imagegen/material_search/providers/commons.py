@@ -59,6 +59,11 @@ def is_allowed_commons_url(url: str) -> bool:
     except Exception:
         return False
 
+BUSY_PAUSE = 1.5
+BUSY_REST = 90      # after a refusal the other queries of the job do not wait in the same queue again
+BUSY_TEXT = "Поиск Wikimedia Commons сейчас перегружен, попробуйте через несколько минут."
+
+
 class SafeCommonsRedirectHandler(urllib.request.HTTPRedirectHandler):
     """Enforces that redirects stay strictly within allowed HTTPS Wikimedia domains."""
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -88,6 +93,8 @@ class CommonsImageTooLarge(DomainError):
 
 
 class WikimediaCommonsProvider(MaterialSearchProvider):
+    busy_until = 0.
+
     def capabilities(self) -> Dict[str, Any]:
         return {
             "provider_id": "commons",
@@ -154,6 +161,9 @@ class WikimediaCommonsProvider(MaterialSearchProvider):
                 except Exception:
                     pass
 
+        if time.monotonic() < self.busy_until:
+            raise DomainError(BUSY_TEXT, 503)
+
         # 2. Build Wikimedia Commons Action API request
         # generator=search searches page titles and text in File namespace (6)
         offset = (page - 1) * per_page
@@ -181,9 +191,19 @@ class WikimediaCommonsProvider(MaterialSearchProvider):
         opener = urllib.request.build_opener(SafeCommonsRedirectHandler())
 
         try:
-            with opener.open(req, timeout=15.0) as resp:
-                raw_bytes = resp.read()
-                data = json.loads(raw_bytes.decode("utf-8"))
+            for attempt in range(4):
+                with opener.open(req, timeout=15.0) as resp:
+                    raw_bytes = resp.read()
+                    data = json.loads(raw_bytes.decode("utf-8"))
+                # A busy search answers 200 with an error: this is not "nothing found" and must not get into the cache.
+                if not data.get("error"):
+                    break
+                if attempt == 3 or (cancellation or threading.Event()).wait(BUSY_PAUSE * (attempt + 1)):
+                    if attempt == 3:
+                        self.busy_until = time.monotonic() + BUSY_REST
+                    raise DomainError(BUSY_TEXT, 503)
+        except DomainError:
+            raise
         except urllib.error.HTTPError as err:
             if err.code == 429:
                 reset_sec = int(err.headers.get("Retry-After", 60)) if hasattr(err, "headers") else 60

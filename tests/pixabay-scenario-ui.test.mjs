@@ -103,7 +103,7 @@ test('Find materials presents candidates before adding an explicitly selected va
   let revision=3;
   const toolbar=document.createElement('div');
   document.body.append(toolbar);
-  const plan={options:{auto_scenario:true,review_candidates:true,voice_segments:['seg_1','seg_2']},requirements:[
+  const plan={plan_id:'plan',options:{auto_scenario:true,ai_stock:true,review_candidates:true,voice_segments:['seg_1','seg_2']},requirements:[
    {id:'r1',segment_key:'seg_1',start_ms:1000,end_ms:5000,quote:'Первая фраза'},
    {id:'r2',segment_key:'seg_2',start_ms:6000,end_ms:10000,quote:'Вторая фраза'}
   ]};
@@ -118,6 +118,7 @@ test('Find materials presents candidates before adding an explicitly selected va
     window.events.push({path,body});
     if(path.endsWith('/providers'))return {providers:[]};
     if(path.endsWith('/auto'))return body?{plan,job}:{job:null,plan:null};
+    if(path.endsWith('/shot-list'))return {places:body.everything?2:1,text:'1. 0:06–0:10'};
     if(path.endsWith('/jobs/job'))return job;
     if(path.endsWith('/candidates'))return {candidates:[
       {id:'archive',requirement_id:'r1',rank_score:.9,candidate:{provider:'commons',title:'Архив'}},
@@ -134,6 +135,10 @@ test('Find materials presents candidates before adding an explicitly selected va
  await page.getByRole('button',{name:'Найти материалы',exact:true}).click();
  await page.getByText('Стоковый футаж',{exact:true}).waitFor();
  await page.getByText('Архив',{exact:true}).waitFor();
+ await page.getByText('Список для Envato',{exact:true}).click();
+ await page.getByText(/Мест в списке: 1/).waitFor();
+ assert.equal(await page.getByLabel('Список материалов для Envato').inputValue(),'1. 0:06–0:10');
+ await page.getByLabel(/где кадр уже нашёлся/).check();await page.getByText(/Мест в списке: 2/).waitFor();
  const before=await page.evaluate(()=>window.events);
  assert.ok(before.findIndex(e=>e.path==='fit')<before.findIndex(e=>e.path.endsWith('/auto')&&e.body?.review_candidates));
  assert.equal(before.some(e=>e.path.endsWith('/apply')),false);

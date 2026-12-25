@@ -46,6 +46,15 @@ def opacity(c, time_ms):
     return 1
 
 
+def audio_share(c, time_ms):
+    """Sound of the clip itself: every join with both pictures on screen is a crossfade for the ear."""
+    from .montage_motion import OVERLAPPING
+    local = time_ms - c['start_ms']
+    if c.get('in_kind') in OVERLAPPING and c['in_ms'] and local < c['in_ms']:
+        return max(0, local / c['in_ms'])
+    return opacity(c, time_ms)
+
+
 def white_fade(c,time_ms):
     local=time_ms-c['start_ms']
     if c.get('in_kind')=='white' and c['in_ms'] and local<c['in_ms']/2:
@@ -188,6 +197,8 @@ def _render(service, document, output, progress, cancelled, size):
     from .gpu_pixels import cuda
     from .montage_effects import cut_pulse, normalize_effects
     from .montage_layers import card_alpha
+    from .montage_motion import OVERLAPPING, apply_motion, camera, held_time, join, ramped, resolve_accents
+    from .montage_sounds import Ducker, SoundMixer, events, voice_spans
     timeline = normalize(document)
     effects = {key: value for key, value in normalize_effects(document.get('visual_effects') or {}).items() if value}
     device = cuda() if effects and not on_cpu else None
@@ -195,15 +206,32 @@ def _render(service, document, output, progress, cancelled, size):
     if document.get('titles') or any(c.get('documentary_title') for c in timeline['clips']):
         from .montage_titles import TitleOverlay
         title_overlay = TitleOverlay(document.get('titles',[]), timeline, size)
+    accents = resolve_accents(document.get('accents'), timeline)
+    graphics = None
+    if document.get('infographics'):
+        from .montage_infographics import GraphicOverlay
+        graphics = GraphicOverlay(document['infographics'], timeline, size,
+                                  lambda asset: service.root / service.asset(asset)['path'])
+    captions = None
+    if document.get('captions'):
+        from .montage_captions import CaptionOverlay
+        captions = CaptionOverlay(document, timeline, size, title_overlay)
+    cues = events(document, timeline, accents, graphics.items if graphics else ())
     duration = timeline['duration_ms']
     frames = math.ceil(duration*24/1000)
     videos, audios = {}, {}
-    use_audio = document.get('source_audio') or any(a.get('enabled',True) for a in document['audio_tracks'])
+    use_audio = document.get('source_audio') or any(a.get('enabled',True) for a in document['audio_tracks']) or bool(cues)
     paths = {}
     def path(aid):
         if aid not in paths:
             paths[aid] = service.root/service.asset(aid)['path']
         return paths[aid]
+    mixer = SoundMixer(cues)
+    ducker = None
+    speech = next((a for a in timeline['audio_tracks'] if a['role'] == 'voice' and a.get('enabled', True)), None)
+    if (document.get('music_ducking') and speech
+            and any(a['role'] == 'music' and a.get('enabled', True) for a in timeline['audio_tracks'])):
+        ducker = Ducker(voice_spans(path(speech['asset_id'])), speech, document['music_ducking'])
     try:
         from .export_fast import Fast, Sink
         fast = Fast()
@@ -251,7 +279,8 @@ def _render(service, document, output, progress, cancelled, size):
                 canvas = black
                 for c in visible:
                     cid=c['edit_clip_id']
-                    seconds=((time_ms-c['start_ms']) if c.get('science_atlas') else c['trim_in_ms']+(time_ms-c['start_ms'])*c.get('playback_rate',1))/1000
+                    clip_ms=held_time(accents,c,time_ms)
+                    seconds=((time_ms-c['start_ms']) if c.get('science_atlas') else c['trim_in_ms']+ramped(c,clip_ms-c['start_ms'])*c.get('playback_rate',1))/1000
                     if cid not in videos:
                         if c.get('media_type')=='image':
                             if c.get('overlay_mode') == 'card':
@@ -295,11 +324,18 @@ def _render(service, document, output, progress, cancelled, size):
                         from .gpu_pixels import cuda
                         if not on_cpu and isinstance(image,cuda().ndarray):image=Image.fromarray(cuda().asnumpy(image))
                         image=illustrative_label(image.copy())
+                    moving = join(c, time_ms)
                     alpha = opacity(c, time_ms)
-                    if alpha >= 1:
+                    if moving and canvas is not black:
+                        canvas = apply_motion(canvas, image, kind=moving[0], progress=moving[1], index=index)
+                    elif alpha >= 1:
                         canvas = image
                     elif alpha > 0:
                         canvas = gpu_blend(canvas, image, alpha)
+                if active and accents:
+                    zoom, move_x, move_y, flash = camera(accents, time_ms)
+                    if zoom != 1 or move_x or move_y or flash:
+                        canvas = apply_motion(canvas, zoom=zoom, move_x=move_x, move_y=move_y, flash=flash)
                 if active and effects:
                     cuts = [clip['start_ms'] for clip in active]
                     if next_clip < len(clips):
@@ -307,8 +343,12 @@ def _render(service, document, output, progress, cancelled, size):
                     if device is not None and not isinstance(canvas, device.ndarray):
                         canvas = device.asarray(np.asarray(canvas))
                     canvas = apply_effects(canvas, effects, index, cut_pulse(time_ms, *cuts))
+                if graphics:
+                    canvas = graphics.paint(canvas, time_ms)
                 if title_overlay:
                     canvas = title_overlay.paint(canvas, time_ms)
+                if captions:
+                    canvas = captions.paint(canvas, time_ms)
                 frame=fast.frame(canvas,gpu_video_frame)
                 frame.pts=index
                 frame.time_base=Fraction(1,24)
@@ -344,13 +384,16 @@ def _render(service, document, output, progress, cancelled, size):
                         if fade_out:
                             gain*=np.minimum(1,(length-local)/fade_out)
                         if clip:
-                            gain*=np.array([opacity(clip,t) for t in clock[lo:hi]],dtype=np.float32)
-                            if clip['out_kind']=='dissolve' and clip['out_ms']:
+                            gain*=np.array([audio_share(clip,t) for t in clock[lo:hi]],dtype=np.float32)
+                            if clip['out_kind'] in OVERLAPPING and clip['out_ms']:
                                 gain*=np.minimum(1,(clip['end_ms']-clock[lo:hi])/clip['out_ms'])
+                        if ducker and key == 'music':
+                            gain*=np.linspace(ducker.gain(clock[lo]),ducker.gain(clock[hi-1]),hi-lo,dtype=np.float32)
                         samples[:,lo:hi]+=audios[key].read(seconds,hi-lo)*gain
                     for key in list(audios):
                         if key not in audio_ids:
                             audios.pop(key).close()
+                    mixer.add(samples,sample_start)
                     np.clip(samples,-1,1,out=samples)
                     af=av.AudioFrame.from_ndarray(samples,format='fltp',layout='stereo')
                     af.sample_rate=RATE

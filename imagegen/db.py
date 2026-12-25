@@ -299,6 +299,34 @@ CREATE TABLE IF NOT EXISTS niche_results(
  job_id TEXT PRIMARY KEY REFERENCES niche_jobs(id) ON DELETE CASCADE, sheets_json TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS niche_channel_days(
  channel_id TEXT NOT NULL, day TEXT NOT NULL, subs INTEGER, views INTEGER, PRIMARY KEY(channel_id,day));
+CREATE TABLE IF NOT EXISTS niche_channels(
+ channel_id TEXT PRIMARY KEY, language TEXT NOT NULL, row_json TEXT NOT NULL,
+ format TEXT NOT NULL DEFAULT '', theme TEXT NOT NULL DEFAULT '', about TEXT NOT NULL DEFAULT '', covers_json TEXT,
+ found_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS niche_seeds(
+ format TEXT NOT NULL, theme TEXT NOT NULL, language TEXT NOT NULL, queries_json TEXT NOT NULL, created_at TEXT NOT NULL,
+ PRIMARY KEY(format,theme,language));
+CREATE TABLE IF NOT EXISTS niche_markets(
+ channel_id TEXT NOT NULL, language TEXT NOT NULL, result_json TEXT NOT NULL, checked_at TEXT NOT NULL,
+ PRIMARY KEY(channel_id,language));
+CREATE TABLE IF NOT EXISTS niche_subjects(
+ id TEXT PRIMARY KEY, language TEXT NOT NULL, info_json TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS my_channel_keys(
+ name TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS my_channels(
+ channel_id TEXT PRIMARY KEY, title TEXT NOT NULL, profile_json TEXT NOT NULL, state TEXT NOT NULL,
+ message TEXT NOT NULL, info_json TEXT NOT NULL, updated_at TEXT);
+CREATE TABLE IF NOT EXISTS my_plans(
+ id TEXT PRIMARY KEY, plan_json TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS my_channel_uploads(
+ channel_id TEXT PRIMARY KEY, videos_json TEXT NOT NULL, checked_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS my_channel_reach(
+ channel_id TEXT NOT NULL, day TEXT NOT NULL, video_id TEXT NOT NULL, impressions INTEGER NOT NULL, ctr REAL NOT NULL,
+ made TEXT NOT NULL, PRIMARY KEY(channel_id,day,video_id));
+CREATE TABLE IF NOT EXISTS niche_levels(
+ language TEXT PRIMARY KEY, level INTEGER NOT NULL, measured_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS style_studies(
+ channel_id TEXT PRIMARY KEY, study_json TEXT NOT NULL, made_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS niche_watch(
  channel_id TEXT PRIMARY KEY, added_at TEXT NOT NULL, updated_at TEXT NOT NULL, row_json TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS voice_selection(
@@ -348,6 +376,7 @@ CREATE TABLE IF NOT EXISTS channel_profile_versions(
  color_palette TEXT NOT NULL DEFAULT '', line_style TEXT NOT NULL DEFAULT '',
  background_style TEXT NOT NULL DEFAULT '', aspect_ratio TEXT NOT NULL DEFAULT '16:9',
  animation_rules TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL,
+ story_rules TEXT NOT NULL DEFAULT '', techniques TEXT NOT NULL DEFAULT '[]',
  UNIQUE(channel_id, version_number));
 CREATE INDEX IF NOT EXISTS idx_channel_versions_channel ON channel_profile_versions(channel_id);
 CREATE TABLE IF NOT EXISTS channel_characters(
@@ -461,6 +490,10 @@ class Database:
                 file_path TEXT NOT NULL, content_hash TEXT NOT NULL, sort_order INTEGER NOT NULL DEFAULT 0,
                 is_primary INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)""")
             connection.execute("CREATE INDEX IF NOT EXISTS idx_channel_ref_assets_channel ON channel_reference_assets(channel_id, character_id)")
+            versions = {row[1] for row in connection.execute('PRAGMA table_info(channel_profile_versions)')}
+            for name, default in (('story_rules', ''), ('techniques', '[]')):
+                if name not in versions:
+                    connection.execute(f"ALTER TABLE channel_profile_versions ADD COLUMN {name} TEXT NOT NULL DEFAULT '{default}'")
             columns = {row[1] for row in connection.execute('PRAGMA table_info(projects)')}
             if 'mode' not in columns:
                 connection.execute("ALTER TABLE projects ADD COLUMN mode TEXT NOT NULL DEFAULT 'characters'")

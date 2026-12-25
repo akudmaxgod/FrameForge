@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Макет: поиск каналов и разбор стиля</title>
+<style>
+:root{--base:#161617;--panel:#1e1e20;--control:#272729;--line:#3a3a3c;--text:#efeeea;--second:#c6c3bd;--muted:#adaaa4;--amber:#efba68;--amber-bg:#352c22;--good:#9fd3a4;--good-bg:#22302a;--bad:#f1a29e;--bad-bg:#3a2427;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--base);color:var(--text);font:15px/1.45 "Segoe UI",system-ui,sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{background:var(--control);border:1px solid var(--line);border-radius:7px;padding:7px 13px;cursor:pointer}
+button:hover{border-color:#66655f}
+:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.main{background:var(--amber);border-color:var(--amber);color:#1b1509;font-weight:600}
+.link{background:none;border:0;padding:0;color:var(--second);text-decoration:underline;text-underline-offset:3px}
+h1{font-size:22px;margin:0}h2{font-size:17px;margin:0 0 4px}h3{font-size:15px;margin:0}
+p{margin:0}.muted{color:var(--muted)}.small{font-size:13px}
+.note{background:var(--amber-bg);color:var(--second);padding:7px 20px;font-size:13px}
+.app{max-width:1440px;margin:auto;padding:18px 20px 60px}
+.head{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;margin-bottom:14px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tabs button[aria-pressed=true]{background:var(--amber-bg);border-color:var(--amber);color:var(--amber)}
+.job{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin-left:auto;font-size:13px;color:var(--second)}
+.bar{width:110px;height:5px;border-radius:3px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;width:38%;background:var(--amber)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px}
+.chips{display:flex;flex-wrap:wrap;gap:7px}
+.chip{padding:5px 12px;border-radius:99px;font-size:14px}
+.chip[aria-pressed=true]{background:var(--amber-bg);border-color:var(--amber);color:var(--amber)}
+.tag{display:inline-block;padding:1px 8px;border-radius:5px;background:var(--control);font-size:12.5px;color:var(--second)}
+.tag.good{background:var(--good-bg);color:var(--good)}.tag.warn{background:var(--amber-bg);color:var(--amber)}.tag.bad{background:var(--bad-bg);color:var(--bad)}
+[hidden]{display:none!important}
+/* поиск */
+.form{display:grid;gap:20px;max-width:900px;margin:auto}
+.choice{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.choice button{text-align:left;padding:13px 15px}.choice button[aria-pressed=true]{border-color:var(--amber);background:var(--amber-bg)}
+.choice b{display:block;margin-bottom:2px}
+.field{display:grid;gap:8px}
+.go{display:flex;flex-wrap:wrap;gap:14px;align-items:center;border-top:1px solid var(--line);padding-top:16px}
+.text{width:100%;background:var(--control);border:1px solid var(--line);border-radius:7px;padding:9px 12px}
+/* каналы */
+.lay{display:grid;grid-template-columns:230px minmax(0,1fr);gap:18px;align-items:start}
+.filters{display:grid;gap:16px;position:sticky;top:12px}
+.filters label{display:flex;gap:8px;align-items:center;padding:2px 0}.filters label span:last-child{margin-left:auto;color:var(--muted);font-size:13px}
+input[type=checkbox]{accent-color:var(--amber);width:16px;height:16px;margin:0}
+.top{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-bottom:12px}
+select{background:var(--control);border:1px solid var(--line);border-radius:7px;padding:7px 10px}
+.group{margin:20px 0 10px;display:flex;gap:10px;align-items:baseline}.group:first-child{margin-top:0}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(285px,1fr));gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
+.pic{position:relative;aspect-ratio:16/9;background:#000}.pic svg{width:100%;height:100%;display:block}
+.pic .views{position:absolute;left:8px;bottom:8px;background:#000c;border-radius:5px;padding:2px 8px;font-size:13px}
+.star{position:absolute;right:8px;top:8px;background:#000b;border-color:#0000;font-size:18px;line-height:1;width:38px;height:38px;padding:0}
+.star[aria-pressed=true]{color:var(--amber);border-color:var(--amber)}
+.body{padding:12px 13px 13px;display:grid;gap:9px;flex:1;align-content:start}
+.nums{display:grid;grid-template-columns:repeat(3,1fr);gap:4px 8px}.nums b{display:block;font-size:16px}.nums span{font-size:12.5px;color:var(--muted)}
+.why{border-top:1px solid var(--line);padding-top:8px;color:var(--second);font-size:13.5px}
+/* отобранные */
+.pick{display:grid;grid-template-columns:230px minmax(0,1fr);gap:18px;align-items:start}
+.list{display:grid;gap:7px}.list button{text-align:left}.list button[aria-pressed=true]{border-color:var(--amber);background:var(--amber-bg)}
+.list small{display:block;color:var(--muted)}
+.steps{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0}
+.steps button{display:flex;gap:8px;align-items:center}.steps button[aria-pressed=true]{border-color:var(--amber);color:var(--amber);background:var(--amber-bg)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:640px}
+th{font-weight:500;color:var(--muted);text-align:left;font-size:13px}th,td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+tr.open td{border-bottom-color:transparent}tr.more td{background:#19191b;color:var(--second);font-size:14px}
+/* стиль */
+.study{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(280px,1fr);gap:16px}
+.screen{border-radius:9px;overflow:hidden;border:1px solid var(--line)}.screen svg{display:block;width:100%}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:9px}
+.film{display:flex;height:34px;gap:1px;margin-top:10px;border-radius:6px;overflow:hidden}
+.film button{border:0;border-radius:0;padding:0;flex:1;min-width:2px;opacity:.38}.film button.on{opacity:1}
+.info{display:grid;gap:11px;align-content:start}
+.keep{display:flex;gap:8px}
+.keep button{flex:1}.keep .yes[aria-pressed=true]{background:var(--good-bg);border-color:var(--good);color:var(--good)}.keep .no[aria-pressed=true]{background:var(--bad-bg);border-color:var(--bad);color:var(--bad)}
+.layers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:18px}
+.layer{display:grid;gap:7px;align-content:start}
+.tech{display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px;text-align:left}
+.tech svg{width:72px;border-radius:4px;display:block}.tech[aria-pressed=true]{border-color:var(--amber);background:var(--amber-bg)}
+.tech.off{opacity:.5}.tech small{display:block;color:var(--muted)}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--line)}.dot.yes{background:var(--good)}.dot.no{background:var(--bad)}
+.foot{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.rows{display:grid;gap:10px;margin-top:12px}.rows>div{display:grid;grid-template-columns:170px minmax(0,1fr);gap:12px;border-bottom:1px solid var(--line);padding-bottom:10px}
+@media(max-width:900px){.lay,.pick,.study,.layers,.pair{grid-template-columns:minmax(0,1fr)}.filters{position:static}.job{margin-left:0}.choice{grid-template-columns:1fr}.rows>div{grid-template-columns:1fr;gap:3px}}
+</style>
+</head>
+<body>
+<p class="note">Макет для обсуждения. Каналы и числа выдуманы, картинки нарисованы. Кнопки переключают экраны, но ничего не ищут.</p>
+<div class="app">
+  <header class="head">
+    <h1>Поиск каналов</h1>
+    <nav class="tabs" id="tabs" aria-label="Разделы"></nav>
+    <div class="job" id="job"><span>Рынки · «Город сверху» · немецкий, 3 из 8</span><span class="bar"><i></i></span><button class="link" id="stop">Остановить</button></div>
+  </header>
+  <main id="view"></main>
+</div>
+<script>
+const $=(s,r=document)=>r.querySelector(s), view=$('#view');
+const fmt=n=>n>=1e6?(n/1e6).toFixed(1).replace('.',',')+' млн':n>=1e3?Math.round(n/1e3)+' тыс.':String(n);
+/* нарисованные кадры вместо чужих картинок */
+const art={
+ map:'<rect width="320" height="180" fill="#d8dfc9"/><path d="M0 120Q90 70 160 110T320 60V180H0Z" fill="#8fb07a"/><path d="M0 60Q120 90 170 60T320 110" stroke="#5a91c9" stroke-width="12" fill="none"/><g fill="#c4553f"><rect x="120" y="72" width="16" height="13"/><rect x="150" y="80" width="20" height="16"/><rect x="185" y="66" width="13" height="12"/><rect x="138" y="100" width="22" height="15"/></g>',
+ dark:'<rect width="320" height="180" fill="#101a24"/><path d="M60 30L190 22 262 70 230 140 120 158 52 104Z" fill="#24506b" stroke="#6ec3e8" stroke-width="2"/><path d="M90 45L150 90 210 60M150 90L165 150" stroke="#8fe0ff" stroke-width="3" fill="none"/><circle cx="165" cy="150" r="7" fill="#ffd56b"/>',
+ real:'<rect width="320" height="180" fill="#90b4c9"/><path d="M0 95L70 55 130 90 200 45 320 100V180H0Z" fill="#5d7c5b"/><path d="M130 180L155 95H170L215 180Z" fill="#87867f"/><g fill="#cfc4b1"><rect x="40" y="105" width="40" height="28"/><rect x="230" y="110" width="52" height="32"/></g>',
+ text:'<rect width="320" height="180" fill="#fbfaf5"/><text x="160" y="104" text-anchor="middle" font-size="46" font-weight="700" fill="#1b1b1b" font-family="Segoe UI">1980</text>',
+ icon:'<rect width="320" height="180" fill="#fbfaf5"/><g fill="none" stroke-width="7"><path d="M55 100V68L78 48 101 68V100Z" stroke="#b9783d"/><circle cx="160" cy="75" r="25" stroke="#4b82b8"/><rect x="218" y="50" width="48" height="50" stroke="#6c9a59"/></g><g stroke="#ce3a32" stroke-width="8"><path d="M50 45L106 105M106 45L50 105"/></g><g fill="#333" font-size="15" text-anchor="middle" font-family="Segoe UI"><text x="78" y="133">дома</text><text x="160" y="133">школа</text><text x="242" y="133">рынок</text></g>',
+ chart:'<rect width="320" height="180" fill="#fbfaf5"/><g fill="#cf4238"><rect x="70" y="42" width="200" height="22"/><rect x="70" y="78" width="165" height="22"/></g><rect x="70" y="114" width="110" height="22" fill="#e79c37"/><g fill="#333" font-size="14" font-family="Segoe UI"><text x="22" y="58">42 млн</text><text x="22" y="94">40 млн</text><text x="22" y="130">33 млн</text></g>',
+ pyr:'<rect width="320" height="180" fill="#fbfaf5"/><path d="M160 18L250 165H70Z" fill="#7da25d"/><path d="M160 18L219 115H101Z" fill="#e3b14b"/><path d="M160 18L190 67H130Z" fill="#c74c3b"/>',
+ face:'<rect width="320" height="180" fill="#bb8f57"/><circle cx="160" cy="75" r="36" fill="#ecc7a0"/><path d="M95 180Q100 115 160 115T225 180Z" fill="#354e6e"/><path d="M124 66Q160 22 196 66 176 54 124 66Z" fill="#33241a"/>',
+ stick:'<rect width="320" height="180" fill="#f7f5ee"/><g stroke="#1b1b1b" stroke-width="5" fill="none"><circle cx="115" cy="62" r="17"/><path d="M115 79V122M115 92L90 108M115 92L143 82M115 122L96 155M115 122L134 155"/><circle cx="215" cy="66" r="15"/><path d="M215 81V122M215 93L190 88M215 93L238 110M215 122L199 154M215 122L232 154"/></g>',
+ vs:'<rect width="160" height="180" fill="#34506a"/><rect x="160" width="160" height="180" fill="#8a4a35"/><rect x="60" y="95" width="42" height="55" fill="#d9d4c5"/><rect x="205" y="35" width="72" height="115" fill="#e6cda6"/><text x="160" y="100" text-anchor="middle" fill="#fff" font-size="30" font-weight="700" font-family="Segoe UI">?</text>'};
+const pic=(k,over='')=>`<svg viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${art[k]}${over}</svg>`;
+const label='<rect x="10" y="10" width="92" height="25" rx="3" fill="#fff"/><text x="56" y="28" text-anchor="middle" font-size="15" fill="#111" font-family="Segoe UI">ИНДИЯ</text>';
+const strip='<rect width="320" height="16" fill="#eee"/><rect width="140" height="16" fill="#79a35e"/>';
+const zoom='<rect x="95" y="50" width="130" height="75" fill="none" stroke="#fff" stroke-width="4" stroke-dasharray="9 6"/>';
+
+let tab='search',step='markets',mode='wide',tech='town',only=true;
+const picked=new Set(['city','stick']);
+const channels=[
+ {id:'city',name:'Город сверху',k:'map',f:'Объяснения на схемах',lang:'английский',about:'Почему города устроены именно так',views:2.4e6,subs:8200,med:91e3,n:14,first:'48 дней назад',best:1.1e6,days:48,steady:true,ai:true},
+ {id:'route',name:'Линия на карте',k:'dark',f:'Объяснения на схемах',lang:'немецкий',about:'Реки, границы и дороги на тёмной карте',views:9.6e5,subs:4100,med:38e3,n:19,first:'71 день назад',best:4.2e5,days:71,steady:true,ai:false},
+ {id:'stick',name:'Палочные истории',k:'stick',f:'Нарисованные человечки',lang:'испанский',about:'Бытовые истории с одним и тем же героем',views:3.1e6,subs:9700,med:140e3,n:22,first:'55 дней назад',best:8.8e5,days:55,steady:true,ai:true},
+ {id:'size',name:'Что больше',k:'vs',f:'Сравнения',lang:'русский',about:'Размеры и цены рядом друг с другом',views:1.5e6,subs:3300,med:12e3,n:11,first:'29 дней назад',best:1.3e6,days:29,steady:false,ai:true},
+ {id:'face',name:'Чужая жизнь',k:'face',f:'Драматичные истории',lang:'польский',about:'Семейные истории с картинками от ИИ',views:6.7e5,subs:5900,med:27e3,n:31,first:'80 дней назад',best:1.9e5,days:80,steady:true,ai:true},
+];
+const flt={subs:10000,lang:'',steady:false,sort:'views',grouped:''};
+const tabs=[['search','Найти'],['channels','Каналы'],['picked','Отобранные'],['reports','Прошлые поиски']];
+function drawTabs(){
+ $('#tabs').innerHTML=tabs.map(([id,t])=>`<button data-tab="${id}" aria-pressed="${tab===id}">${t}${id==='picked'?' '+picked.size:id==='channels'?' '+channels.length:''}</button>`).join('');
+}
+const chips=(name,items,on)=>`<div class="chips" role="group" aria-label="${name}">${items.map(x=>`<button class="chip" data-chip aria-pressed="${on.includes(x)}">${x}</button>`).join('')}</div>`;
+const screens={
+ search:()=>`<section class="panel form">
+  <div class="choice"><button data-mode="wide" aria-pressed="${mode==='wide'}"><b>Не знаю, что снимать</b><span class="muted">Мираж сам обойдёт форматы и темы</span></button>
+  <button data-mode="topic" aria-pressed="${mode==='topic'}"><b>У меня есть тема</b><span class="muted">Ищем по вашим запросам, как сейчас</span></button></div>
+  ${mode==='topic'?`<div class="field"><h3>Темы, по одной в строке</h3><textarea class="text" rows="3">загадки древних цивилизаций</textarea><div><button>Подобрать запросы</button></div></div>`:
+  `<div class="field"><h3>Как сделаны ролики</h3>${chips('Форматы',['Объяснения на схемах','Нарисованные человечки','Сравнения','Топы и факты','Драматичные истории','Карты','3D-анимация','Мемы','Детское'],['Объяснения на схемах','Сравнения'])}</div>
+  <div class="field"><h3>О чём</h3>${chips('Темы',['Любые','История','Города','Наука','Психология','Преступления','Деньги','Здоровье','Животные','Мистика'],['Любые'])}</div>`}
+  <div class="field"><h3>На каких языках</h3>${chips('Языки',['Русский','Английский','Немецкий','Испанский','Польский','Турецкий','Французский','Итальянский','Португальский','ещё 12'],['Английский','Немецкий'])}</div>
+  <div class="field"><h3>Какой канал считать находкой</h3>
+   <p>Первый ролик не старше <select aria-label="Возраст канала"><option>3 месяцев</option><option>1 месяца</option><option>6 месяцев</option></select>, подписчиков до <select aria-label="Подписчиков до"><option>10 тыс.</option><option>5 тыс.</option><option>50 тыс.</option></select>, хотя бы один ролик от <select aria-label="Просмотров от"><option>100 тыс.</option><option>10 тыс.</option><option>1 млн</option></select> просмотров</p>
+   <label><input type="checkbox" checked> Без ведущего в кадре</label></div>
+  <div class="go"><button class="main" data-go="channels">Искать</button><span class="muted">2 формата × 2 языка, около 4 минут, ИИ не дороже $0,02</span></div></section>`,
+ channels:()=>{
+  const rows=channels.filter(c=>c.subs<=flt.subs&&(!flt.lang||c.lang===flt.lang)&&(!flt.steady||c.steady)).sort((a,b)=>flt.sort==='new'?a.days-b.days:flt.sort==='subs'?a.subs-b.subs:b[flt.sort]-a[flt.sort]);
+  const groups=flt.grouped?[...new Set(rows.map(c=>c.f))]:[''];
+  const langs=[...new Set(channels.map(c=>c.lang))];
+  return `<div class="lay"><aside class="filters panel">
+   <div class="field"><h3>Подписчиков до</h3><select data-f="subs" aria-label="Подписчиков до">${[5000,10000].map(v=>`<option value="${v}" ${flt.subs==v?'selected':''}>${fmt(v)}</option>`).join('')}</select></div>
+   <div class="field"><h3>Просмотры</h3><label><input type="checkbox" data-f="steady" ${flt.steady?'checked':''}><span>Не один случайный хит</span><span>${channels.filter(c=>c.steady).length}</span></label></div>
+   <div class="field"><h3>Язык</h3><select data-f="lang" aria-label="Язык"><option value="">Все языки</option>${langs.map(l=>`<option ${flt.lang===l?'selected':''}>${l}</option>`).join('')}</select></div>
+   <button class="link" data-reset>Сбросить</button></aside>
+   <section><div class="top"><span>Показано ${rows.length} из ${channels.length}</span><label>Сначала <select data-f="sort" aria-label="Порядок">${[['views','больше просмотров'],['med','сильнее обычный ролик'],['new','новые каналы'],['subs','меньше подписчиков']].map(([v,t])=>`<option value="${v}" ${flt.sort===v?'selected':''}>${t}</option>`).join('')}</select></label><label>Показать <select data-f="grouped" aria-label="Вид списка"><option value="">общим списком</option><option value="1" ${flt.grouped?'selected':''}>по форматам</option></select></label></div>
+   ${rows.length?groups.map(g=>{const own=rows.filter(c=>!g||c.f===g);return `${g?`<div class="group"><h2>${g}</h2><span class="muted">${own.length}</span></div>`:''}<div class="cards">${own.map(card).join('')}</div>`}).join(''):'<p class="panel">Под эти условия ничего не подошло. Поднимите предел подписчиков или выберите все языки.</p>'}</section></div>`;},
+ picked:()=>{const c=channels.find(x=>x.id==='city');
+  return `<div class="pick"><aside class="list">${channels.filter(x=>picked.has(x.id)).map(x=>`<button aria-pressed="${x.id==='city'}">${x.name}<small>${x.id==='city'?'рынки проверяются, 3 из 8':'ещё не проверен'}</small></button>`).join('')||'<p class="muted">Отметьте канал звёздочкой, и он появится здесь.</p>'}</aside>
+  <section class="panel"><h2>${c.name}</h2><p class="muted">${c.about}. ${c.f}, ${c.lang}. ${fmt(c.subs)} подписчиков, обычный ролик ${fmt(c.med)} просмотров.</p>
+  <nav class="steps" aria-label="Шаги">${[['markets','1. Где это сработает'],['style','2. Как это сделано'],['profile','3. Мой профиль']].map(([id,t])=>`<button data-step="${id}" aria-pressed="${step===id}">${t}</button>`).join('')}</nav>${steps[step]()}</section></div>`;},
+ reports:()=>`<section class="panel"><h2>Прошлые поиски</h2><div class="rows"><div><span class="muted">24 декабря, 14:10</span><p>Объяснения на схемах, сравнения. Английский, немецкий. Найдено 5 каналов. <button class="link" data-go="channels">Открыть</button></p></div><div><span class="muted">23 декабря, 19:42</span><p>«загадки древних цивилизаций», русский. 20 взлетевших каналов. <button class="link">Открыть</button></p></div></div></section>`,
+};
+const card=c=>`<article class="card"><div class="pic">${pic(c.k)}<span class="views">лучший ролик: ${fmt(c.best)}</span><button class="star" data-star="${c.id}" aria-pressed="${picked.has(c.id)}" aria-label="Отобрать канал ${c.name}" title="Отобрать">${picked.has(c.id)?'★':'☆'}</button></div>
+ <div class="body"><div><h3>${c.name}</h3><p class="muted">${c.about}</p></div><div class="nums"><div><b>${fmt(c.views)}</b><span>просмотров</span></div><div><b>${fmt(c.subs)}</b><span>подписчиков</span></div><div><b>${fmt(c.med)}</b><span>обычный ролик</span></div></div>
+ <div class="chips"><span class="tag">${c.f}</span><span class="tag">${c.lang}</span>${c.ai?'<span class="tag">похоже на ИИ</span>':''}${c.steady?'<span class="tag good">стабильно</span>':'<span class="tag warn">один хит</span>'}</div>
+ <p class="why">${c.n} роликов, первый ${c.first}. ${c.steady?'Просмотры держатся от ролика к ролику.':'Почти все просмотры дал один ролик: повторить труднее.'}</p></div></article>`;
+const markets=[
+ ['немецкий','свободно','good','много','мало','У 6 из 20 роликов больше 100 тыс. просмотров, а каналов в этом формате всего два. Оба моложе полугода.'],
+ ['польский','свободно','good','средне','мало','Смотрят хорошо, формат показан одним каналом. Проверено 5 запросов, 57 роликов.'],
+ ['испанский','можно, но тесно','warn','много','много','Девять каналов делают то же самое, трое выросли за последние 60 дней.'],
+ ['русский','можно, но тесно','warn','средне','средне','Вместо формата попадались видеоигры, запросы исправлены и проверены ещё раз.'],
+ ['турецкий','мало зрителей','bad','мало','мало','Лучший ролик за год собрал 21 тыс. просмотров.'],
+ ['французский','не проверен','', '…','…','Ждёт очереди. Уже готовые языки сохранятся, даже если остановить проверку.']];
+let openRow=0;
+const T=[
+ ['town','base','Рисованный город сверху','map','','25 % времени','Один и тот же план города постепенно меняется: растёт, получает дороги и границы.',[8,16,20,29,42,50,51,56,62,63,72,96],'Умеет','good','Мираж сделает кадры с одним и тем же планом города.'],
+ ['real','base','Съёмка места','real',label,'13 % времени','Короткая настоящая съёмка между схемами, чтобы место стало живым.',[3,11,22,23,25,32,35,37,47,52,53,54,95,96],'Умеет','good','Берётся из поиска материалов или создаётся в Flow.'],
+ ['phrase','base','Фраза на пустом фоне','text','','10 % времени','Одно число или вопрос на весь экран. Всегда на повороте рассказа.',[2,34,36,40,50,73,82,88,99,100],'Умеет','good','Есть в титрах монтажа.'],
+ ['icons','base','Значки с подписями','icon','','18 % времени','Два-три значка появляются по очереди, вместе со словами диктора.',[8,13,41,44,60,71,97,101],'Частично','warn','Картинка получится, но значки появятся сразу, а не по одному.'],
+ ['bars','base','Полоски сравнения','chart','','3 % времени','Полоски вырастают одна под другой.',[76,77,78],'Пока нет','bad','Нужна отдельная доработка: анимированные графики.'],
+ ['name','over','Название места в углу','real',label,'1,3 в минуту','Белая плашка в левом верхнем углу на каждой съёмке.',[22,23,25,35,37,47,52,53],'Умеет','good','Есть в титрах монтажа.'],
+ ['line','over','Дорожка глав сверху','map',strip,'весь ролик','Полоса с семью главами: пройденные цветные, остальные серые.',[1,20,40,60,80,100],'Пока нет','bad','Можно добавить как постоянный слой в монтаже.'],
+ ['cut','move','Резкая смена','icon','','примерно 8 из 10 смен','Кадры меняются без эффекта. Точная доля будет после подробного разбора.',[4,14,24,44,64,84],'Умеет','good','Обычная склейка.'],
+ ['push','move','Наезд внутрь плана','map',zoom,'на границах глав','Камера приближается к точке, и открывается следующая глава.',[17,45,61,75],'Частично','warn','Медленный наезд есть, переход сквозь кадр нужно проверить.']];
+const keep=Object.fromEntries(T.map(t=>[t[0],t[8]==='Пока нет'?'no':'yes'])); let seen=new Set(['town']);
+const colors={town:'#7da25d',real:'#6f9bb5',phrase:'#e8e4d6',icons:'#b9783d',bars:'#cf4238'};
+const steps={
+ markets:()=>`<p>Проверяем тот же формат на других языках: смотрят ли его и много ли соседей.</p><div class="scroll"><table><thead><tr><th>Язык</th><th>Вывод</th><th>Смотрят</th><th>Соседей</th><th></th></tr></thead><tbody>${markets.map((m,i)=>`<tr class="${openRow===i?'open':''}"><td>${m[0]}</td><td><span class="tag ${m[2]}">${m[1]}</span></td><td>${m[3]}</td><td>${m[4]}</td><td><button class="link" data-row="${i}" aria-expanded="${openRow===i}">почему</button></td></tr>${openRow===i?`<tr class="more"><td colspan="5">${m[5]} <button class="link">Показать каналы и запросы</button></td></tr>`:''}`).join('')}</tbody></table></div><div class="foot"><button class="main" data-step="style">Разобрать стиль</button><button>Добавить языки</button><span class="muted small">Проверено 24 декабря. Числа верны на эту дату.</span></div>`,
+ style:()=>{const t=T.find(x=>x[0]===tech),n=T.filter(x=>keep[x[0]]==='yes').length;
+  const layer=(id,h,p)=>`<div class="layer"><div><h3>${h}</h3><p class="muted small">${p}</p></div>${T.filter(x=>x[1]===id).map(x=>`<button class="tech ${keep[x[0]]==='no'?'off':''}" data-tech="${x[0]}" aria-pressed="${tech===x[0]}">${pic(x[3],x[4])}<span>${x[2]}<small>${x[5]}</small></span><i class="dot ${keep[x[0]]}" title="${keep[x[0]]==='yes'?'берём':'не берём'}"></i></button>`).join('')}</div>`;
+  const base=T.filter(x=>x[1]==='base');
+  const film=Array.from({length:112},(_,i)=>{const own=base.find(x=>x[7].includes(i))||base[(i*7+3)%4===0?0:3];const on=t[0]==='line'||t[7].includes(i);return `<button class="${on?'on':''}" style="background:${colors[own[0]]}" tabindex="-1" aria-label="${Math.floor(i*4.9/60)}:${String(Math.floor(i*4.9%60)).padStart(2,'0')}" title="${Math.floor(i*4.9/60)}:${String(Math.floor(i*4.9%60)).padStart(2,'0')}"></button>`}).join('');
+  return `<div class="study"><div><div class="screen">${pic(t[3],t[4])}</div><div class="film" aria-label="Лента ролика: яркие места, где есть приём">${film}</div>
+  <div class="ctl"><button data-move="-1" aria-label="Предыдущий приём">←</button><button class="main">Смотреть пример</button><button data-move="1" aria-label="Следующий приём">→</button><button class="chip" data-only aria-pressed="${only}">Только этот приём</button><span class="muted small">Играет сам ролик на YouTube с нужной секунды</span></div></div>
+  <div class="info"><div><h2>${t[2]}</h2><p class="muted">${t[5]}, есть в 3 роликах из 3</p></div><p>${t[6]}</p><p>Где в ролике: ${t[7].slice(0,5).map(i=>`<button class="link">${Math.floor(i*4.9/60)}:${String(Math.floor(i*4.9%60)).padStart(2,'0')}</button>`).join(', ')}</p>
+  <p><span class="tag ${t[9]}">Мираж: ${t[8].toLowerCase()}</span> ${t[10]}</p>
+  <div class="keep"><button class="yes" data-keep="yes" aria-pressed="${keep[tech]==='yes'}">Беру</button><button class="no" data-keep="no" aria-pressed="${keep[tech]==='no'}">Не беру</button></div></div></div>
+  <div class="layers">${layer('base','Что в кадре','доля времени')}${layer('over','Поверх кадра','как часто')}${layer('move','Смена кадров','доля всех смен')}</div>
+  <div class="foot"><button class="main" data-step="profile">Собрать профиль из ${n} приёмов</button><span class="muted">Просмотрено ${seen.size} из ${T.length}</span></div>`;},
+ profile:()=>`<p>Профиль собран из отмеченных приёмов. Его можно поправить руками, как любой профиль Миража.</p><div class="rows">
+  <div><b>Рисунок</b><p>Плоская цветная схема на белом фоне, толстый контур, без теней</p></div><div><b>Цвета</b><p>Зелёный, синий и красный на белом. Красный только для главного</p></div>
+  <div><b>Кадр</b><p>Один предмет в центре, подпись справа, верхняя полоса свободна</p></div><div><b>Ритм</b><p>Новая картинка примерно каждые 7 секунд, съёмка раз в 40 секунд</p></div>
+  <div><b>Рассказ</b><p>Вопрос в первые 10 секунд, семь одинаковых глав, вывод и вопрос зрителю</p></div><div><b>Не берём</b><p>${T.filter(x=>keep[x[0]]==='no').map(x=>x[2].toLowerCase()).join(', ')||'ничего'}</p></div></div>
+  <h3 style="margin:20px 0 8px">У них и у нас</h3><div class="pair"><div><div class="screen">${pic('map')}</div><p class="muted">У них: рисованный город сверху</p></div><div><div class="screen">${pic('dark')}</div><p class="muted">У нас: тот же приём, другой рисунок и своя тема</p></div></div>
+  <div class="foot"><button class="main">Сделать пробный ролик на минуту</button><button>Переделать этот кадр</button><button>Открыть профиль</button></div>`,
+};
+function draw(focus){drawTabs();view.innerHTML=screens[tab]();if(focus)$(focus)?.focus({preventScroll:true});}
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.tab){tab=d.tab;draw(`[data-tab=${tab}]`)}
+ else if(d.go){tab=d.go;draw();scrollTo(0,0)}
+ else if(d.mode){mode=d.mode;draw(`[data-mode=${mode}]`)}
+ else if('chip' in d)b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true');
+ else if(d.star){picked.has(d.star)?picked.delete(d.star):picked.add(d.star);draw(`[data-star=${d.star}]`)}
+ else if(d.step){step=d.step;draw(`.steps [data-step=${step}]`)}
+ else if(d.row){openRow=openRow===+d.row?-1:+d.row;draw(`[data-row="${d.row}"]`)}
+ else if(d.tech){tech=d.tech;seen.add(tech);draw(`[data-tech=${tech}]`)}
+ else if(d.move){const i=T.findIndex(x=>x[0]===tech);tech=T[(i+ +d.move+T.length)%T.length][0];seen.add(tech);draw(`[data-move="${d.move}"]`)}
+ else if(d.keep){keep[tech]=d.keep;draw(`[data-keep=${d.keep}]`)}
+ else if('only' in d){only=!only;draw('[data-only]')}
+ else if('reset' in d){Object.assign(flt,{subs:10000,lang:'',steady:false,grouped:''});draw()}
+ else if(b.id==='stop')$('#job').innerHTML='<span>Проверка остановлена, готовые языки сохранены</span>';});
+document.addEventListener('change',e=>{const f=e.target.dataset?.f;if(!f)return;flt[f]=f==='steady'?e.target.checked:f==='subs'?+e.target.value:e.target.value;draw(`[data-f=${f}]`)});
+draw();
+</script>
+</body>
+</html>

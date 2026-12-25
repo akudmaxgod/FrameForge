@@ -1,11 +1,12 @@
 import {mountModeShell} from './mode-shell.mjs?v=2';
+import {startBell} from './plan-bell.mjs?v=1';
 import {mountVoiceStudio} from './voice-studio.mjs?v=voicegen-4';
 import {mirageIcon,setIconLabel} from './mirage-ui-icons.mjs?v=1';
 import {mountPreparationResizer} from './preparation-resizer.mjs?v=1';
 import {createStyleSelectorCard, openStyleGallery} from './style-gallery.mjs?v=mirage-icons';
-import {STYLE_PRESETS, MODES, titleFromStory, clampSceneCount, presetForStyle, MAX_SCENES, SECONDS_PER_FRAME, recommendedSceneCount, storyboardTiming, countStoryWords, readingDurationSeconds} from './ui-config.mjs?v=impasto-epic-20261219';
-import {mountMontage} from './montage-editor.mjs?v=voicegen-3';
-import {smartMotion} from './smart-motion.mjs';
+import {STYLE_PRESETS, MODES, titleFromStory, clampSceneCount, presetForStyle, MAX_SCENES, SECONDS_PER_FRAME, recommendedSceneCount, storyboardTiming, countStoryWords, readingDurationSeconds} from './ui-config.mjs?v=profile-1';
+import {mountMontage} from './montage-editor.mjs?v=profile-1';
+import {smartMotion} from './smart-motion.mjs?v=profile-1';
 import {beginAnimationRun,animationRunProgress} from './animation-completion.mjs';
 import {pendingCloudAnimation,animationLaunchPlan} from './animation-launch.mjs';
 import {sourceReviewPanel} from './source-review-panel.mjs';
@@ -29,9 +30,22 @@ async function buildFullScienceFromStudio(){
 const main=document.querySelector('#main'), controls=document.querySelector('#controls');
 mountModeShell(document.querySelector('#mode-rail'),main.parentElement,document.querySelector('#mode-content'),api,{
   stories:{title:'Истории',icon:'cinema'},
-  niches:{title:'Поиск ниш',icon:'search',load:()=>import('./niche-finder.mjs?v=13')},
+  niches:{title:'Поиск ниш',icon:'search',load:()=>import('./niche-finder.mjs?v=30')},
+  channels:{title:'Мои каналы',icon:'people',load:()=>import('./my-channels.mjs?v=7')},
 });
+startBell(api);
 mountPreparationResizer(document.querySelector('#preparation-resizer'));
+// A text written for a profile in «Поиск ниш» opens as an ordinary unsaved draft.
+window.addEventListener('mirage-draft',async event=>{
+  const {title,story,frames,profile_id}=event.detail;
+  // What the user typed is put aside, not lost; a text written by Mirage and left untouched is not worth keeping.
+  if(!project&&draftStory.trim()&&draftStory!==writtenStory)setAside=draftState();
+  writtenStory=story;resetDraft();replaceProjectURL(null);projectSelect.value='';
+  draftTitle=title.slice(0,100);draftStory=story;draftTarget=clampSceneCount(frames);draftTargetAuto=false;
+  await refreshChannels();selectedChannelId=profile_id;
+  document.querySelector('[data-mode-target=stories]')?.click();render();
+});
+window.addEventListener('mirage-profiles',()=>void refreshChannels().then(()=>{if(!project)render();}));
 const notice=document.querySelector('#notice'), dialog=document.querySelector('#editor');
 const projectSelect=document.querySelector('#project-select');
 let token='',current=null,project=null,view='studio',refreshing=false,currentSettings=null,sessionRefreshPromise=null,deferredProjectRender=false;
@@ -96,6 +110,18 @@ let draftStory = '';
 let draftTitle = '';
 let draftTarget = 12;
 let draftTargetAuto = true;
+let setAside=null,writtenStory='';
+const draftState=()=>({title:draftTitle,story:draftStory,target:draftTarget,auto:draftTargetAuto,channel:selectedChannelId});
+function swapDraft(){
+  const next=setAside;setAside=draftStory.trim()?draftState():null;
+  draftTitle=next.title;draftStory=next.story;draftTarget=next.target;draftTargetAuto=next.auto;selectedChannelId=channelsList.some(item=>item.id===next.channel)?next.channel:'';render();
+}
+// The pace of a profile; a frame shorter than three seconds has no time to be read.
+const secondsPerFrame=()=>{
+  const kept=JSON.parse(channelsList.find(item=>item.id===selectedChannelId)?.active_version?.techniques||'[]').find(item=>item.kind==='montage');
+  return kept?.seconds?Math.min(15,Math.max(3,kept.seconds)):SECONDS_PER_FRAME;
+};
+const draftSceneCount=story=>recommendedSceneCount(story,true,secondsPerFrame());
 let fixedTiming = false;
 let selectedSubject = null;
 let selectedLocation = null;
@@ -1099,6 +1125,22 @@ function renderControls(){controls.replaceChildren();const locked=Boolean(projec
   });
 
   styleBox.append(styleCard, styleSelect);
+  // Profiles made from the study of a channel in «Поиск ниш».
+  if(!project){
+    const profiles=channelsList.filter(item=>item.profile_type==='custom_story');
+    if(profiles.length){
+      const choice=selectOptions([['','Без профиля'],...profiles.map(item=>[item.id,item.name])],selectedChannelId,'channel-profile','Мой профиль');
+      choice.style.width='100%';choice.onchange=()=>{selectedChannelId=choice.value;if(draftTargetAuto&&draftStory.trim())draftTarget=draftSceneCount(draftStory);render();};
+      const mine=profiles.find(item=>item.id===selectedChannelId);styleCard.hidden=Boolean(mine);
+      styleBox.append(el('label','Мой профиль'),choice);if(mine){
+        styleBox.append(el('p','Стиль из профиля: '+(mine.active_version?.style_prompt??''),'mode-description'));
+        const drop=button('Удалить профиль',async()=>{
+          if(!drop.dataset.sure){drop.dataset.sure='1';drop.textContent='Точно удалить? Готовые проекты останутся';return;}
+          try{await api('/channels/'+mine.id+'/archive',{});selectedChannelId='';await refreshChannels();showNotice('Профиль удалён.');render();}catch(error){showNotice(error.message,true);}
+        },'small-button','remove-channel-profile');styleBox.append(drop);
+      }
+    }
+  }
   controls.append(styleBox);
   const modeBox=el('section',undefined,'control-section');modeBox.append(sectionLabel('Режим'));const modes=el('div',undefined,'mode-grid insaga-mode-tabs');const activeMode=locked?(project.mode||'characters'):selectedMode;
   for(const mode of MODES){const card=button('',()=>{if(!locked){selectedMode=mode.id;saveItem(STORAGE_KEYS.mode,selectedMode);render();}},'mode-card'+(mode.id===activeMode?' selected':''),`mode-${mode.id}`);card.disabled=locked;card.setAttribute('aria-pressed',String(mode.id===activeMode));const icon=el('span',undefined,'mode-symbol');setIconLabel(icon,mode.icon);card.append(icon,el('strong',mode.name),el('small',mode.short));modes.append(card);}modeBox.append(modes,el('p',MODES.find(item=>item.id===activeMode).description,'mode-description'));controls.append(modeBox);
@@ -1155,9 +1197,9 @@ function renderControls(){controls.replaceChildren();const locked=Boolean(projec
     controls.append(reviewBox);
   }
   const catalogue=catalogControls({project,api,button,refresh,enabled:currentSettings?.source_contract_enabled});if(catalogue)controls.append(catalogue);
-  const titleBox=el('section',undefined,'control-section');titleBox.append(sectionLabel('Название проекта'));const titleInput=el('input',undefined,'project-title-input');titleInput.type='text';titleInput.maxLength=100;titleInput.placeholder='По умолчанию — первая строка';titleInput.value=locked?(project.title||''):draftTitle;titleInput.readOnly=locked;titleInput.dataset.testid='project-title-input';titleInput.addEventListener('input',()=>{draftTitle=titleInput.value;});titleBox.append(titleInput);controls.append(titleBox);const storyBox=el('section',undefined,'control-section');storyBox.append(sectionLabel('Сценарий'));const textarea=el('textarea',undefined,'story-input');textarea.placeholder='Вставьте историю или сценарий…';textarea.maxLength=160000;textarea.value=locked?project.story:draftStory;textarea.readOnly=locked;textarea.dataset.testid='story-input';const counter=el('span',`${textarea.value.length.toLocaleString('ru-RU')} / 160 000`,'counter');if(!locked){const scriptFile=el('input');scriptFile.type='file';scriptFile.accept='.txt';scriptFile.setAttribute('aria-label','Загрузить сценарий TXT');scriptFile.onchange=async()=>{const file=scriptFile.files?.[0];if(!file)return;const text=await file.text();if(text.length>160000){showNotice('Сценарий должен быть не больше 160 000 символов.',true);return;}textarea.value=text;textarea.dispatchEvent(new Event('input'));};storyBox.append(scriptFile);}storyBox.append(textarea,counter);if(!locked){const importButton=button('↑ Загрузить промпты',startPromptImport,'small-button','import-prompts');importButton.title='Создать проект из готовых промптов TXT или JSON';importButton.classList.add('story-import-button');storyBox.append(importButton);}controls.append(storyBox);if(!locked)controls.prepend(titleBox,storyBox);
+  const titleBox=el('section',undefined,'control-section');titleBox.append(sectionLabel('Название проекта'));const titleInput=el('input',undefined,'project-title-input');titleInput.type='text';titleInput.maxLength=100;titleInput.placeholder='По умолчанию — первая строка';titleInput.value=locked?(project.title||''):draftTitle;titleInput.readOnly=locked;titleInput.dataset.testid='project-title-input';titleInput.addEventListener('input',()=>{draftTitle=titleInput.value;});titleBox.append(titleInput);controls.append(titleBox);const storyBox=el('section',undefined,'control-section');storyBox.append(sectionLabel('Сценарий'));const textarea=el('textarea',undefined,'story-input');textarea.placeholder='Вставьте историю или сценарий…';textarea.maxLength=160000;textarea.value=locked?project.story:draftStory;textarea.readOnly=locked;textarea.dataset.testid='story-input';const counter=el('span',`${textarea.value.length.toLocaleString('ru-RU')} / 160 000`,'counter');if(!locked){const scriptFile=el('input');scriptFile.type='file';scriptFile.accept='.txt';scriptFile.setAttribute('aria-label','Загрузить сценарий TXT');scriptFile.onchange=async()=>{const file=scriptFile.files?.[0];if(!file)return;const text=await file.text();if(text.length>160000){showNotice('Сценарий должен быть не больше 160 000 символов.',true);return;}textarea.value=text;textarea.dispatchEvent(new Event('input'));};storyBox.append(scriptFile);}storyBox.append(textarea,counter);if(!locked&&setAside){const swap=button('↩ Вернуть мой прежний текст',swapDraft,'small-button story-import-button','return-draft');swap.title=setAside.story.slice(0,200);storyBox.append(swap);}if(!locked){const importButton=button('↑ Загрузить промпты',startPromptImport,'small-button','import-prompts');importButton.title='Создать проект из готовых промптов TXT или JSON';importButton.classList.add('story-import-button');storyBox.append(importButton);}controls.append(storyBox);if(!locked)controls.prepend(titleBox,storyBox);
   const previousAnalysis=locked?[...project.generations].reverse().find(g=>g.purpose==='analysis'):null;
-  const shownTarget=locked?(project.scenes.length||clampSceneCount(previousAnalysis?.snapshot?.target??draftTarget)):draftTarget;const countBox=el('section',undefined,'control-section');countBox.append(sectionLabel('Количество кадров'));const rangeWrap=el('div',undefined,'range-wrap'),head=el('div',undefined,'range-head'),numInput=el('input');numInput.type='number';numInput.min='1';numInput.max=String(MAX_SCENES);numInput.value=String(shownTarget);numInput.disabled=locked;numInput.setAttribute('aria-label','Количество кадров');numInput.dataset.testid='scene-count-number';head.append(el('span','Кадры (до '+MAX_SCENES+')'),numInput);const range=el('input');range.type='range';range.min='1';range.max=String(MAX_SCENES);range.value=String(shownTarget);range.disabled=locked;range.dataset.testid='scene-count';range.setAttribute('aria-label','Количество кадров, ползунок');const auto=button('Авто',()=>{draftTargetAuto=true;draftTarget=recommendedSceneCount(draftStory);range.value=String(draftTarget);numInput.value=String(draftTarget);updateFrameInfo();},'small-button','auto-scene-count');auto.disabled=locked;const recommendation=el('small',undefined,'muted'),metrics=el('div',undefined,'timing-copy');const updateFrameInfo=()=>{const story=locked?project.story:textarea.value;const timing=storyboardTiming(story,locked?shownTarget:draftTarget);counter.textContent=`${textarea.value.length.toLocaleString('ru-RU')} / 160 000`;recommendation.textContent=timing.sentences?`Предварительная оценка по тексту: ${recommendedSceneCount(story)} кадров. Количество можно изменить перед разбором.`:'Раскадровка появится после добавления сценария.';metrics.textContent=`Длительность чтения: ${timing.duration.toFixed(1)} сек · Предложений/кадр ~${(timing.sentences/(locked?shownTarget:draftTarget)).toFixed(1)} · Секунд/кадр ~${(timing.duration/(locked?shownTarget:draftTarget)).toFixed(2)}. В тексте: ${timing.sentences} предложений · ${timing.words.toLocaleString('ru-RU')} слов.`;if(locked&&project.scenes.length){recommendation.textContent=`Разбор по тексту: ${project.scenes.length} кадров.`;metrics.textContent='Основа каждого кадра — его фрагмент сценария и подтверждённый контекст.';}if(locked&&project.analysis_metadata?.prompt_import){const imported=project.analysis_metadata.prompt_import;recommendation.textContent=`Кадры из TXT: ${project.scenes.length}.`;metrics.textContent=`План: ${imported.seconds_per_scene} сек/кадр · ${formatImportTime(imported.duration_seconds)}. Синхронизация с озвучкой — на монтаже.`;}numInput.value=String(locked?shownTarget:draftTarget);};textarea.addEventListener('input',()=>{draftStory=textarea.value;if(draftTargetAuto){draftTarget=recommendedSceneCount(draftStory);range.value=String(draftTarget);numInput.value=String(draftTarget);}updateFrameInfo();});range.addEventListener('input',()=>{draftTargetAuto=false;draftTarget=clampSceneCount(range.value);numInput.value=String(draftTarget);updateFrameInfo();});numInput.addEventListener('input',()=>{draftTargetAuto=false;const val=clampSceneCount(numInput.value);draftTarget=val;range.value=String(val);updateFrameInfo();});numInput.addEventListener('change',()=>{numInput.value=String(draftTarget);});rangeWrap.append(head,range,auto,recommendation,metrics);countBox.append(rangeWrap);controls.append(countBox);updateFrameInfo();
+  const shownTarget=locked?(project.scenes.length||clampSceneCount(previousAnalysis?.snapshot?.target??draftTarget)):draftTarget;const countBox=el('section',undefined,'control-section');countBox.append(sectionLabel('Количество кадров'));const rangeWrap=el('div',undefined,'range-wrap'),head=el('div',undefined,'range-head'),numInput=el('input');numInput.type='number';numInput.min='1';numInput.max=String(MAX_SCENES);numInput.value=String(shownTarget);numInput.disabled=locked;numInput.setAttribute('aria-label','Количество кадров');numInput.dataset.testid='scene-count-number';head.append(el('span','Кадры (до '+MAX_SCENES+')'),numInput);const range=el('input');range.type='range';range.min='1';range.max=String(MAX_SCENES);range.value=String(shownTarget);range.disabled=locked;range.dataset.testid='scene-count';range.setAttribute('aria-label','Количество кадров, ползунок');const auto=button('Авто',()=>{draftTargetAuto=true;draftTarget=draftSceneCount(draftStory);range.value=String(draftTarget);numInput.value=String(draftTarget);updateFrameInfo();},'small-button','auto-scene-count');auto.disabled=locked;const recommendation=el('small',undefined,'muted'),metrics=el('div',undefined,'timing-copy');const updateFrameInfo=()=>{const story=locked?project.story:textarea.value;const timing=storyboardTiming(story,locked?shownTarget:draftTarget);counter.textContent=`${textarea.value.length.toLocaleString('ru-RU')} / 160 000`;recommendation.textContent=timing.sentences?`Предварительная оценка по тексту: ${locked?recommendedSceneCount(story):draftSceneCount(story)} кадров. Количество можно изменить перед разбором.`:'Раскадровка появится после добавления сценария.';metrics.textContent=`Длительность чтения: ${timing.duration.toFixed(1)} сек · Предложений/кадр ~${(timing.sentences/(locked?shownTarget:draftTarget)).toFixed(1)} · Секунд/кадр ~${(timing.duration/(locked?shownTarget:draftTarget)).toFixed(2)}. В тексте: ${timing.sentences} предложений · ${timing.words.toLocaleString('ru-RU')} слов.`;if(locked&&project.scenes.length){recommendation.textContent=`Разбор по тексту: ${project.scenes.length} кадров.`;metrics.textContent='Основа каждого кадра — его фрагмент сценария и подтверждённый контекст.';}if(locked&&project.analysis_metadata?.prompt_import){const imported=project.analysis_metadata.prompt_import;recommendation.textContent=`Кадры из TXT: ${project.scenes.length}.`;metrics.textContent=`План: ${imported.seconds_per_scene} сек/кадр · ${formatImportTime(imported.duration_seconds)}. Синхронизация с озвучкой — на монтаже.`;}numInput.value=String(locked?shownTarget:draftTarget);};textarea.addEventListener('input',()=>{draftStory=textarea.value;if(draftTargetAuto){draftTarget=draftSceneCount(draftStory);range.value=String(draftTarget);numInput.value=String(draftTarget);}updateFrameInfo();});range.addEventListener('input',()=>{draftTargetAuto=false;draftTarget=clampSceneCount(range.value);numInput.value=String(draftTarget);updateFrameInfo();});numInput.addEventListener('input',()=>{draftTargetAuto=false;const val=clampSceneCount(numInput.value);draftTarget=val;range.value=String(val);updateFrameInfo();});numInput.addEventListener('change',()=>{numInput.value=String(draftTarget);});rangeWrap.append(head,range,auto,recommendation,metrics);countBox.append(rangeWrap);controls.append(countBox);updateFrameInfo();
   if(!locked){
     controls.append(button(`Сгенерировать (${textBackendLabel})`,handleGenerateClick,'primary','generate-project'));
   }
@@ -1169,7 +1211,7 @@ function renderControls(){controls.replaceChildren();const locked=Boolean(projec
 function imagePath(src,alt){const img=el('img');img.src=src;img.alt=alt;return img;}
 function analysisActive(){return project?.generations.some(g=>g.purpose==='analysis'&&isActiveGeneration(g));}
 async function handleGenerateClick(){await createAndAnalyse();}
-async function createAndAnalyse(){if(!draftStory.trim())throw Error('Добавьте текст сценария.');const preset=STYLE_PRESETS.find(item=>item.id===selectedPreset);const composition=flowComposition(null);const created=await api('/projects',{title:draftTitle.trim().slice(0,100)||titleFromStory(draftStory),idea:'',story:draftStory,visual_format:draftVisualFormat(),style:preset.prompt,mode:selectedMode,camera_mode:selectedCameraMode,camera_pacing:selectedCameraPacing,camera_custom:selectedCameraCustom,aspect_ratio:selectedAspectRatio,flow_composition:composition,flow_layer_source:composition==='foreground'?draftLayerSource():'from_still',channel_profile_id:selectedChannelId||undefined});current=created.id;project=created;await api(`/projects/${current}/analyse`,{target:clampSceneCount(draftTarget)});await listProjects();await refresh(true);showNotice('Проект создан. Обработка выполняется в Mirage.');}
+async function createAndAnalyse(){if(!draftStory.trim())throw Error('Добавьте текст сценария.');const preset=STYLE_PRESETS.find(item=>item.id===selectedPreset);const composition=flowComposition(null);const created=await api('/projects',{title:draftTitle.trim().slice(0,100)||titleFromStory(draftStory),idea:'',story:draftStory,visual_format:draftVisualFormat(),style:selectedChannelId?'':preset.prompt,mode:selectedMode,camera_mode:selectedCameraMode,camera_pacing:selectedCameraPacing,camera_custom:selectedCameraCustom,aspect_ratio:selectedAspectRatio,flow_composition:composition,flow_layer_source:composition==='foreground'?draftLayerSource():'from_still',channel_profile_id:selectedChannelId||undefined});current=created.id;project=created;await api(`/projects/${current}/analyse`,{target:clampSceneCount(draftTarget)});await listProjects();await refresh(true);showNotice('Проект создан. Обработка выполняется в Mirage.');}
 
 function renderWelcome(){
   const welcome=el('section',undefined,'mirage-welcome');

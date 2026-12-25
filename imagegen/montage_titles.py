@@ -664,6 +664,16 @@ class TitleOverlay:
         self.size = size
         self.cached = {}
 
+    def boxes(self, start, end):
+        """Places of the plaques standing on the screen between two moments: (left, top, right, bottom)."""
+        result = []
+        for title in self.titles:
+            if title['start_ms'] < end and title['end_ms'] > start:
+                art, x, y = sprite(title['kind'], title['text'], title['subtitle'], self.size, title_style(title))
+                x, y = plaque_origin(title, x, y, *art.size, self.size)
+                result.append((x, y, x + art.width, y + art.height))
+        return result
+
     def paint(self, frame, time_ms):
         index = bisect_right(self.starts, time_ms) - 1
         while index >= 0 and time_ms >= self.titles[index]['end_ms']:

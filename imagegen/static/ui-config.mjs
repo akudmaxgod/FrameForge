@@ -110,13 +110,13 @@ export function clampSceneCount(value) {
   return Number.isFinite(parsed) ? Math.min(MAX_SCENES, Math.max(1, parsed)) : 12;
 }
 
-export function recommendedSceneCount(story, fixedTiming = true) {
+export function recommendedSceneCount(story, fixedTiming = true, secondsPerFrame = SECONDS_PER_FRAME) {
   const words = countStoryWords(story);
   const sentences = countStorySentences(story);
   const duration = readingDurationSeconds(story);
   // Ceiling preserves the requested narration duration: rounding down would
   // silently cut off the final seconds of a complete scenario.
-  if (fixedTiming) return duration > 0 ? clampSceneCount(Math.ceil(duration / SECONDS_PER_FRAME)) : 12;
+  if (fixedTiming) return duration > 0 ? clampSceneCount(Math.ceil(duration / secondsPerFrame)) : 12;
   // Legacy scene-density mode remains available to callers that explicitly
   // request it, but it is no longer the UI default.
   return sentences ? clampSceneCount(Math.min(sentences, 24)) : 12;

@@ -171,6 +171,8 @@ class Application:
         self.voice_generation.resume()
         from .niche_finder.jobs import NicheJobs
         self.niche_jobs = NicheJobs(self.service)
+        from .my_channels.channels import MyChannels
+        self.my_channels = MyChannels(self.service)
         import sys
         app_root = Path(sys.executable).resolve().parent if getattr(sys, 'frozen', False) else Path(__file__).resolve().parent.parent
         try:
@@ -299,6 +301,9 @@ class Application:
                     self.pending_mutations -= 1
 
     def _dispatch(self, method, path, data, query_params=None, client=None):
+        if path.startswith('/api/my-channels'):
+            from .my_channels.channels import dispatch as dispatch_my_channels
+            return dispatch_my_channels(self.my_channels, method, path, data, query_params or {})
         if path.startswith('/api/niches/'):
             from .niche_routes import dispatch_niches
             return dispatch_niches(self.niche_jobs, method, path, data)
@@ -1195,6 +1200,9 @@ class Application:
                     return ms.create_plan(project_id, (data or {}).get('scene_ids'), (data or {}).get('options'))
                 if len(parts) == 6 and parts[4] == 'plans' and method == 'GET':
                     return ms.get_plan(project_id, parts[5])
+                if len(parts) == 7 and parts[4] == 'plans' and parts[6] == 'shot-list' and method == 'POST':
+                    from .material_search.shot_list import shot_list
+                    return shot_list(service, project_id, parts[5], (data or {}).get('everything') is True)
                 if len(parts) == 7 and parts[4] == 'plans' and parts[6] == 'update' and method == 'POST':
                     req_data = data or {}
                     return ms.update_plan_requirement(
@@ -1288,6 +1296,28 @@ class Application:
                         service.project(project_id)
                         return montage_titles.preview(data or {})
                     raise DomainError('Действие с подписью не найдено.', 404)
+                if len(parts) == 6 and parts[4] == 'infographics':
+                    from . import montage_infographics
+                    if parts[5] == 'suggest' and method == 'GET':
+                        return montage_infographics.suggest(service, project_id)
+                    if parts[5] == 'preview' and method == 'POST':
+                        service.project(project_id)
+                        return montage_infographics.preview(data or {})
+                    raise DomainError('Действие с инфографикой не найдено.', 404)
+                if len(parts) == 5 and parts[4] == 'dynamics' and method == 'POST':
+                    from .montage_dynamics import suggest
+                    return suggest(service, project_id, data or {})
+                if len(parts) == 5 and parts[4] == 'sounds' and method == 'GET':
+                    from .montage_sounds import catalogue
+                    return catalogue()
+                if len(parts) == 6 and parts[4] == 'speech' and method == 'GET':
+                    from .montage_sounds import voice_spans
+                    service.editing.media(project_id, parts[5], 'audio')
+                    return {'spans': voice_spans(service.root / service.asset(parts[5])['path'])}
+                if len(parts) == 6 and parts[4] == 'beats' and method == 'GET':
+                    from .montage_beats import beats
+                    service.editing.media(project_id, parts[5], 'audio')
+                    return beats(service.root / service.asset(parts[5])['path'])
                 if len(parts) == 5 and parts[4] == 'flow-layers':
                     from . import flow_foreground
                     direct = service.project(project_id).get('flow_layer_source') == 'direct'
@@ -1386,7 +1416,7 @@ class Application:
                 if len(parts)==5 and parts[4]=='subtitles' and method=='GET':
                     from .montage_voice_fit import subtitles
                     document=service.editing.validate(project_id,service.editing.get(project_id)['document'])
-                    if document.get('voice_fit',{}).get('stale'):raise DomainError('Озвучка изменилась. Пересчитайте подгонку перед скачиванием субтитров.',409)
+                    if not document.get('captions') and document.get('voice_fit',{}).get('stale'):raise DomainError('Озвучка изменилась. Пересчитайте подгонку перед скачиванием субтитров.',409)
                     return {'srt':subtitles(document)}
                 if len(parts) == 4:
                     if method == 'GET':
@@ -1893,7 +1923,7 @@ def make_server(app, port=8765):
             self.send_header('Access-Control-Allow-Private-Network', 'true')
             self.send_header('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS')
             self.send_header('Access-Control-Allow-Headers', 'Content-Type, X-Session-Token, X-Client, X-File-Name')
-            self.send_header('Content-Security-Policy', "default-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://*.pixabay.com https://pixabay.com https://*.vimeocdn.com https://*.wikimedia.org https://commons.wikimedia.org https://upload.wikimedia.org https://*.wikipedia.org; media-src 'self' blob: data: https://*.pixabay.com https://pixabay.com; frame-ancestors 'none'")
+            self.send_header('Content-Security-Policy', "default-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://*.pixabay.com https://pixabay.com https://*.vimeocdn.com https://*.wikimedia.org https://commons.wikimedia.org https://upload.wikimedia.org https://*.wikipedia.org; media-src 'self' blob: data: https://*.pixabay.com https://pixabay.com; frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'")
             for key, value in (extra or {}).items():
                 self.send_header(key, value)
             try:
@@ -1971,7 +2001,7 @@ def make_server(app, port=8765):
                     if method == 'POST' and self.headers.get('X-Session-Token') != app.token:
                         raise DomainError('Недействительная сессия. Перезагрузите страницу.', 403)
                 from .voice_routes import is_voice_route
-                voice_route = is_voice_route(path) or path.startswith('/api/niches/')
+                voice_route = is_voice_route(path) or path.startswith(('/api/niches/', '/api/my-channels'))
                 if voice_route and origin and origin not in {'http://' + value for value in allowed}:
                     raise DomainError('Озвучка доступна только в Mirage.', 403)
                 # Paid VoiceGen actions need the page's session token, like DeepSeek approvals.
@@ -2304,7 +2334,7 @@ def make_server(app, port=8765):
                     # Local 2.5D clips render on the GPU for seconds. They only touch their own scene through
                     # revision-checked short transactions, so they must run in parallel, not one by one.
                     is_scene_upload = is_scene_upload or local_animation_request(app.service, path, data)
-                    if method == 'POST' and not path.startswith('/api/bridge/v1/') and not path.endswith('/story-audit') and '/edit' not in path and not is_scene_upload:
+                    if method == 'POST' and not path.startswith('/api/bridge/v1/') and not path.startswith('/api/my-channels') and not path.endswith('/story-audit') and '/edit' not in path and not is_scene_upload:
                         with app.mutation_lock:
                             result = app.dispatch(method, path, data, query_params=query_params, client=self.headers.get('X-Client'))
                     else:

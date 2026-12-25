@@ -78,7 +78,7 @@ class MontagePacingTests(unittest.TestCase):
             partition([[1,0],[0,1]],speech,units,5000,min_shot_ms=3000)
 
     def test_fitted_stills_and_freeze_tails_animate_without_replacing_source(self):
-        service = SimpleNamespace(asset=Mock(return_value={'width':1920,'height':1080,'project_id':'p'}))
+        service = SimpleNamespace(project=Mock(return_value={}),asset=Mock(return_value={'width':1920,'height':1080,'project_id':'p'}))
         proposal = {'document':{'clips':[
             {'edit_clip_id':'s','media_type':'image','source_image_asset_id':'still'},
             {'edit_clip_id':'v','media_type':'video','source_video_asset_id':'video','hold_last_ms':1500},

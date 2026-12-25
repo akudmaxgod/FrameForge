@@ -12,7 +12,8 @@ from uuid import uuid4
 from openpyxl import load_workbook
 
 from imagegen.niche_finder.jobs import NicheJobs
-from imagegen.niche_finder.niche_finder import SEED_KEYWORDS, Video
+from imagegen.niche_finder.languages import LANGUAGES, RUSSIAN
+from imagegen.niche_finder.youtube import Video
 from imagegen.server import Application, make_server
 
 
@@ -70,7 +71,7 @@ class NicheFinderTest(unittest.TestCase):
             calls.append(api.key == marker)
             channels[0].data_source = 'api'
 
-        video = Video('dQw4w9WgXcQ', 'История города', 1500, 1200, 'test-channel', 'Канал', '=1+1')
+        video = Video('dQw4w9WgXcQ', 'История 1+1', 1500, 1200, 'test-channel', 'Канал', '=1+1')
 
         with patch('imagegen.niche_finder.niche_finder.search', return_value=[video]), \
              patch('imagegen.niche_finder.niche_finder.YouTubeAPI.check'), \
@@ -123,10 +124,13 @@ class NicheFinderTest(unittest.TestCase):
 
 
     def test_suggestions_and_key_management(self):
-        with patch('imagegen.niche_finder.jobs.suggest_queries', return_value=[('советская архитектура', 18)]) as suggest:
+        hints = [('архитектура архитектуры', 40), ('советская архитектура', 18), ('архитектура в советская', 12),
+                 ('архитектура 90 х', 10), ('кто построил колизей', 10)]
+        with patch('imagegen.niche_finder.jobs.suggest_queries', return_value=hints) as suggest:
             reply = self.request('/niches/suggest', {'seed': ' архитектура '})
-            self.assertEqual(reply['suggestions'], [{'query': 'советская архитектура', 'weight': 18}])
-            suggest.assert_called_once_with('архитектура')
+            self.assertEqual([(item['query'], item['group']) for item in reply['suggestions']], [
+                ('советская архитектура', 'top'), ('архитектура 90 х', 'more'), ('кто построил колизей', 'near')])
+            suggest.assert_called_once_with('архитектура', language=RUSSIAN)
         marker = uuid4().hex
         with patch('imagegen.niche_finder.jobs.YouTubeAPI') as client:
             verified = self.request('/niches/settings/check', {'key': marker})
@@ -160,7 +164,7 @@ class NicheFinderTest(unittest.TestCase):
         first_path = '/niches/jobs/' + first
         saved = self.wait_for(first_path, {'done', 'error'})
         self.assertEqual(saved['state'], 'done')
-        self.assertEqual(saved['keywords'], SEED_KEYWORDS)
+        self.assertEqual(saved['keywords'], list(RUSSIAN.seeds))
         self.assertEqual(saved['activity']['steps']['channels'], [3, 3])
         self.assertTrue(saved['activity']['log'])
         self.request(first_path + '/clear-log', {})

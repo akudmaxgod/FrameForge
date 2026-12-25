@@ -27,6 +27,7 @@ def number(value, low=0, high=86400000):
 def normalize(document):
     """Milliseconds, unquantized clock; black fades occupy half of each join."""
     from .montage_layers import effective_clip, overlay_slots
+    from .montage_motion import OVERLAPPING
     clips = [effective_clip(c) for c in document['clips'] if not c.get('excluded')]
     if document.get('footage_muted'):
         for clip in clips:
@@ -52,10 +53,10 @@ def normalize(document):
         if document.get('timing_mode')=='voice_fit':
             cursor=c['end_ms']
             c['base_end_ms']=cursor
-            if c['out_kind']=='dissolve':
+            if c['out_kind'] in OVERLAPPING:
                 c['end_ms']+=c['out_ms'];c['duration_ms']+=c['out_ms']
         else:
-            cursor = c['end_ms'] - (c['out_ms'] if c['out_kind'] == 'dissolve' else 0)
+            cursor = c['end_ms'] - (c['out_ms'] if c['out_kind'] in OVERLAPPING else 0)
     return {'clips': clips, 'overlays': overlay_slots(clips,cursor,document.get('footage_muted')), 'duration_ms': cursor, 'audio_tracks': copy.deepcopy(document.get('audio_tracks', []))}
 
 
@@ -280,6 +281,14 @@ class Editing:
                     raise DomainError('Недопустимое движение стоп-кадра.')
                 if media_type == 'image' or not c.get('hold_last_ms'):
                     c.pop('freeze_motion')
+            if 'speed_ramp' in c:
+                from .montage_motion import RAMPS
+                if c['speed_ramp'] not in RAMPS:
+                    raise DomainError('Неизвестное изменение скорости клипа.')
+                if media_type == 'image':
+                    c.pop('speed_ramp')
+                elif not c.get('muted', True):
+                    raise DomainError('Для плавного изменения скорости выключите исходный звук клипа.')
             if (c.get('hold_last_ms',0) or media_type=='image') and not c.get('muted',True):
                 raise DomainError('При удержании кадра исходный звук клипа должен быть выключен.')
             if 'timing_locked' in c:c['timing_locked']=bool(c['timing_locked'])
@@ -293,16 +302,36 @@ class Editing:
                 c['illustrative'] = bool(c['illustrative'])
         from .montage_layers import validate_layers
         validate_layers(self,project_id,doc)
+        from .montage_motion import TRANSITIONS, validate_accents
+        from .montage_sounds import sound_name, validate_design, validate_ducking
+        if 'accents' in doc:
+            doc['accents'] = validate_accents(doc['accents'])
+        if 'infographics' in doc:
+            from .montage_infographics import validate_graphics
+            doc['infographics'] = validate_graphics(doc['infographics'])
+            for asset_id in {image['asset_id'] for row in doc['infographics'] for image in row.get('images', ())}:
+                asset = self.service.asset(asset_id)
+                if asset['project_id'] != project_id or not asset['width'] or not asset['height']:
+                    raise DomainError('Картинка коллажа не принадлежит проекту.')
+        if 'captions' in doc:
+            from .montage_captions import validate as validate_captions
+            if (captions := validate_captions(doc.pop('captions'))) is not None:
+                doc['captions'] = captions
+        if 'sound_design' in doc:
+            doc['sound_design'] = validate_design(doc['sound_design'])
+        if 'music_ducking' in doc:
+            doc['music_ducking'] = validate_ducking(doc['music_ducking'])
         transitions = doc.setdefault('transitions', [])
         seen = set()
         if not isinstance(transitions, list) or len(transitions) > 2000:
             raise DomainError('Недопустимые переходы.')
         for t in transitions:
             pair = (t.get('left'), t.get('right'))
-            if pair in seen or pair[0] not in ids or pair[1] not in ids or pair[0] == pair[1] or t.get('kind') not in ('cut', 'dissolve', 'black', 'white'):
+            if pair in seen or pair[0] not in ids or pair[1] not in ids or pair[0] == pair[1] or t.get('kind') not in TRANSITIONS:
                 raise DomainError('Недопустимый стык.')
             seen.add(pair)
             number(t.get('duration_ms'), 0, 5000)
+            sound_name(t.get('sound'))
         tracks = doc.setdefault('audio_tracks', [])
         if not isinstance(tracks, list) or len(tracks) > 2 or len({a.get('role') for a in tracks}) != len(tracks):
             raise DomainError('Допустимы одна озвучка и одна музыка.')

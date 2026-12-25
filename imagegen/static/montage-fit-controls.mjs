@@ -1,4 +1,4 @@
-import {MontagePlayer} from './montage-player.mjs?v=map-card-20261126';
+import {MontagePlayer} from './montage-player.mjs?v=beats-1';
 import {MontageTitlePreview,resolveTitles} from './montage-titles.mjs?v=title-styles-20261211';
 import {openSemanticReview} from './semantic-fit-review.mjs?v=mirage-icons';
 const key=id=>'frameforge-voice-fit:'+id;

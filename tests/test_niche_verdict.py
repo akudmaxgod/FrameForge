@@ -4,10 +4,14 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from imagegen.niche_finder.niche_finder import Channel, Rules, Video, analyze, stems, write_xlsx
+from imagegen.niche_finder.languages import RUSSIAN
+from imagegen.niche_finder.niche_finder import Rules, analyze, write_xlsx
+from imagegen.niche_finder.youtube import Channel, Video
 from imagegen.niche_finder.verdict import Topic, assess
 
 NICHE = 'Медицина СССР'
+
+stems = RUSSIAN.stems
 
 
 def channel(name, age, views, subs=5000):
@@ -17,7 +21,7 @@ def channel(name, age, views, subs=5000):
 
 
 def verdict(channels, accept=lambda title: True, sellers=frozenset()):
-    topic = Topic(lambda niche, titles: ([accept(t) for t in titles], .001), stems, lambda: None)
+    topic = Topic(lambda niche, titles: ([accept(t) for t in titles], .001), RUSSIAN.about, lambda: None)
     videos = [Video(c.uploads[0]['id'], c.uploads[0]['title'], c.uploads[0]['views'], 900, c.id, c.name, NICHE)
               for c in channels]
     topic.learn(NICHE, ((u['id'], u['title']) for c in channels for u in c.uploads))
@@ -60,7 +64,7 @@ class VerdictTest(unittest.TestCase):
     def test_ai_failure_falls_back_to_query_words(self):
         def broken(niche, titles):
             raise RuntimeError('offline')
-        topic = Topic(broken, stems, lambda: None)
+        topic = Topic(broken, RUSSIAN.about, lambda: None)
         topic.learn(NICHE, [('a', 'Как работала медицина в СССР'), ('b', 'Плов в СССР')])
         self.assertTrue(topic.has(NICHE, 'a'))
         self.assertTrue(topic.rejected(NICHE, 'b'))
@@ -72,7 +76,7 @@ class VerdictTest(unittest.TestCase):
         def judge(niche, titles):
             calls.append(len(titles))
             return [True] * len(titles), .015
-        topic = Topic(judge, stems, lambda: None)
+        topic = Topic(judge, RUSSIAN.about, lambda: None)
         topic.learn(NICHE, [(str(i), 'Больница') for i in range(1000)])
         topic.learn(NICHE, [(str(i), 'Больница') for i in range(1000)])
         self.assertEqual(calls, [100])
@@ -85,7 +89,7 @@ class VerdictTest(unittest.TestCase):
             checked[niche] = checked.get(niche, 0) + len(titles)
             return [True] * len(titles), 7e-6 * len(titles)
         queries = [f'тема {n}' for n in range(22)]
-        topic = Topic(judge, stems, lambda: None, queries)
+        topic = Topic(judge, RUSSIAN.about, lambda: None, queries)
         for stage in ('search', 'hits'):
             for query in queries:
                 topic.learn(query, [(f'{stage}{i}', f'Больница {i}') for i in range(200)], stage)
@@ -93,7 +97,7 @@ class VerdictTest(unittest.TestCase):
         self.assertLess(max(checked.values()), 110)
         self.assertLess(topic.cost, .0151)
         self.assertEqual(topic.paid(lambda: ('группы', .001)), 'группы')
-        few = Topic(judge, stems, lambda: None, queries[:2])
+        few = Topic(judge, RUSSIAN.about, lambda: None, queries[:2])
         for query in queries[:2]:
             few.learn(query, [(str(i), 'Больница') for i in range(400)])
         self.assertFalse(few.guessed)
@@ -104,7 +108,7 @@ class VerdictTest(unittest.TestCase):
         def broken(niche, titles):
             calls.append(1)
             raise RuntimeError('offline')
-        topic = Topic(broken, stems, lambda: None)
+        topic = Topic(broken, RUSSIAN.about, lambda: None)
         topic.learn(NICHE, [(str(i), 'Больница') for i in range(900)])
         self.assertEqual(len(calls), 3)
 
@@ -121,7 +125,7 @@ class VerdictTest(unittest.TestCase):
                 for upload in item.uploads:
                     upload['published'] = f'{date.today() - timedelta(days=ago)}T10:00:00Z'
             # The search itself has found quiet new videos of the same channels.
-            topic = Topic(lambda niche, titles: ([True] * len(titles), 0), stems, lambda: None)
+            topic = Topic(lambda niche, titles: ([True] * len(titles), 0), RUSSIAN.about, lambda: None)
             videos = [Video(f'{c.id}-new', 'Больница', 200 if c.id.startswith('new') else 50_000, 900, c.id, c.name, NICHE)
                       for c in channels]
             topic.learn(NICHE, [(u['id'], u['title']) for c in channels for u in c.uploads])
@@ -133,7 +137,7 @@ class VerdictTest(unittest.TestCase):
 
     def test_channels_found_by_hits_do_not_raise_the_usual_level(self):
         channels = field([QUIET] * 5 + [HITS] * 6)
-        topic = Topic(lambda niche, titles: ([True] * len(titles), 0), stems, lambda: None)
+        topic = Topic(lambda niche, titles: ([True] * len(titles), 0), RUSSIAN.about, lambda: None)
         videos = [Video(c.uploads[0]['id'], 'Больница', c.uploads[0]['views'], 900, c.id, c.name, NICHE,
                         'расширение' if c.uploads[0]['views'] > 1000 else 'поиск') for c in channels]
         topic.learn(NICHE, [(u['id'], u['title']) for c in channels for u in c.uploads])

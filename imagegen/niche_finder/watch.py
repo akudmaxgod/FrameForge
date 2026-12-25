@@ -1,13 +1,14 @@
 """Channel numbers over time: growth between searches and the user's own watch list."""
 import json
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from threading import Lock
 from urllib.parse import quote, urlsplit
 
 from ..db import dump, now
 from ..domain import DomainError
-from .niche_finder import WEB_LIMIT, YDL_OPTS, Rules, breakout_row, load_channels
+from .niche_finder import Rules, breakout_row
+from .youtube import WEB_LIMIT, YDL_OPTS, load_channels
 from .breakout import find_breakout, long_uploads, top_hits, video_age
 
 MAX_WATCHED = 100
@@ -43,6 +44,11 @@ def add_growth(conn, rows):
         if subs is not None or views is not None:
             conn.execute('INSERT OR REPLACE INTO niche_channel_days(channel_id,day,subs,views) VALUES(?,?,?,?)',
                          (channel, today.isoformat(), subs, views))
+
+
+def local_day(stamp):
+    """The user's own date of a stored UTC moment: at night they differ."""
+    return datetime.fromisoformat(stamp).astimezone().date() if stamp else date.min
 
 
 def page_of(text):
@@ -95,15 +101,15 @@ def describe(channel, rules):
 
 
 class WatchList:
-    def __init__(self, service):
-        self.service, self.db, self.busy = service, service.db, Lock()
+    def __init__(self, service, catalog=None):
+        self.service, self.db, self.catalog, self.busy = service, service.db, catalog, Lock()
 
     def list(self):
         rows = self.db.all('SELECT * FROM niche_watch ORDER BY added_at DESC, rowid DESC')
-        today = date.today().isoformat()
+        today = date.today()
         return {'channels': [{**json.loads(row['row_json']), '_id': row['channel_id'],
                               '_Обновлено': row['updated_at']} for row in rows],
-                'stale': any(row['updated_at'][:10] < today for row in rows)}
+                'stale': any(local_day(row['updated_at']) < today for row in rows)}
 
     def _load(self, ids):
         key = self.service.settings().get('niche_api_key', '')
@@ -146,10 +152,13 @@ class WatchList:
         if self.db.one('SELECT channel_id FROM niche_watch WHERE channel_id=?', (channel,)):
             return self.list()
         if self.db.one('SELECT COUNT(*) AS n FROM niche_watch')['n'] >= MAX_WATCHED:
-            raise DomainError(f'Можно следить не больше чем за {MAX_WATCHED} каналами. Уберите лишние.')
+            raise DomainError(f'Следить можно не больше чем за {MAX_WATCHED} каналами. Уберите лишние.')
+        known = self.catalog and self.catalog.row(channel)
         with self.db.transaction() as conn:
             conn.execute('INSERT INTO niche_watch(channel_id,added_at,updated_at,row_json) VALUES(?,?,?,?)',
-                         (channel, now(), '', '{}'))
+                         (channel, now(), known[1] if known else '', dump(known[0]) if known else '{}'))
+        if known:   # the search has loaded this channel already: the star must not wait for YouTube
+            return self.list()
         rows = []
         try:
             rows = self._load([channel])
