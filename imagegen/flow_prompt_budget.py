@@ -4,7 +4,7 @@ Flow SDK rejected >4000 JS characters synchronously in controlled requests.
 The full audit contract remains in snapshots. Nothing user-authored is sliced.
 """
 import json,re
-from .visual_style import GRITTY_FLOW_STYLE, MARKER_WIRE, MEDICAL_STORY, marker_contract
+from .visual_style import GRITTY_FLOW_STYLE, MARKER_WIRE, MEDICAL_STORY, WARM_PREFIX, WARM_WIRE, marker_contract
 from .domain import SOURCE_PEOPLE_UNSPECIFIED
 
 PROVIDER_LIMIT=4000
@@ -28,7 +28,7 @@ def pack(prompt, *, budget=BASE_BUDGET):
     body,sep,encoded=prompt.partition(marker)
     packed_marker='\nRENDER CONSTRAINTS (never image lettering):'
     body,packed_sep,packed_contract=body.partition(packed_marker)
-    body=body.replace(marker_contract(True),MARKER_WIRE).replace(MEDICAL_STORY,MEDICAL_COMPACT)
+    body=body.replace(marker_contract(True),MARKER_WIRE).replace(marker_contract(True,WARM_PREFIX),WARM_WIRE).replace(MEDICAL_STORY,MEDICAL_COMPACT)
     body=body.replace(SOURCE_PEOPLE_UNSPECIFIED,PEOPLE_COMPACT)
     if GRITTY_FLOW_STYLE in body:
         body = body.replace(GRITTY_FLOW_STYLE, GRITTY_COMPACT, 1)

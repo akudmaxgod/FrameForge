@@ -26,10 +26,55 @@ MARKER_WIRE = (
 MEDICAL_STORY = 'Medical story visibility: when the CURRENT scene source explicitly describes illness, pain or a visible physical sign, make that fact readable through the specified body region, pose, expression or appearance. Preserve explicitly stated swelling, asymmetry, pallor, wasting, skin changes or restricted movement; the simplified style must not erase them. Use only signs and symptom actions supported by the current source, never infer new signs from a diagnosis alone, invent injury/blood, or carry a previous illness into a recovered scene. For internal or non-visible illness use the source-described behavior/expression; do not invent a cutaway, medical diagram or new anatomical finding.'
 MARKER_WIRE += " " + MEDICAL_STORY
 
-def is_marker_style(style):
-    return str(style or '').strip().casefold().startswith(MARKER_PREFIX.casefold())
+# The same drawn figures with warm cream faces, furnished rooms and lamplight.
+WARM_PREFIX = 'Warm Lamplight Explainer'
+WARM_GRAPHICS = (
+    '2D hand-drawn cartoon illustration, even dark-brown to black ink outlines of medium weight on every figure and object, '
+    'flat colors with one soft shadow step and a gentle light gradient, light paper grain. '
+    'Fully drawn, lived-in setting from wall to wall: wood grain, shelves, tools, dishes, cloth and other small period-true objects of this story, in clear simple perspective. '
+    'Palette: amber, ochre, honey wood, terracotta and brick brown with small accents of teal, olive and brick red. '
+    'LIGHT: one visible warm source true to the period (lamp, bulb, candle, hearth or low sun) spreads a golden pool over the scene, corners fall into warm brown shadow. '
+    'Night or winter outside is deep navy and blue, contrasted with the amber glow of a window or open door; daytime is peach and cream sunlight. '
+    'Follow the time of day and weather of the source. Quiet, cozy, slightly nostalgic mood. '
+    'No photographic rendering, 3D, glossy vector finish, neon, cold gray grading or empty white background.')
+WARM_FIGURES = (
+    'Only the declared visible people are simple cartoon figures: oversized perfectly round head, smooth and flat WARM CREAM (ivory-beige, about #F6E7C8), '
+    'never pure white, gray or pink realistic skin; hands and bare skin use the same warm cream. In lamplight the face takes a soft golden tint. '
+    'Small black oval eyes, short expressive eyebrows, a tiny simple mouth, no nose or a minimal one. '
+    'Thin dark stick arms, legs and neck, small simple outlined hands; clothing is simple flat shapes in one clear color. '
+    'Identity is carried by hair shape, moustache, beard, glasses, headwear and clothing color: copy them from the reference in every shot. '
+    'Emotion is restrained and shown by eyebrows, head tilt and posture. Distant figures keep the round cream head and clothing color with fewer details. '
+    'Preserve source-required age, body shape, visible illness and hand actions. Never invent extra figures.')
+WARM_WIRE = (
+    '2D hand-drawn cartoon, even dark ink outlines, flat colors with soft shading, light paper grain. '
+    'Fully furnished, detailed story-period setting; amber, ochre, honey wood, terracotta and brown with small teal, olive and brick-red accents. '
+    'One visible warm period-true light source, golden pool of light, warm brown shadows; night or winter outside is deep navy blue against the amber glow, daytime is peach sunlight. Cozy, quiet mood. '
+    'Declared people only: oversized perfectly round WARM CREAM heads (ivory-beige #F6E7C8, never pure white), small black oval eyes, short eyebrows, tiny mouth, thin dark stick limbs, simple cream hands, flat clothing. '
+    'Keep hair, moustache, glasses, headwear and clothing color from the references. '
+    'References supply identity, not rendering style. No photo/3D, no realistic skin, no cold gray grading. ' + MEDICAL_STORY)
+WARM_PORTRAIT = (
+    'Style: Warm Lamplight Explainer. 2D cartoon figure, oversized perfectly round head, even dark ink outline. '
+    'Head, hands and bare skin are flat WARM CREAM (ivory-beige, about #F6E7C8), clearly warmer and darker than the white background, never pure white. '
+    'Small black oval eyes, short expressive eyebrows, tiny mouth; no nose or a minimal one; age lines or illness markings only where identity requires them. '
+    'Thin dark stick arms, legs and neck, small simple hands. Distinctive hair shape and simple flat clothing in one clear color: ochre, brick red, denim blue, olive, teal or terracotta. '
+    'Eyewear, headwear and facial hair only if Identity data states them. '
+    'One soft shadow step; no realistic skin, 3D or glossy vector finish. ')
 
-def marker_contract(people=True):
+
+def is_warm_style(style):
+    return str(style or '').strip().casefold().startswith(WARM_PREFIX.casefold())
+
+def is_marker_style(style):
+    """Drawn round-headed figures: both presets share portraits rules and reviews."""
+    return is_warm_style(style) or str(style or '').strip().casefold().startswith(MARKER_PREFIX.casefold())
+
+def marker_wire(style):
+    return WARM_WIRE if is_warm_style(style) else MARKER_WIRE
+
+def marker_contract(people=True, style=''):
+    if is_warm_style(style):
+        return WARM_GRAPHICS + (' ' + WARM_FIGURES + ' ' + MEDICAL_STORY if people
+                                else ' Draw only the required setting and objects; no people or body parts.')
     return MARKER_GRAPHICS + (' ' + MARKER_FIGURES + ' ' + MEDICAL_STORY if people else ' Draw only the required setting and objects; no people or body parts.')
 
 

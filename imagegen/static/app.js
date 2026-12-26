@@ -4,7 +4,7 @@ import {mountVoiceStudio} from './voice-studio.mjs?v=voicegen-4';
 import {mirageIcon,setIconLabel} from './mirage-ui-icons.mjs?v=1';
 import {mountPreparationResizer} from './preparation-resizer.mjs?v=1';
 import {createStyleSelectorCard, openStyleGallery} from './style-gallery.mjs?v=mirage-icons';
-import {STYLE_PRESETS, MODES, titleFromStory, clampSceneCount, presetForStyle, MAX_SCENES, SECONDS_PER_FRAME, recommendedSceneCount, storyboardTiming, countStoryWords, readingDurationSeconds} from './ui-config.mjs?v=profile-1';
+import {STYLE_PRESETS, MODES, titleFromStory, clampSceneCount, presetForStyle, MAX_SCENES, SECONDS_PER_FRAME, recommendedSceneCount, storyboardTiming, countStoryWords, readingDurationSeconds} from './ui-config.mjs?v=profile-2';
 import {mountMontage} from './montage-editor.mjs?v=profile-1';
 import {smartMotion} from './smart-motion.mjs?v=profile-1';
 import {beginAnimationRun,animationRunProgress} from './animation-completion.mjs';

@@ -2570,7 +2570,7 @@ def compile_prompt(project, scene, characters, locations=(), props=(), allow_unl
 
     from .visual_style import is_marker_style, marker_contract, is_gritty_style, GRITTY_FLOW_STYLE
     if is_marker_style(style) and not has_people and not unresolved_people:
-        style = marker_contract(False)
+        style = marker_contract(False, style)
     lines.extend([f"Visual style: {style}.", f"World/era: {project.get('world', '')}."])
     if channel_version and channel_version.get('composition_rules'):
         lines.append(f"Composition rules: {channel_version['composition_rules']}.")
@@ -2859,7 +2859,7 @@ def compile_prompt(project, scene, characters, locations=(), props=(), allow_unl
                      'captions, narration boxes, lettering, readable words, symbols standing in for text or signs.')
     elif is_marker_style(project.get('style')):
         from .visual_style import marker_contract
-        lines.append(marker_contract(has_people or unresolved_people))
+        lines.append(marker_contract(has_people or unresolved_people, project.get('style')))
     elif any(w in project.get('style', '').casefold() for w in ('illustration', 'painting', 'mystery illustration')):
         lines.append('Artistic illustration only: painterly aesthetic, rich atmospheric brushwork, stylized character features, not a photograph, no real celebrities.')
     if scene.get('negative'):
@@ -3050,8 +3050,9 @@ def compile_flow_prompt(project, scene, characters=(), locations=(), props=(), c
         val = re.sub(r'\s+', ' ', val).strip(' ,;:-')
         return val
 
-    from .visual_style import is_marker_style, marker_contract, is_gritty_style, GRITTY_FLOW_STYLE, is_film_style, FILM_FLOW_STYLE, FILM_GROUNDING
+    from .visual_style import is_marker_style, is_warm_style, marker_contract, is_gritty_style, GRITTY_FLOW_STYLE, is_film_style, FILM_FLOW_STYLE, FILM_GROUNDING
     marker_style = is_marker_style(project.get('style')) and not (channel_version and channel_version.get('style_prompt'))
+    warm_style = marker_style and is_warm_style(project.get('style'))
     film_style = is_film_style(project.get('style')) and not (channel_version and channel_version.get('style_prompt'))
     from .style_study.profile import PROFILE_TYPE, drawn, look_direction, shot_direction
     is_illustration = marker_style or profile_type == PROFILE_TYPE and drawn((channel_version or {}).get('style_prompt'))
@@ -3067,7 +3068,7 @@ def compile_flow_prompt(project, scene, characters=(), locations=(), props=(), c
         if style:
             primary_style = style.split(',')[0].strip() if ',' in style else style[:60].strip()
             if marker_style:
-                parts.append(marker_contract(bool(scene.get('visible_people') or characters) or people_count_unresolved(scene)))
+                parts.append(marker_contract(bool(scene.get('visible_people') or characters) or people_count_unresolved(scene), style))
             elif is_gritty_style(style):
                 parts.append(GRITTY_FLOW_STYLE)
             elif film_style:
@@ -3287,7 +3288,7 @@ def compile_flow_prompt(project, scene, characters=(), locations=(), props=(), c
     if characters and has_visible_headwear:
         parts.append("Preserve the exact referenced worn item on the correct character and keep its shape, material, placement and orientation consistent")
     elif human_char_names:
-        parts.append("Keep the reference hair silhouette in close/medium views; distant heads stay blank circles. Do not add unrequested headwear" if marker_style else "Preserve the exact head and hair appearance from the character reference; do not add unrequested hats, caps or headphones")
+        parts.append("Keep the reference hair silhouette in close/medium views; distant heads stay " + ("round and warm cream" if warm_style else "blank circles") + ". Do not add unrequested headwear" if marker_style else "Preserve the exact head and hair appearance from the character reference; do not add unrequested hats, caps or headphones")
 
     # 5. Shot details & mood
     shot = literal_animal_wording((scene.get('shot') or '').strip())
@@ -3341,7 +3342,9 @@ def compile_flow_prompt(project, scene, characters=(), locations=(), props=(), c
         parts.append("Compose a readable hand-drawn scene with a clear subject, simple stick-figure silhouettes and layered illustrated setting" if marker_style else "Compose a readable cinematic frame with a clear subject, grounded anatomy and deliberate foreground, midground and background separation")
 
     # 6. Concise grounding instruction matching attached references
-    if marker_style:
+    if warm_style:
+        parts.append('Match attached identities and setting in this same drawing style: warm cream round heads, simple facial marks, stick limbs, warm light.')
+    elif marker_style:
         parts.append('Match the selected reference identities and setting in the same flat marker drawing language. Preserve white round heads, simple facial marks and stick limbs; no realistic skin or painted shading.')
     elif is_illustration:
         headwear_guard = " Keep referenced headwear exactly as specified." if has_visible_headwear else ""

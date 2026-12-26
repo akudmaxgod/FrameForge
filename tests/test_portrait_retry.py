@@ -93,6 +93,15 @@ class PortraitRetryTests(unittest.TestCase):
         self.service.claim_character_cast(self.cid,gid,'request-a');self.service.claim_character_cast(self.cid,gid,'request-a')
         with self.assertRaises(DomainError):self.service.claim_character_cast(self.cid,gid,'request-b')
         self.assertEqual(self.service.cast(self.cid)['generation_ids'],[gid])
+    def test_lost_portrait_can_be_claimed_again_after_ten_minutes(self):
+        gid=self.service.cast(self.cid)['generation_ids'][0]
+        self.service.claim_character_cast(self.cid,gid,'request-a')
+        with self.service.db.transaction() as c:
+            c.execute("UPDATE generations SET started_at='2020-01-01T00:00:00+00:00' WHERE id=?",(gid,))
+        self.assertTrue(self.service.claim_character_cast(self.cid,gid,'request-b')['ok'])
+        with self.assertRaises(DomainError):self.service.claim_character_cast(self.cid,gid,'request-c')
+        with self.assertRaises(DomainError):
+            self.service.upload_character_portrait(self.cid,png(drawing()),generation_id=gid,request_id='request-a')
     def test_upload_completes_exact_request_and_repeated_upload_is_idempotent(self):
         gid=self.service.cast(self.cid)['generation_ids'][0];self.service.claim_character_cast(self.cid,gid,'request')
         r=self.service.upload_character_portrait(self.cid,png(drawing()),generation_id=gid,request_id='request')

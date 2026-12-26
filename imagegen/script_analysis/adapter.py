@@ -2,9 +2,13 @@
 from __future__ import annotations
 
 import re
+from collections import Counter, defaultdict
+from copy import deepcopy
 from typing import Any, Dict, List, Optional
 from dataclasses import asdict
 
+from ..entity_identity import specific_label
+from .invariants import identity
 from .schemas import Registry, Scene
 from .analyzer import AnalysisResult
 
@@ -24,6 +28,76 @@ def _find_heading_in_story(heading: str, story: str, start_search: int = 0) -> i
     if pos >= 0:
         return pos
     return -1
+
+
+def _distinct_names(characters, warnings):
+    """Keep separate provider IDs even when several people share a role label."""
+    counts = Counter(identity(c['name']) for c in characters)
+    repeated = {name for name, count in counts.items() if count > 1}
+    if not repeated:
+        return {}
+
+    owners = Counter()
+    for char in characters:
+        owners.update({identity(label) for label in [char['name'], *char.get('aliases', [])]})
+    reserved = set(owners)
+    numbers = defaultdict(int)
+    renamed = {}
+    for char in characters:
+        old = char['name']
+        key = identity(old)
+        if key not in repeated:
+            continue
+        aliases = [a.strip() for a in char.get('aliases', []) if owners[identity(a)] == 1]
+        name = next((a for a in aliases if len(a) <= 100 and specific_label(a)), None)
+        while not name:
+            numbers[key] += 1
+            suffix = f" №{numbers[key]}"
+            candidate = old.strip()[:100 - len(suffix)].rstrip() + suffix
+            if identity(candidate) not in reserved:
+                name = candidate
+        reserved.add(identity(name))
+        cid = char.get('cast_id') or char.get('id')
+        renamed[cid] = (old, name)
+        char.update(name=name, canonical_name=name, aliases=list(dict.fromkeys([name, *aliases])))
+        warnings.append(f"Повторное имя «{old}» в реестре. Для {cid} используется «{name}».")
+    return renamed
+
+
+def repair_pending_cast(analysis):
+    """Upgrade an old checkpoint before storyboard or staging uses its names."""
+    characters = analysis.get('characters', [])
+    names = [identity(c['name']) for c in characters]
+    if len(names) == len(set(names)):
+        return analysis
+    analysis = deepcopy(analysis)
+    characters = analysis['characters']
+    renamed = _distinct_names(characters, analysis.setdefault('warnings', []))
+    bible = analysis.get('cast_bible') or {}
+    for char in characters:
+        cid = char.get('cast_id') or char.get('id')
+        if cid in renamed and cid in bible:
+            bible[cid].update(char)
+    for scene in analysis.get('scenes', []):
+        ids = scene.get('character_ids', [])
+        replacements = defaultdict(list)
+        for cid in ids:
+            if cid in renamed:
+                old, new = renamed[cid]
+                replacements[identity(old)].append(new)
+        if not replacements:
+            continue
+        scene['characters'] = list(dict.fromkeys(
+            new for name in scene.get('characters', []) for new in replacements.get(identity(name), [name])))
+        if 'wardrobe' in scene:
+            scene['wardrobe'] = {
+                new: outfit for name, outfit in scene['wardrobe'].items()
+                for new in replacements.get(identity(name), [name])}
+        for member in scene.get('cast', []):
+            cid = member.get('character_id')
+            if cid in renamed:
+                member['name'] = renamed[cid][1]
+    return analysis
 
 
 def export_to_app_analysis(
@@ -61,6 +135,15 @@ def export_to_app_analysis(
         }
         characters.append(char_dict)
         char_by_id[c.id] = c
+
+    renamed = _distinct_names(characters, warnings)
+    if renamed:
+        for char in characters:
+            cid = char['cast_id']
+            if cid in renamed:
+                char['wardrobe']['default'] = f"Базовый образ персонажа {char['name']}"
+                char_by_id[cid] = char_by_id[cid].model_copy(
+                    update={'name': char['name'], 'aliases': char['aliases']})
 
     # 2. Locations
     locations: List[Dict[str, Any]] = []
@@ -140,7 +223,7 @@ def export_to_app_analysis(
         # A character's personal room must not be inherited by an unrelated person's scene.
         other_char_in_loc = False
         if loc_name:
-            for c in registry.characters:
+            for c in char_by_id.values():
                 c_stem = c.name[:max(3, len(c.name)-1)].casefold()
                 if c_stem in loc_name.casefold() and c.name not in scene_char_names:
                     other_char_in_loc = True
@@ -185,7 +268,7 @@ def export_to_app_analysis(
         physical, depicted, mentioned = [], [], []
         full_scene_text = f"{s.heading}. {s.summary}. {quote}".casefold()
         from ..entity_identity import mentions as identity_mentions, reported_content
-        registry_people = [{'name': c.name, 'aliases': c.aliases} for c in registry.characters]
+        registry_people = [{'name': c.name, 'aliases': c.aliases} for c in char_by_id.values()]
         report_spans = reported_content(quote)
         source_mentions = identity_mentions(quote, registry_people) if report_spans else []
         topics = {index for index, start, _ in source_mentions
@@ -198,7 +281,7 @@ def export_to_app_analysis(
             if name in reported_only:
                 mentioned.append(name)
                 continue
-            c = next(c for c in registry.characters if c.name == name)
+            c = next(c for c in char_by_id.values() if c.name == name)
             aliases = [c.name, *c.aliases]
             stems = []
             for a in aliases:

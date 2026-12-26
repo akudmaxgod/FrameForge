@@ -59,13 +59,15 @@ def subject_gender(description, name):
                 return {'value':'male','label':'man','source':'description_hint'}
     return name_gender_hint(name)
 
-def marker_head_count(image):
+def marker_head_count(image, style=''):
     """Count enclosed light oval faces with dark interior marks; not a gender/identity detector."""
     import cv2
     import numpy as np
     rgb = np.asarray(image.convert('RGB'))
     gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
-    mask = np.where(np.min(rgb, axis=2) > 205, 255, 0).astype('uint8')
+    from .visual_style import is_warm_style
+    # Cream faces are darker in blue than the white heads of the other preset.
+    mask = np.where(np.min(rgb, axis=2) > (165 if is_warm_style(style) else 205), 255, 0).astype('uint8')
     contours, hierarchy = cv2.findContours(mask, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
     count = 0
     if hierarchy is None:
@@ -98,7 +100,7 @@ def validate_portrait(image, snapshot, *, confirmed=False):
     from .visual_style import is_marker_style
     if not is_marker_style(snapshot.get('style')) or not snapshot.get('character_requirements',{}).get('one_person',True):
         return None
-    count = marker_head_count(image)
+    count = marker_head_count(image, snapshot.get('style'))
     if count > 1:
         # Light contour components are not calibrated person detections: eyes,
         # hands and clothing may create additional head-like shapes. Preserve
@@ -121,7 +123,7 @@ def marker_scene_review(snapshot, image):
     from .domain import DomainError
     if not is_marker_style(snapshot.get('style')):
         return False
-    count = marker_head_count(image)
+    count = marker_head_count(image, snapshot.get('style'))
     expected = int(snapshot.get('expected_people',0))
     from .composition_review import record_population_review
     record_population_review(snapshot, {'faces': count}, method='marker_head_contours')

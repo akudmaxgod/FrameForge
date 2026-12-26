@@ -536,7 +536,7 @@ def packet(project, scene, references):
 def _episode_wire(project, scene, references):
     from .episode_continuity import direction
     from .flow_prompt_budget import BASE_BUDGET, units
-    from .visual_style import GRITTY_FLOW_STYLE, is_marker_style, MARKER_WIRE, is_gritty_style, is_film_style, FILM_FLOW_STYLE
+    from .visual_style import GRITTY_FLOW_STYLE, is_marker_style, marker_wire, is_gritty_style, is_film_style, FILM_FLOW_STYLE
 
     facts = scene['episode_continuity']
     visible = scene.get('characters') or []
@@ -556,7 +556,7 @@ def _episode_wire(project, scene, references):
     lines.extend(_general_flow_reference_directions(project, scene, references))
     style = project.get('style') or ''
     if is_marker_style(style):
-        style = MARKER_WIRE
+        style = marker_wire(style)
     elif is_gritty_style(style):
         style = GRITTY_FLOW_STYLE
     elif is_film_style(style):
@@ -643,10 +643,10 @@ def compile_wire(project, scene, references=()):
         lines.append('Additional requested framing: ' + scene['manual_prompt'])
     guards = ('In-world text is allowed only when the source explicitly calls for it. No overlays, subtitles, logos or panels. '
               'Never draw sound waves, voice trails. Full-bleed 16:9 image, one continuous physical view.')
-    from .visual_style import is_marker_style, MARKER_WIRE
+    from .visual_style import is_marker_style, marker_wire
     marker_style = is_marker_style(project.get('style'))
     if marker_style:
-        lines.append('Style: ' + MARKER_WIRE)
+        lines.append('Style: ' + marker_wire(project.get('style')))
     lines.append(guards)
     prompt = '\n'.join(lines)
     if units(prompt) > BASE_BUDGET:

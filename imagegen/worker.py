@@ -19,7 +19,7 @@ from .cast import slugify_id
 from .service import ACTIVE, TERMINAL
 from .review_policy import visual_reviews_enabled
 from .script_analysis import analyze as deepseek_analyze
-from .script_analysis.adapter import export_to_app_analysis
+from .script_analysis.adapter import export_to_app_analysis, repair_pending_cast
 from .script_analysis.errors import AnalysisError
 
 log = logging.getLogger(__name__)
@@ -589,6 +589,8 @@ class Worker:
 
     def _save_analysis(self, generation, analysis, version):
         analysis = dict(analysis)
+        if analysis.get('analyzer_version') == 'deepseek':
+            analysis = repair_pending_cast(analysis)
         snapshot = json.loads(generation['snapshot']) if isinstance(generation.get('snapshot'), str) else dict(generation.get('snapshot') or {})
         settings = snapshot.get('profile', {})
         # Also cover durable checkpoints created before target propagation was

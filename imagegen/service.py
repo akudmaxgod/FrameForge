@@ -8,6 +8,7 @@ import json
 import secrets
 import math
 import zipfile
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from contextlib import nullcontext
 from functools import lru_cache, wraps
@@ -1808,7 +1809,7 @@ class Service:
         """Build the same immutable identity request for manual and automatic casting."""
         profile = {**(profile or self.profile()), 'width': 768, 'height': 432}
         from .subject_policy import enrich
-        from .visual_style import is_marker_style, is_gritty_style, GRITTY_FLOW_STYLE, GRITTY_INK_STYLE
+        from .visual_style import is_marker_style, is_warm_style, is_gritty_style, GRITTY_FLOW_STYLE, GRITTY_INK_STYLE, WARM_GRAPHICS, WARM_PORTRAIT
         character = enrich([character], project.get('cast_bible'))[0]
         subject = 'reference subject' if character['entity_type'] == 'object' else 'character'
         requirements = ({'gender': None, 'age': None, 'one_person': False}
@@ -1840,7 +1841,7 @@ class Service:
             if is_gritty_style(style):
                 style = GRITTY_INK_STYLE
             elif is_marker_style(style):
-                style = 'Minimalist Marker Explainer, hand-drawn 2D ink, clean contours and flat muted colors'
+                style = WARM_GRAPHICS if is_warm_style(style) else 'Minimalist Marker Explainer, hand-drawn 2D ink, clean contours and flat muted colors'
             for old_style, new_style in (
                 ('realistic human faces and anatomy', 'realistic animal anatomy'),
                 ('natural skin texture', 'natural fur, skin and hide texture'),
@@ -1866,17 +1867,19 @@ class Service:
             requirements['gender'] = gender
             # Portraits have their own compact contract. Never prepend the
             # project/scene style: use the dedicated bounded portrait contract.
+            look = (WARM_PORTRAIT if is_warm_style(project.get('style')) else
+                    'Style: Minimalist Marker Explainer. 2D stick-figure character, oversized white round head, '
+                    'slightly wobbly bold black ink contour with rounded ends and varied pressure. '
+                    'Large head and simplified body with balanced expressive proportions. '
+                    'Distinctive simple hair and clothing; flat muted beige, brown and charcoal colors. '
+                    'Eyewear and facial hair only if explicitly stated in Identity data. Otherwise no glasses and no moustache or beard. '
+                    'Clothing, sleeves and trousers have simple flat volume; bare limbs may be thin strokes. Hands are simple outlined shapes with a few finger lines when needed. '
+                    'Simple oval eyes, expressive eyebrows and mouth; small nose, ears, age lines or illness markings only where identity requires them. '
+                    'Flat white head and flat muted clothing; no gradients, skin modeling, 3D, glossy vector finish or detailed cartoon anatomy. ')
             prompt = ('SOLO IDENTITY REFERENCE ONLY. Exactly one person, exactly one head. '
                       'One full-body character, head to shoes visible, facing camera, pure white background. '
                       'Identity data: ' + identity + '. '
-                      'Style: Minimalist Marker Explainer. 2D stick-figure character, oversized white round head, '
-                      'slightly wobbly bold black ink contour with rounded ends and varied pressure. '
-                      'Large head and simplified body with balanced expressive proportions. '
-                      'Distinctive simple hair and clothing; flat muted beige, brown and charcoal colors. '
-                      'Eyewear and facial hair only if explicitly stated in Identity data. Otherwise no glasses and no moustache or beard. '
-                      'Clothing, sleeves and trousers have simple flat volume; bare limbs may be thin strokes. Hands are simple outlined shapes with a few finger lines when needed. '
-                      'Simple oval eyes, expressive eyebrows and mouth; small nose, ears, age lines or illness markings only where identity requires them. '
-                      'Flat white head and flat muted clothing; no gradients, skin modeling, 3D, glossy vector finish or detailed cartoon anatomy. '
+                      + look +
                       'One figure in one view only; no alternate poses or character sheet. '
                       'Plain white empty background. No environment or scene action, furniture, classroom, clinic, '
                       'patients, students, companions, anatomical diagrams, posters, second head or extra body. '
@@ -2035,12 +2038,15 @@ class Service:
             snapshot = json.loads(row['snapshot'])
             if row['state'] == 'running' and snapshot.get('flow_request_id') == request_id:
                 return {'ok':True, 'prompt':snapshot['prompt'], 'generation_id':generation_id}
-            if row['state'] != 'queued':
+            # An answer that never came must not hold the portrait forever.
+            limit = (datetime.now(timezone.utc) - timedelta(minutes=10)).isoformat()
+            lost = row['state'] == 'running' and (row['started_at'] or '') < limit
+            if row['state'] != 'queued' and not lost:
                 raise DomainError('Этот портрет уже отправлен или завершён. Повторный запрос не создан.',409)
             snapshot = self._cast_prompt_snapshot(project, character, snapshot.get('prompt_addendum', ''))
             snapshot['portrait_contract_version'] = 'solo-portrait/2'
             snapshot['flow_request_id'] = request_id
-            connection.execute("UPDATE generations SET state='running',snapshot=?,started_at=?,progress=? WHERE id=? AND state='queued'",
+            connection.execute("UPDATE generations SET state='running',snapshot=?,started_at=?,progress=? WHERE id=? AND state IN ('queued','running')",
                 (dump(snapshot),now(),dump({'stage':'Портрет отправлен в Flow','percent':10}),generation_id))
         return {'ok':True, 'prompt':snapshot['prompt'], 'generation_id':generation_id}
 
@@ -2160,6 +2166,9 @@ class Service:
         # Text-conditioned models treat a long negative list of faces/limbs as
         # concepts to draw. Remove person-oriented style terms before making a
         # deliberately empty location reference.
+        from .visual_style import WARM_GRAPHICS, is_warm_style
+        if is_warm_style(style):
+            style = WARM_GRAPHICS
         for old, new in (
             ('realistic human faces and anatomy', 'precise natural and material detail'),
             ('expressive faces', 'expressive environmental storytelling'),

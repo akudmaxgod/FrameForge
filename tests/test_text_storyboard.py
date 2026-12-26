@@ -125,6 +125,52 @@ class TextStoryboardTests(unittest.TestCase):
         result=AnalysisResult(registry,[scene]);result.stats.result_cache_hit=True
         exported=export_to_app_analysis(result,story,target=5)
         self.check(story,exported,5);self.assertTrue(exported['diagnostics']['result_cache_hit'])
+    def test_same_role_with_distinct_ids_survives_adapter(self):
+        from imagegen.script_analysis.invariants import normalize_registry
+        from imagegen.domain import validate_analysis
+        story = 'Врач открывает дверь. Второй врач входит.'
+        doctor = {'name':'Врач', 'aliases':[], 'role':'supporting', 'arc':'',
+                  'entity_type':'human', 'identity_scope':'individual'}
+        registry = Registry.model_validate({'title':'Приём','logline':'','genre':'','locations':[],'props':[],
+            'characters':[{**doctor,'id':'ch_1','description':'Врач в очках.'},
+                          {**doctor,'id':'ch_2','description':'Врач с бородой.'}]})
+        registry, _, _ = normalize_registry(registry)
+        scene = Scene(index=0, heading='Приём', location_id='', time_of_day='день',
+                      character_ids=['ch_1','ch_2'], summary=story, mood='calm', duration_sec=6)
+        result = export_to_app_analysis(AnalysisResult(registry, [scene]), story)
+        validate_analysis(result, story)
+        self.assertEqual([c.name for c in registry.characters], ['Врач', 'Врач'])
+        self.assertEqual([c['name'] for c in result['characters']], ['Врач №1','Врач №2'])
+        self.assertEqual(result['scenes'][0]['characters'], ['Врач №1','Врач №2'])
+        self.assertEqual(result['scenes'][0]['character_ids'], ['ch_1','ch_2'])
+
+    def test_worker_repairs_duplicate_names_from_pending_analysis(self):
+        from imagegen.service import Service
+        from imagegen.worker import Worker
+        with tempfile.TemporaryDirectory() as temp:
+            service = Service(temp)
+            story = 'Врач открывает дверь. Другой врач входит.'
+            project = service.create_project({'title':'Приём','story':story,'style':'marker','mode':'dynamic'})
+            analysis = fixture(story)
+            for char in analysis['characters']:
+                char.update(name='Врач', aliases=['Врач'], canonical_name='Врач')
+            analysis['cast_bible'] = {c['cast_id']:dict(c) for c in analysis['characters']}
+            analysis['scenes'] = [
+                {'source_quote':quote, 'beat':quote, 'character_ids':[cid], 'characters':['Врач'],
+                 'wardrobe':{'Врач':'default'}, 'cast':[{'character_id':cid,'name':'Врач'}]}
+                for cid, quote in [('a','Врач открывает дверь.'),('b','Другой врач входит.')]]
+            snapshot = {'project':project,'profile':{},'pending_analysis':analysis}
+            with service.db.transaction() as db:
+                gid = service.insert_generation(db,project['id'],'analysis',snapshot)
+            generation = service.db.one('SELECT * FROM generations WHERE id=?',(gid,))
+            with patch('imagegen.script_analysis.compact_staging.stage', side_effect=lambda value, *a, **kw: value):
+                Worker(service)._save_analysis(generation,analysis,project['version'])
+            saved = service.detail(project['id'])
+            names = {c['cast_id']:c['name'] for c in saved['characters']}
+            self.assertEqual(names, {'a':'Врач №1','b':'Врач №2'})
+            self.assertEqual([s['data']['characters'] for s in saved['scenes']], [[names['a']],[names['b']]])
+            self.assertEqual([s['data']['wardrobe'] for s in saved['scenes']], [{names['a']:'default'},{names['b']:'default'}])
+
     def test_worker_checkpoint_applies_requested_count_before_project_save(self):
         from imagegen.service import Service
         from imagegen.worker import Worker

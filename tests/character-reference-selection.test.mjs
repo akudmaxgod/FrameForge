@@ -38,10 +38,12 @@ test('manual registry selection and illustration mode remain available',()=>{
 test('actual bridge queue uses automatic manifest and explicit manual list only',async()=>{
  const bridge=fs.readFileSync(new URL('../imagegen/static/frameforge-flow-v1.user.js',import.meta.url),'utf8');
  const manifest={characters:Array.from({length:20},(_,i)=>({id:'c'+i})),manual_characters:[],scenes:[],locations:[],props:[]};
- const calls=[],context=vm.createContext({processBridgeItem:async(item,kind)=>{calls.push([kind,item.id]);return {status:'done'};}});
+ const calls=[],context=vm.createContext({processBridgeItem:async(item,kind)=>{calls.push([kind,item.id]);return {status:'succeeded'};},
+  referenceTaskState:()=>({local:{},task:{}}),flowRestriction:()=>false});
+ const own=()=>({project_id:'p',api:async()=>manifest,tell:()=>{},save:()=>{},state:{done:[],refs:{}}});
  vm.runInContext(bridge.slice(bridge.indexOf('async function processBridgeQueue('),bridge.indexOf('async function run(')),context);
- await context.processBridgeQueue({project_id:'p',api:async()=>manifest});assert.equal(calls.length,20);
+ await context.processBridgeQueue(own());assert.equal(calls.length,20);
  calls.length=0;manifest.manual_characters=[{id:'explicit-c23'}];
- await context.processBridgeQueue({project_id:'p',api:async()=>manifest});assert.equal(calls.length,21);
+ await context.processBridgeQueue(own());assert.equal(calls.length,21);
  assert.deepEqual(calls.at(-1),['characters','explicit-c23']);
 });

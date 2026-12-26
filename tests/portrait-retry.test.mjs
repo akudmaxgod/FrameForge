@@ -208,3 +208,57 @@ test('scoped recovery does not release another scene and saved images are never 
  let uploaded=false;await b.recoverSceneTasks({state:{sceneTasks:{'s:1':task}},save:()=>{},api:async()=>assert.fail('Must upload saved image'),uploadSavedFn:async local=>{assert.equal(local.result,image);uploaded=true;local.job=null;local.result=null;}});
  assert.equal(uploaded,true);
 });
+
+const cast=(id,generation)=>({id,name:id,prompt:id,revision:1,casting_generation_id:generation});
+const saved=(phase,ago,extra={})=>({'ff-flow-v1-state:p:flow':{projectId:'p',flowProject:'flow',bridgeStateVersion:2,refs:{},done:[],result:null,
+ job:{requestId:'old',kind:'characters',id:'lost',casting_generation_id:'g-lost',scene_revision:1,submissionPhase:phase,...(ago===null?{}:{sentAt:Date.now()-ago})},...extra}});
+const run=async(states,manifest={characters:[cast('lost','g-lost'),cast('b','g-b'),cast('c','g-c')]})=>{
+ const flow=lab({manifest,states});flow.send({type:'ready'});
+ await flow.command({id:'x',action:'start',project_id:'p',scene_ids:null,batch_stage:'portraits',images_only:true});return flow;};
+const made=flow=>flow.sent.filter(m=>m.kind==='characters').map(m=>m.id).sort();
+const freed=flow=>flow.calls.filter(c=>c.path.endsWith('/cast-failed')).map(c=>c.data.request_id);
+
+test('a portrait that was never sent does not block the others',async()=>{
+ const flow=await run(saved('prepared',null));
+ await flow.until(()=>flow.uploads().length===3,'all portraits');
+ assert.deepEqual(freed(flow),['old']);assert.deepEqual(made(flow),['b','c','lost']);
+});
+test('a portrait lost in Flow is freed and ordered once more',async()=>{
+ const flow=await run(saved('sent',11*60*1000));
+ await flow.until(()=>flow.uploads().length===3,'all portraits');
+ assert.deepEqual(freed(flow),['old']);assert.deepEqual(made(flow),['b','c','lost']);
+});
+test('a recent portrait request is kept while the others are made',async()=>{
+ const flow=await run(saved('sent',60*1000));
+ await flow.until(()=>flow.uploads().length===2,'the other portraits');await new Promise(done=>setTimeout(done,100));
+ assert.deepEqual(freed(flow),[]);assert.deepEqual(made(flow),['b','c']);
+ assert.equal(flow.state().referenceTasks['characters:g-lost:1'].job.requestId,'old');
+});
+test('a lost portrait left in its own task is ordered anew by the ordinary start',async()=>{
+ const task={job:{requestId:'t',kind:'characters',id:'lost',casting_generation_id:'g-lost',scene_revision:1,submissionPhase:'sent',sentAt:Date.now()-11*60*1000},result:null,error:null};
+ const states=saved('prepared',null,{referenceTasks:{'characters:g-lost:1':task}});
+ const flow=lab({manifest:{characters:[cast('lost','g-lost'),cast('b','g-b')]},states});
+ flow.send({type:'ready'});flow.start();
+ await flow.until(()=>flow.uploads().length===2,'both portraits');
+ assert.deepEqual(freed(flow),['old','t']);assert.deepEqual(made(flow),['b','lost']);
+});
+
+const noFile=(m,send)=>send({type:'error',requestId:m.requestId,error:'Flow image response has no transferable bytes for mediaId x: Error: ERR_UNAVAILABLE_BYTES'});
+for(const [name,begin] of [['portrait button',flow=>flow.command({id:'x',action:'start',project_id:'p',scene_ids:null,batch_stage:'portraits',images_only:true})],['ordinary start',async flow=>flow.start()]]){
+ test(`a portrait without a file does not stop the others: ${name}`,async()=>{
+  const people=['bad','b','c','d','e'];
+  const flow=lab({manifest:{characters:people.map(id=>cast(id,'g-'+id)),scenes:[]},answer:(m,send,succeed)=>m.id==='bad'?noFile(m,send):succeed()});
+  flow.send({type:'ready'});await begin(flow);
+  await flow.until(()=>/Портреты не получены: bad/.test(flow.text()),'the summary');
+  assert.equal(flow.uploads().length,4);assert.equal(freed(flow).length,1);
+  assert.deepEqual(made(flow),['b','bad','c','d','e']);
+  assert.ok(!flow.state().job&&!flow.state().referenceTasks['characters:g-bad:1'].job);
+ });
+}
+test('several portraits without a file in a row stop new orders',async()=>{
+ const people=['a','b','c','d','e','f','g'];
+ const flow=lab({manifest:{characters:people.map(id=>cast(id,'g-'+id))},answer:noFile});
+ flow.send({type:'ready'});flow.start();
+ await flow.until(()=>/подряд не отдал/.test(flow.text()),'the stop');
+ assert.ok(made(flow).length<people.length);
+});

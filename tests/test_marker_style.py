@@ -3,7 +3,8 @@ from unittest.mock import patch
 from imagegen.domain import compile_flow_prompt,compile_prompt
 from imagegen.service import Service
 from imagegen.generation_scene import compile_wire
-from imagegen.visual_style import MARKER_PREFIX,is_marker_style
+from imagegen.flow_prompt_budget import pack
+from imagegen.visual_style import MARKER_PREFIX,WARM_PREFIX,is_marker_style
 
 class MarkerStyleTests(unittest.TestCase):
     def project(self,mode='dynamic'):
@@ -80,3 +81,37 @@ class MarkerStyleTests(unittest.TestCase):
         prompt=Service.__new__(Service).casting_snapshot(self.project(),c,profile={'width':768})['prompt']
         self.assertIn('Опухшая левая щека',prompt)
         self.assertIn('do not invent visible signs from a diagnosis alone',prompt)
+
+class WarmLamplightTests(unittest.TestCase):
+    def data(self,scene=None):
+        base=MarkerStyleTests()
+        project=base.project();project['style']=WARM_PREFIX+', 2D hand-drawn cartoon illustration'
+        return project,scene or base.scene(),base.character()
+    def test_frames_have_cream_faces_and_lamplight_not_white_heads(self):
+        p,s,c=self.data()
+        for prompt in (compile_flow_prompt(p,s,[c]),compile_prompt(p,s,[c],allow_unlocked=True)[0]):
+            self.assertIn('WARM CREAM',prompt);self.assertIn('deep navy',prompt)
+            self.assertNotIn('white round heads',prompt)
+            self.assertNotIn('cinematic photography',prompt);self.assertNotIn('painterly aesthetic',prompt)
+            self.assertNotIn('blank circles',prompt)
+        self.assertLessEqual(len(pack(compile_flow_prompt(p,s,[c]))),3600)
+    def test_empty_frame_keeps_the_light_without_people(self):
+        p,s,_=self.data(dict(beat='Пустой кабинет.',source_quote='Пустой кабинет.',characters=[],visible_people=0,location='Кабинет'))
+        prompt,_=compile_prompt(p,s,[],allow_unlocked=True)
+        self.assertIn('golden pool',prompt);self.assertNotIn('perfectly round',prompt)
+    def test_portrait_is_cream_and_fits(self):
+        p,_,c=self.data()
+        prompt=Service.__new__(Service).casting_snapshot(p,c,profile={'width':768})['prompt']
+        self.assertIn('WARM CREAM',prompt);self.assertNotIn('Flat white head',prompt);self.assertLessEqual(len(prompt),2600)
+    def test_wire_uses_the_warm_text(self):
+        data=dict(participants=[],cast_bindings=[],required_artifacts=[],direction='A bowl on a table',action='Bowl rests',state='intact',place='Room',period='1800s',time_layer='historical',source_status='documented',source={'quote':'A bowl.'},setting_facts=[],setting_context={'quote':'A room.'},issues=[])
+        p,_,_=self.data()
+        with patch('imagegen.generation_scene.packet',return_value=data):wire=compile_wire(p,{})
+        self.assertIsNone(wire['error']);self.assertIn('WARM CREAM',wire['prompt'])
+    def test_cream_head_is_counted(self):
+        from PIL import Image,ImageDraw
+        from imagegen.portrait_contract import marker_head_count
+        image=Image.new('RGB',(400,400),'#7a4a2a');d=ImageDraw.Draw(image)
+        d.ellipse((120,80,280,240),fill='#F6E7C8',outline='black',width=5)
+        d.ellipse((165,140,175,155),fill='black');d.ellipse((225,140,235,155),fill='black')
+        self.assertEqual(marker_head_count(image,WARM_PREFIX),1);self.assertEqual(marker_head_count(image),0)

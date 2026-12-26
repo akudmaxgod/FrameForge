@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name FrameForge Flow Bridge (new)
 // @namespace frameforge.local.bridge
-// @version 0.1.171
+// @version 0.1.173
 // @match https://flow.google.com/project/*
 // @match https://flow.google.com/u/*/project/*
 // @grant GM_xmlhttpRequest
@@ -18,7 +18,7 @@
  'use strict';
  const CHANNEL='frameforge.bridge.v1';
  const STORE='ff-flow-v1-state';
- const BUILD='frameforge-userscript/0.1.171';
+ const BUILD='frameforge-userscript/0.1.173';
  // Flow adds /u/N when a Google account is selected. Resolve the project by
  // its route, never by a fixed segment (which would bind every account to N).
  const getFlowProjectId=(pathname=location.pathname)=>
@@ -2258,6 +2258,31 @@
     const task=root.referenceTasks[key]||(root.referenceTasks[key]={job:null,result:null,error:null});
     return {local:requestState(root,task),task,key};
   }
+  const portraitLost=job=>job?.kind==='characters'&&Boolean(job.casting_generation_id)&&
+    Date.now()-(job.sentAt||0)>=HUNG_REQUEST_MS;
+  async function releasePortrait(job,api){
+    // Frees only the attempt this bridge claimed; the server refuses a foreign one.
+    try{
+      await api('POST',`/api/characters/${job.id}/cast-failed`,{generation_id:job.casting_generation_id,
+        request_id:job.requestId,reason:'Flow не вернул портрет. Нужна новая попытка.'});
+    }catch(error){console.warn('[FF Bridge] Portrait attempt was not released:',error);}
+  }
+  // One portrait without an answer must not stop the others: a request that was
+  // never sent or is long lost is dropped, a recent one waits in its own task.
+  async function settleSavedPortrait(state,{api,save}){
+    const job=state.job;
+    if(job?.kind!=='characters'||!job.casting_generation_id||state.result||job.retryPending)return false;
+    if(['prepared','not_sent'].includes(job.submissionPhase)||portraitLost(job)){
+      await releasePortrait(job,api);
+    }else{
+      const {task}=referenceTaskState(state,{id:job.casting_generation_id,revision:job.scene_revision},'characters');
+      if(task.job&&task.job.requestId!==job.requestId)return false;
+      Object.assign(task,{job,result:null,error:null});
+      moveRequestOwner(state,task);
+    }
+    state.job=null;state.result=null;save();
+    return true;
+  }
   function captureLateReferenceResult(root,message){
     if(message.type!=='result'||typeof message.requestId!=='string')return false;
     const task=Object.values(root?.referenceTasks||{}).find(t=>t.job?.requestId===message.requestId);
@@ -2326,17 +2351,24 @@
       return result;
     };
     const runReferences = async (entries, summary) => {
-      let cursor=0, firstError;
+      let cursor=0, firstError, streak=0;
+      const failed=[];
       const limit=Math.max(1,Math.min(12,options.imageConcurrency||1));
       async function consume(){
         while(!firstError&&!isPaused()&&cursor<entries.length){
-          const {item,kind,key}=entries[cursor++];
+          const {kind,key,...entry}=entries[cursor++];
+          let item=entry.item;
           const {local,task}=referenceTaskState(state,{...item,id:key},kind);
           try {
             if(task.job&&!task.result&&!task.job.retryPending
                 && !['prepared','not_sent'].includes(task.job.submissionPhase)){
               const cached=await options.retrieveSavedImageFn?.(task.job);
               if(cached){task.result=cached;save();}
+              else if(portraitLost(task.job)){
+                await releasePortrait(task.job,api);
+                task.job=null;task.error=null;save();
+                item={...item,casting_generation_id:null};
+              }
               else {summary.unconfirmed.push(item.name||key);continue;}
             }
             if(task.job&&task.result){
@@ -2346,13 +2378,28 @@
             }
             tell(`Эталоны Flow · сохранено ${summary.saved} из ${summary.total} · ${item.name||key}`);
             const result=await processRequired(item,kind,local);
-            if(result?.status==='succeeded')summary.saved++;
+            if(result?.status==='succeeded'){summary.saved++;streak=0;}
             else summary.unconfirmed.push(item.name||key);
-          } catch(error){firstError=firstError||error;}
+          } catch(error){
+            if(kind!=='characters'||flowRestriction(error)){firstError=firstError||error;continue;}
+            // One bad portrait does not stop the rest; several in a row mean Flow itself is silent.
+            if(task.job&&!task.result&&pictureWithoutFile(error?.message)){
+              // The file will never come, so the next start may order a new one at once.
+              await releasePortrait(task.job,api);
+              task.job=null;task.error=null;save();
+            }
+            failed.push({name:item.name||key,error});streak++;
+            tell(`Портрет «${item.name||key}» не получен, продолжаю остальные.`);
+            if(streak>=3)firstError=firstError||Error('Flow подряд не отдал несколько портретов, поэтому новые не заказываю. '+
+              'Возможно, закончился лимит этого аккаунта. Готовые портреты сохранены. Ответ Flow: '+String(error?.message||error).slice(0,200));
+          }
         }
       }
       await Promise.all(Array.from({length:Math.min(limit,entries.length)},()=>consume()));
       if(firstError)throw firstError;
+      if(failed.length===1&&entries.length===1)throw failed[0].error;
+      if(failed.length)throw Error(`Портреты не получены: ${failed.map(f=>f.name).join(', ')}. Остальные сохранены. `+
+        'Нажмите старт ещё раз, чтобы заказать недостающие. Ответ Flow: '+String(failed[0].error?.message||failed[0].error).slice(0,200));
       return summary;
     };
     const promptsPath = `/api/projects/${project_id}/prompts?pending_only=1&continuity=1`;
@@ -2731,10 +2778,17 @@
       const resources = kind === 'characters' ? [...(initial.characters || []), ...(initial.manual_characters || [])] : (initial[kind] || []);
       const items = resources.filter(i => kind !== 'props' || !i.importance || i.importance === 'story');
       if(kind==='props'&&scientific&&options.imageConcurrency>1){await processReferencePool(items,options);continue;}
+      const missing=item=>kind==='characters'&&!item.locked&&
+        (item.casting_generation_id||!state.done.includes(`characters:${item.id}`));
       for (const item of items) {
         if (isPaused()) return;
-        await processRequired(item,kind);
+        if(!missing(item))await processRequired(item,kind);
       }
+      const portraits=items.filter(missing);
+      const waiting={total:portraits.length,saved:0,unconfirmed:[]};
+      if(portraits.length)await runReferences(portraits.map(item=>({item,kind,key:item.casting_generation_id||item.id})),waiting);
+      if(waiting.unconfirmed.length&&!isPaused())
+        throw Error(`Flow ещё не вернул портрет: ${waiting.unconfirmed.join(', ')}. Остальные готовы. Нажмите старт через 10 минут: потерянный портрет закажется заново.`);
     }
   }
 
@@ -3268,6 +3322,7 @@
      if(cached){state.result=cached;save();}
     }
     const unresolvedVideos=(!batchStage&&!generationIds&&!imagesOnly)?await recoverVideoTasks({state,sceneIds,save,api,uploadSavedFn:uploadSaved,previousError}):[];
+    await settleSavedPortrait(state,{api,save});
     if(state.job&&!state.result&&!state.job.retryPending&&!state.job.admissionPending){
      const savedJob=state.job;
      const staleStaticSync=state.job.kind!=='scene_video'&&state.refs[state.job.kind+':'+state.job.id];
@@ -3942,6 +3997,7 @@
       processBridgeItem,
       processBridgeQueue,
       isolateCompletedSceneForPortrait,
+      settleSavedPortrait,
       isRejectedComposition,
       formatStageError,
       videoBridgeJob,processForegroundLayers
@@ -3962,6 +4018,7 @@
       processBridgeItem,
       processBridgeQueue,
       isolateCompletedSceneForPortrait,
+      settleSavedPortrait,
       isRejectedComposition,
       formatStageError,
       videoBridgeJob,processForegroundLayers
