@@ -118,6 +118,20 @@ class WarmLamplightTests(unittest.TestCase):
         self.assertIn('Read a medium shot as the whole figure',frame)
         old=MarkerStyleTests().project()
         self.assertNotIn('three heads tall',compile_flow_prompt(old,s,[c]))
+    def test_crowd_and_staff_share_the_design(self):
+        p,s,c=self.data();s=dict(s,visible_people=None,source_quote='Врач сидит. Сзади стоит очередь.')
+        full=compile_flow_prompt(p,s,[c])
+        for prompt in (full,pack(full)):
+            self.assertIn('EVERY person',prompt);self.assertIn('queue',prompt)
+            self.assertNotIn('eclared people',prompt);self.assertNotIn('eclared visible people',prompt)
+    def test_every_frame_repeats_the_look_of_the_chosen_portrait(self):
+        from imagegen.appearance_design import portrait_look
+        look=portrait_look({'character_description':'Пожилой мужчина. Носит чёрную кепку. Любит чай.',
+                            'appearance_design':{'features':['a plain long coat in burgundy']}})
+        self.assertEqual(look,'Носит чёрную кепку; a plain long coat in burgundy')
+        p,s,c=self.data();c['portrait_look']=look
+        self.assertIn('@Врач always looks like this unless the current source changes it: '+look,compile_flow_prompt(p,s,[c]))
+        self.assertLessEqual(len(portrait_look({'character_description':'пальто '*90,'appearance_design':{'features':['x'*100]*5}})),260)
     def test_cream_head_is_counted(self):
         from PIL import Image,ImageDraw
         from imagegen.portrait_contract import marker_head_count

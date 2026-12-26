@@ -3210,6 +3210,14 @@ def compile_flow_prompt(project, scene, characters=(), locations=(), props=(), c
     if human_char_names:
         if channel_profile and profile_type in ('stickman', 'stickman_story'):
             parts.append(f"2D hand-drawn stickman vector style only for {', '.join(human_char_names)}. Strictly no photorealism, no 3D rendering, no realistic faces or skin pores. Preserve canonical stick figure proportions, dot eyes, and minimalist line artwork")
+        elif warm_style:
+            parts.append(f"Use only attached reference identity for {', '.join(human_char_names)}; same person, same outfit in every frame")
+            looks = {c.get('name'): c.get('portrait_look') for c in characters}
+            from .appearance_design import shorten_look
+            for name in human_char_names:
+                if look := shorten_look(looks.get(name.lstrip('@')), 260 if len(human_char_names) == 1 else 220 // len(human_char_names)):
+                    parts.append(f"{name} always looks like this unless the current source changes it: {look}" if len(human_char_names) == 1
+                                 else f"{name}: {look}")
         else:
             parts.append(f"Use only attached reference identity for {', '.join(human_char_names)}. Keep the distinct clothing palette and stick-figure silhouette; show simple reference facial marks only when the shot scale calls for them" if marker_style else f"Use only attached reference identity for {', '.join(human_char_names)}. Preserve exact face, hair, age, body type and skin tone in every frame; never substitute another person")
     if nonhuman_char_names:
@@ -3288,7 +3296,7 @@ def compile_flow_prompt(project, scene, characters=(), locations=(), props=(), c
     if characters and has_visible_headwear:
         parts.append("Preserve the exact referenced worn item on the correct character and keep its shape, material, placement and orientation consistent")
     elif human_char_names:
-        parts.append("Keep the reference hair silhouette in close/medium views; distant heads stay " + ("round and warm cream" if warm_style else "blank circles") + ". Do not add unrequested headwear" if marker_style else "Preserve the exact head and hair appearance from the character reference; do not add unrequested hats, caps or headphones")
+        parts.append("Keep the reference headwear, or its absence" if warm_style else "Keep the reference hair silhouette in close/medium views; distant heads stay blank circles. Do not add unrequested headwear" if marker_style else "Preserve the exact head and hair appearance from the character reference; do not add unrequested hats, caps or headphones")
 
     # 5. Shot details & mood
     shot = literal_animal_wording((scene.get('shot') or '').strip())
@@ -3326,7 +3334,7 @@ def compile_flow_prompt(project, scene, characters=(), locations=(), props=(), c
     )
     full_body_requested = (wide_framing(camera_project, scene) if panorama_framing else bool(re.search(full_body_cues, framing_text)))
     if visible_people and full_body_requested:
-        parts.append("Full-body composition: show every visible character as a complete, anatomically coherent figure with head, torso, two arms, two complete legs and both feet visibly supported by the floor, ground, stairs, deck or other surface. Never crop, fade, merge or omit the lower body")
+        parts.append("Both feet stand on the ground; never crop the lower body" if warm_style else "Full-body composition: show every visible character as a complete, anatomically coherent figure with head, torso, two arms, two complete legs and both feet visibly supported by the floor, ground, stairs, deck or other surface. Never crop, fade, merge or omit the lower body")
     elif visible_people and not panorama_framing:
         parts.append("Keep each stick figure continuous and grounded: both simplified legs connect to its clothed torso, with simple feet touching their support" if marker_style else "If the frame shows any part of a character below the waist, render the lower body as anatomically complete and physically supported; never create floating torsos, missing legs or fused limbs")
 
@@ -3338,7 +3346,7 @@ def compile_flow_prompt(project, scene, characters=(), locations=(), props=(), c
         parts.append("Visual continuity: " + " Then: ".join(continuity))
     if emotion and visible_people:
         parts.append(f"Show {emotion} through facial expression, gaze, posture and hand tension")
-    if shot:
+    if shot and not warm_style:
         parts.append("Compose a readable hand-drawn scene with a clear subject, simple stick-figure silhouettes and layered illustrated setting" if marker_style else "Compose a readable cinematic frame with a clear subject, grounded anatomy and deliberate foreground, midground and background separation")
 
     # 6. Concise grounding instruction matching attached references

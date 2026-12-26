@@ -1335,10 +1335,15 @@ class Service:
             character['evidence'] = json.loads(character.get('evidence') or '[]')
             character['references'] = json.loads(character.pop('references_json'))
             character.setdefault('cast_id', character['id'])
-            from .visual_style import is_marker_style
+            from .visual_style import is_marker_style, is_warm_style
             if is_marker_style(result.get('style')):
                 from .portrait_contract import identity_description, subject_gender
                 character['visual_gender'] = subject_gender(character['description'],character['name'])
+            if is_warm_style(result.get('style')) and character['references'].get('portrait'):
+                from .appearance_design import portrait_look
+                made = self.db.one('SELECT g.snapshot FROM assets a JOIN generations g ON g.id=a.generation_id WHERE a.id=?',
+                                   (character['references']['portrait'],))
+                character['portrait_look'] = portrait_look(json.loads(made['snapshot'])) if made else ''
         char_by_cast = {c.get('cast_id') or c['id']: c for c in result['characters']}
         char_by_id = {c['id']: c for c in result['characters']}
         result['locations'] = self.db.all('SELECT * FROM locations WHERE project_id=? ORDER BY rowid', (project_id,))

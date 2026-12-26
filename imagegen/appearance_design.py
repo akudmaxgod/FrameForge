@@ -35,6 +35,23 @@ WARM_PALETTE = ('brick red','olive green','deep teal','burgundy','slate blue','d
 WARM_CLOTHES = ('a plain long coat','a plain long coat and a simple scarf','a plain buttoned jacket',
                 'a plain high-collar coat','a simple loose sweater','a plain buttoned coat')
 
+_LOOK = re.compile(r'волос|прич[её]ск|лыс|пучок|усы|усат|бород|очк|кепк|шапк|шляп|плат[оь]|косынк|шарф|одежд|пальто|куртк|пуховик|халат|рубаш|свитер|'
+                   r'костюм|форм[аеуы]|фартук|жилет|hair|bald|beard|moustache|glasses|cap|hat|scarf|coat|jacket|shirt|dress|apron|uniform',re.I)
+
+def portrait_look(snapshot, limit=260):
+    """Words the chosen portrait was made from, so that every frame repeats the same look."""
+    stated=[c.strip(' ,') for c in re.split(r'[.!?;]',str(snapshot.get('character_description') or '')) if _LOOK.search(c)]
+    # Clothes separate people best, so they come first; eyebrows change with emotion.
+    made=[f for f in (snapshot.get('appearance_design') or {}).get('features') or [] if 'eyebrow' not in f]
+    return shorten_look('; '.join([*stated,*reversed(made)]),limit)
+
+def shorten_look(look, limit):
+    parts=[]
+    for part in str(look or '').split('; '):
+        if part and len('; '.join([*parts,part]))<=limit:
+            parts.append(part)
+    return '; '.join(parts)
+
 def appearance_design(character, gender=None, warm=False):
     identity=str(character.get('description') or '')
     key=str(character.get('id') or character.get('name') or identity)

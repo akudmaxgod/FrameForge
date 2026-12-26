@@ -102,6 +102,18 @@ class PortraitRetryTests(unittest.TestCase):
         with self.assertRaises(DomainError):self.service.claim_character_cast(self.cid,gid,'request-c')
         with self.assertRaises(DomainError):
             self.service.upload_character_portrait(self.cid,png(drawing()),generation_id=gid,request_id='request-a')
+    def test_warm_frames_know_the_look_of_the_locked_portrait(self):
+        from imagegen.visual_style import WARM_PREFIX
+        with self.service.db.transaction() as c:
+            c.execute('UPDATE projects SET style=? WHERE id=?',(WARM_PREFIX+', 2D',self.pid))
+        gid=self.service.cast(self.cid)['generation_ids'][0];self.service.claim_character_cast(self.cid,gid,'request')
+        self.service.upload_character_portrait(self.cid,png(drawing()),generation_id=gid,request_id='request')
+        asset=self.service.db.one('SELECT id FROM assets WHERE generation_id=?',(gid,))['id']
+        with self.service.db.transaction() as c:
+            c.execute('UPDATE characters SET references_json=? WHERE id=?',(dump({'portrait':asset}),self.cid))
+        hero=next(x for x in self.service.detail(self.pid)['characters'] if x['id']==self.cid)
+        made=json.loads(self.service.db.one('SELECT snapshot FROM generations WHERE id=?',(gid,))['snapshot'])
+        self.assertIn(made['appearance_design']['features'][-1],hero['portrait_look'])
     def test_upload_completes_exact_request_and_repeated_upload_is_idempotent(self):
         gid=self.service.cast(self.cid)['generation_ids'][0];self.service.claim_character_cast(self.cid,gid,'request')
         r=self.service.upload_character_portrait(self.cid,png(drawing()),generation_id=gid,request_id='request')

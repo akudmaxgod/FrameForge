@@ -46,14 +46,19 @@ WARM_BUILD = (
 WARM_FRAMING = (
     'FRAMING: whole slim figures, about half to two thirds of the frame height, with the room visible around and above them. '
     'Read a medium shot as the whole figure or knees up, a close-up as waist up; a head never fills more than a third of the frame height. ')
+# Without this the queue, the staff and passers-by came out as ordinary cartoon people.
+WARM_EVERYONE = (
+    'EVERY person in the picture, named or not, near or far, including crowd, queue, staff and people seen from behind, '
+    'has the SAME simple round-headed design. No ears, no drawn noses, no realistic faces or adult anatomy on anyone. ')
 WARM_FIGURES = (
-    'Only the declared visible people are simple cartoon figures: perfectly round smooth head, flat WARM CREAM (ivory-beige, about #F6E7C8), '
+    WARM_EVERYONE +
+    'Design: perfectly round smooth head, flat WARM CREAM (ivory-beige, about #F6E7C8), '
     'never pure white, gray or pink realistic skin; hands and bare skin use the same warm cream. In lamplight the face takes a soft golden tint. '
     'Small solid black oval eyes, thin expressive eyebrows, a tiny simple mouth, no nose or a minimal one. '
     'Hair is absent or ONE FLAT SOLID SHAPE with a clean edge: never drawn curls, strands or texture, even when a reference shows them. '
     + WARM_BUILD +
     'Plain flat unpadded clothing, small simple cream hands; no large white cartoon gloves. '
-    'Clothing stands apart from the amber room: brick red, olive, teal, burgundy or slate blue; mustard or ochre only if the identity data states it. '
+    'Named people wear exactly the clothes, colors, hair and headwear of their reference. Only people without a reference get other plain clothes: brick red, olive, teal, burgundy or slate blue, never mustard. '
     'Identity is carried by hair shape, moustache, beard, glasses, headwear and clothing color: keep them the same as the reference in every shot. '
     'STAGING: make the source action readable without text through pose, hands and the object used, not a character merely standing and staring. '
     + WARM_FRAMING +
@@ -65,11 +70,11 @@ WARM_WIRE = (
     '2D hand-drawn cartoon, even dark ink outlines, flat colors, soft shading, paper grain. '
     'Detailed story-period setting in amber, ochre, honey wood, brown; foreground objects partly frame the view. '
     'One visible warm period-true light, golden pool, brown shadows; night or winter outside deep navy blue, day peach sunlight. '
-    'Declared people only: round smooth WARM CREAM heads (#F6E7C8, never white), black oval eyes, thin eyebrows, tiny mouth. '
+    'EVERY person, named or not, including crowd, queue and staff, has the SAME design: round smooth WARM CREAM head (#F6E7C8, never white), black oval eyes, thin eyebrows, tiny mouth; no ears, noses or realistic faces on anyone. '
     'BUILD: slim, about three heads tall; narrow sloping shoulders no wider than the head, slim torso, thin sleeves, tiny hands, thin black stick legs visible below the hem. Never stout, chubby or bulky unless identity states it. '
     'FRAMING: whole figures, half to two thirds of frame height, room around them. Read a medium shot as the whole figure, a close-up as waist up. '
-    'Hair absent or one flat shape, no curls. Clothes brick red, olive, teal or burgundy, no unrequested mustard. '
-    'Keep reference moustache, glasses, headwear, clothing color, not its body shape or rendering. '
+    'Hair absent or one flat shape, no curls. Named people keep exactly the clothes, colors, hair, glasses and headwear of their reference, not its body shape. '
+    'Only people without a reference wear plain olive, teal, brick red or burgundy. '
     'Action clear from pose, hands and object. No photo/3D. '
     'Show illness, pain or injury exactly as the current source states it, even in wide shots; never infer, invent or carry over signs.')
 WARM_PORTRAIT = (
