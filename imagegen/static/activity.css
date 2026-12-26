@@ -4,6 +4,7 @@
   display: block; width: 14px; height: 14px; margin-left: auto; border-radius: 50%;
   border: 2px solid #4a4a4d; border-top-color: #efba68; animation: activity-spin .9s linear infinite;
 }
+#projects-button.has-result .activity-badge { display: block; width: 8px; height: 8px; margin-left: auto; border-radius: 50%; background: #8fc99a; }
 #projects-button.needs-attention .activity-badge { display: block; width: 8px; height: 8px; margin-left: auto; border-radius: 50%; background: #efba68; }
 .rail-collapsed #projects-button .activity-badge { position: absolute; top: 3px; right: 3px; margin: 0; }
 .rail-collapsed #projects-button.is-busy .activity-badge { width: 10px; height: 10px; }
@@ -26,6 +27,13 @@
 .activity-panel .activity-title:focus-visible { outline: 2px solid #efba68; outline-offset: 2px; border-radius: 4px; }
 .activity-task { display: flex; justify-content: space-between; gap: 8px; color: #c6c3bd; }
 .activity-task.work, .activity-task.attention { color: #efba68; }
+.activity-task.done { color: #8fc99a; }
+.activity-reason { margin: 0; color: #c6c3bd; overflow-wrap: anywhere; }
+.activity-actions { display: flex; gap: 8px; margin: 2px 0 4px; cursor: default; }
+.activity-panel .activity-actions :is(a,button) { min-height: 0; margin: 0; padding: 5px 11px; border: 1px solid #3a3a3c; border-radius: 6px; background: #2b2b2e; color: #efeeea; font: inherit; font-size: 13px; text-decoration: none; cursor: pointer; }
+.activity-panel .activity-actions a { background: #efba68; border-color: #efba68; color: #1c1c1e; font-weight: 600; }
+.activity-panel .activity-actions :is(a,button):hover { filter: brightness(1.12); }
+.activity-panel .activity-actions :is(a,button):focus-visible { outline: 2px solid #efba68; outline-offset: 2px; }
 .activity-panel progress { width: 100%; height: 6px; accent-color: #efba68; }
 .activity-stages { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 0; padding: 0; list-style: none; font-size: 12px; color: #8f8c86; }
 .activity-stages .done { color: #8fc99a; }

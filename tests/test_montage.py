@@ -158,7 +158,7 @@ class MontageTests(unittest.TestCase):
     def test_background_snapshot_dedup_cancel_and_restart(self):
         self.save();entered=threading.Event();release=threading.Event()
         def blocked(*args,**kwargs):
-            entered.set();release.wait(5)
+            entered.set();release.wait(60)
             if args[4]():raise InterruptedError()
         with patch('imagegen.export_worker.render',side_effect=blocked):
             with patch('imagegen.export_worker.shutil.disk_usage',return_value=type('Usage',(),{'free':10**6})):

@@ -1,10 +1,13 @@
 """What is being worked on right now, per project, for the «Проекты» indicator."""
 import json
+from datetime import datetime, timedelta, timezone
 
 from .flow_queue import _alive, _working, lanes, project_on
 
 LOCAL_STATES = ('preparing', 'submitted', 'running', 'saving', 'reconciling')
 PURPOSES = {'analysis': 'Анализ сценария', 'casting': 'Подбор персонажей', 'edit_audio': 'Обработка звука'}
+EXPORT_KEPT = timedelta(hours=24)      # a finished export stays in sight this long, unless the user puts it away
+EXPORT_BROKEN = {'failed': 'Экспорт не получился', 'interrupted': 'Экспорт прерван'}
 QUEUE_NOTES = {
     'waiting': ('wait', 'Ждёт в очереди'),
     'paused': ('wait', 'Очередь на паузе'),
@@ -77,8 +80,21 @@ def snapshot(app, service, now):
     for row in db.all("SELECT project_id,state,progress FROM voice_jobs WHERE state IN ('queued','running','downloading')"):
         add(row['project_id'], _task('Озвучка', 'work', round(row['progress'] or 0) or None,
                                      'скачивается' if row['state'] == 'downloading' else ''))
-    for row in db.all("SELECT project_id,progress,stage FROM edit_exports WHERE status IN ('queued','running')"):
-        add(row['project_id'], _task('Экспорт видео', 'work', round(row['progress'] or 0), row['stage'] or ''))
+    # The last export of a project: how it goes, and then what came out of it.
+    since = (datetime.fromtimestamp(now, timezone.utc) - EXPORT_KEPT).isoformat()
+    for row in db.all('''SELECT id,project_id,status,progress,stage,error,asset_id,updated_at,MAX(created_at) AS made FROM edit_exports
+            WHERE status!='cancelled' AND NOT (status IN ('failed','interrupted') AND cancel_requested=1) GROUP BY project_id'''):
+        task = None
+        if row['status'] in ('queued', 'running'):
+            task = _task('Экспорт видео', 'work', round(row['progress'] or 0), row['stage'] or '')
+        elif row['updated_at'] < since:
+            continue
+        elif row['status'] in EXPORT_BROKEN:
+            task = _task(EXPORT_BROKEN[row['status']], 'attention', None, (row['error'] or 'Запустите его снова в «Монтаже».')[:200])
+        elif row['status'] == 'completed' and row['asset_id']:
+            task = {**_task('Видео готово', 'done'), 'url': f"/api/assets/{row['asset_id']}?download=1", 'at': row['updated_at']}
+        if task:
+            add(row['project_id'], {**task, 'export': row['id']})
     for row in db.all("""SELECT project_id,processed_segments,total_segments FROM media_analysis_jobs
             WHERE state IN ('queued','running')"""):
         add(row['project_id'], _task('Разбор своих материалов', 'work',
