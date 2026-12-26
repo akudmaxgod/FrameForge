@@ -37,33 +37,48 @@ WARM_GRAPHICS = (
     'Night or winter outside is deep navy and blue with a few small stars, contrasted with the amber glow of a window or open door; daytime is peach and cream sunlight. '
     'Follow the time of day and weather of the source. Quiet, cozy, slightly nostalgic mood. '
     'No photographic rendering, 3D, glossy vector finish, neon, cold gray grading or empty white background.')
+# "Oversized head, small body" alone made Flow draw stout barrel figures.
+WARM_BUILD = (
+    'BUILD: slim, light figures about three heads tall; the head is one third of full height. '
+    'Narrow sloping shoulders no wider than the head, slim straight torso, thin sleeves, tiny hands. '
+    'Two thin black stick legs, clearly visible below the hem. '
+    'Never stout, chubby, barrel-shaped, bulky or thick-limbed unless the identity states a heavy build. ')
+WARM_FRAMING = (
+    'FRAMING: whole slim figures, about half to two thirds of the frame height, with the room visible around and above them. '
+    'Read a medium shot as the whole figure or knees up, a close-up as waist up; a head never fills more than a third of the frame height. ')
 WARM_FIGURES = (
-    'Only the declared visible people are simple cartoon figures: oversized perfectly round smooth head, flat WARM CREAM (ivory-beige, about #F6E7C8), '
+    'Only the declared visible people are simple cartoon figures: perfectly round smooth head, flat WARM CREAM (ivory-beige, about #F6E7C8), '
     'never pure white, gray or pink realistic skin; hands and bare skin use the same warm cream. In lamplight the face takes a soft golden tint. '
     'Small solid black oval eyes, thin expressive eyebrows, a tiny simple mouth, no nose or a minimal one. '
     'Hair is absent or ONE FLAT SOLID SHAPE with a clean edge: never drawn curls, strands or texture, even when a reference shows them. '
-    'Small simplified body in plain flat clothing, thin black stick legs and neck, small simple cream hands; no realistic proportions, no large white cartoon gloves. '
+    + WARM_BUILD +
+    'Plain flat unpadded clothing, small simple cream hands; no large white cartoon gloves. '
     'Clothing stands apart from the amber room: brick red, olive, teal, burgundy or slate blue; mustard or ochre only if the identity data states it. '
     'Identity is carried by hair shape, moustache, beard, glasses, headwear and clothing color: keep them the same as the reference in every shot. '
     'STAGING: make the source action readable without text through pose, hands and the object used, not a character merely standing and staring. '
-    'Unless the scene sets another shot, use medium-wide framing with nearly full figures and large foreground objects of the place partly framing the view. '
+    + WARM_FRAMING +
+    'Foreground objects of the place partly frame the view. '
     'Objects have ordinary real-life size and are recognizable at once. '
     'Emotion is restrained and shown by eyebrows, head tilt and posture. Distant figures keep the round cream head and clothing color with fewer details. '
     'Preserve source-required age, body shape, visible illness and hand actions. Never invent extra figures.')
 WARM_WIRE = (
     '2D hand-drawn cartoon, even dark ink outlines, flat colors, soft shading, paper grain. '
-    'Detailed story-period setting, foreground objects partly framing the view; amber, ochre, honey wood, brown. '
-    'One visible warm period-true light, golden pool of light, brown shadows; night or winter outside deep navy blue, day peach sunlight. '
-    'Declared people only: oversized perfectly round smooth WARM CREAM heads (#F6E7C8, never white), black oval eyes, thin eyebrows, tiny mouth; simple bodies, thin black stick legs, cream hands. '
-    'Hair absent or one flat shape, never curls or strands. Clothes brick red, olive, teal or burgundy, no unrequested mustard. '
-    'Keep reference moustache, glasses, headwear, clothing color, not its rendering style. '
-    'Action clear from pose, hands and object, not standing and staring; normal object size. No photo/3D. ' + MEDICAL_STORY)
+    'Detailed story-period setting in amber, ochre, honey wood, brown; foreground objects partly frame the view. '
+    'One visible warm period-true light, golden pool, brown shadows; night or winter outside deep navy blue, day peach sunlight. '
+    'Declared people only: round smooth WARM CREAM heads (#F6E7C8, never white), black oval eyes, thin eyebrows, tiny mouth. '
+    'BUILD: slim, about three heads tall; narrow sloping shoulders no wider than the head, slim torso, thin sleeves, tiny hands, thin black stick legs visible below the hem. Never stout, chubby or bulky unless identity states it. '
+    'FRAMING: whole figures, half to two thirds of frame height, room around them. Read a medium shot as the whole figure, a close-up as waist up. '
+    'Hair absent or one flat shape, no curls. Clothes brick red, olive, teal or burgundy, no unrequested mustard. '
+    'Keep reference moustache, glasses, headwear, clothing color, not its body shape or rendering. '
+    'Action clear from pose, hands and object. No photo/3D. '
+    'Show illness, pain or injury exactly as the current source states it, even in wide shots; never infer, invent or carry over signs.')
 WARM_PORTRAIT = (
-    'Style: Warm Lamplight Explainer. 2D cartoon figure, oversized perfectly round smooth head, even dark ink outline. '
+    'Style: Warm Lamplight Explainer. 2D cartoon figure, perfectly round smooth head, even dark ink outline. '
     'Head, hands and bare skin are flat WARM CREAM (ivory-beige, about #F6E7C8), clearly warmer and darker than the white background, never pure white. '
     'Small solid black oval eyes, thin expressive eyebrows, tiny mouth; no nose or a minimal one; age lines or illness markings only where identity requires them. '
     'Hair, if any, is one flat solid shape with a clean edge: no curls, strands or texture. '
-    'Small simplified body, thin black stick legs and neck, small simple cream hands. Plain flat clothing in one clear color: brick red, olive, teal, burgundy or slate blue; mustard or ochre only if Identity data states it. '
+    + WARM_BUILD +
+    'Plain flat unpadded clothing in one clear color: brick red, olive, teal, burgundy or slate blue; mustard or ochre only if Identity data states it. '
     'Eyewear, headwear and facial hair only if Identity data states them. '
     'One soft shadow step; no realistic skin, 3D or glossy vector finish. ')
 

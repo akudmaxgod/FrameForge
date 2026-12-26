@@ -108,6 +108,16 @@ class WarmLamplightTests(unittest.TestCase):
         p,_,_=self.data()
         with patch('imagegen.generation_scene.packet',return_value=data):wire=compile_wire(p,{})
         self.assertIsNone(wire['error']);self.assertIn('WARM CREAM',wire['prompt'])
+    def test_figures_are_slim_and_seen_whole(self):
+        p,s,c=self.data()
+        frame=pack(compile_flow_prompt(p,s,[c]))
+        portrait=Service.__new__(Service).casting_snapshot(p,c,profile={'width':768})['prompt']
+        for prompt in (frame,portrait):
+            self.assertIn('three heads tall',prompt);self.assertIn('Never stout',prompt)
+            self.assertNotIn('oversized',prompt.casefold())
+        self.assertIn('Read a medium shot as the whole figure',frame)
+        old=MarkerStyleTests().project()
+        self.assertNotIn('three heads tall',compile_flow_prompt(old,s,[c]))
     def test_cream_head_is_counted(self):
         from PIL import Image,ImageDraw
         from imagegen.portrait_contract import marker_head_count
