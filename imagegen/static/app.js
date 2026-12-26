@@ -4719,8 +4719,19 @@ window.addEventListener('paste', async (e) => {
   }
 });
 
-projectSelect.addEventListener('change',async()=>{notice.textContent='';document.querySelector('#animation-completion')?.remove();document.querySelector('#animation-interrupted')?.remove();document.title='Mirage';window.scrollTo({top:0});if(!projectSelect.value){resetDraft();return;}const pid=projectSelect.value;current=pid;project=null;view='studio';try{await activateProject(pid);if(current===pid)await refresh(true);}catch(error){showNotice(error.message,true);}});
+projectSelect.addEventListener('change',async()=>{notice.textContent='';document.querySelector('#animation-completion')?.remove();document.querySelector('#animation-interrupted')?.remove();document.title='Mirage';window.scrollTo({top:0});replaceProjectURL(projectSelect.value||null);if(!projectSelect.value){resetDraft();return;}const pid=projectSelect.value;current=pid;project=null;view='studio';try{await activateProject(pid);if(current===pid)await refresh(true);}catch(error){showNotice(error.message,true);}});
 document.querySelector('#new-button').addEventListener('click',resetDraft);
+// A click in the progress window opens the project the same way as the list above does.
+window.addEventListener('mirage-open-project',async event=>{
+  const pid=event.detail;
+  try{
+    document.querySelector('[data-mode-target=stories]')?.click();
+    if(pid===current)return;
+    if(![...projectSelect.options].some(item=>item.value===pid))await listProjects();
+    if(![...projectSelect.options].some(item=>item.value===pid))throw Error('Проект не найден. Возможно, он в корзине.');
+    projectSelect.value=pid;projectSelect.dispatchEvent(new Event('change'));
+  }catch(error){showNotice(error.message,true);}
+});
 function promptImportSettings(){const preset=STYLE_PRESETS.find(item=>item.id===selectedPreset);return {style:preset?.prompt||'',mode:selectedMode,aspect_ratio:selectedAspectRatio};}
 function replaceProjectURL(pid){
   const url=new URL(location.href);

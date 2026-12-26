@@ -13,19 +13,23 @@ export function mountActivity(button,{load=async()=>{const response=await fetch(
   const badge=node('i',undefined,'activity-badge');badge.setAttribute('aria-hidden','true');
   button.append(badge);button.removeAttribute('title');button.setAttribute('aria-describedby',panel.id);
   document.body.append(panel);
-  let view=null,failed='',hideTimer=null,loading=false;
+  let view=null,failed='',hideTimer=null,loading=false,pressed=false;
 
   function draw(){
     const {busy,attention}=activityState(view);
     button.classList.toggle('is-busy',!failed&&busy>0);
     button.classList.toggle('needs-attention',!failed&&!busy&&attention>0);
     button.setAttribute('aria-label',busy?`Проекты, в работе: ${busy}`:attention?`Проекты, требуют внимания: ${attention}`:'Проекты');
-    if(panel.hidden)return;
+    // A redraw between press and release would swallow the click.
+    if(panel.hidden||pressed)return;
+    const focused=document.activeElement?.closest?.('.activity-project')?.dataset.project;
     const content=[node('strong',failed?'Прогресс сейчас неизвестен':busy?`В работе: ${busy}`:'Сейчас ничего не генерируется','activity-heading')];
     if(failed)content.push(node('p',failed,'activity-empty'));
     else for(const project of view?.projects||[]){
       const card=node('section',undefined,'activity-project'+(project.busy?' is-busy':''));
-      card.append(node('div',project.title+(project.current?' · открыт':''),'activity-title'));
+      const title=node('button',project.title+(project.current?' · открыт':''),'activity-title');title.type='button';title.title='Открыть проект';
+      card.dataset.project=project.id;card.append(title);
+      card.addEventListener('click',()=>{hide();window.dispatchEvent(new CustomEvent('mirage-open-project',{detail:project.id}));});
       for(const task of project.tasks){
         const row=node('div',undefined,'activity-task '+task.state);
         row.append(node('span',task.label),node('span',[task.detail,task.percent===null?'':task.percent+'%'].filter(Boolean).join(' · ')));
@@ -42,6 +46,7 @@ export function mountActivity(button,{load=async()=>{const response=await fetch(
       card.append(stages);content.push(card);
     }
     panel.replaceChildren(...content);
+    if(focused)[...panel.children].find(item=>item.dataset.project===focused)?.querySelector('button').focus();
     place();
   }
 
@@ -68,6 +73,9 @@ export function mountActivity(button,{load=async()=>{const response=await fetch(
   for(const target of [button,panel]){target.addEventListener('mouseenter',show);target.addEventListener('mouseleave',leave);}
   button.addEventListener('focus',()=>{if(button.matches(':focus-visible'))show();});
   button.addEventListener('blur',leave);
+  panel.addEventListener('focusin',()=>clearTimeout(hideTimer));panel.addEventListener('focusout',leave);
+  panel.addEventListener('pointerdown',()=>{pressed=true;});
+  for(const name of ['pointerup','pointercancel'])window.addEventListener(name,()=>{pressed=false;});
   button.addEventListener('click',hide);
   document.addEventListener('keydown',event=>{if(event.key==='Escape')hide();});
   document.addEventListener('visibilitychange',()=>void refresh());

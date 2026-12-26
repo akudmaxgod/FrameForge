@@ -71,6 +71,17 @@ test('основные кнопки и центральная сетка раб�
   await page.locator('#project-select').selectOption(fixture.projectId);
   await page.getByRole('heading', {name:'Готовый тестовый проект'}).waitFor();
   await sameOrder();if(process.env.SHOTS)await page.locator('#controls').screenshot({path:process.env.SHOTS+'/o2.png'});
+  // A click in the progress window opens the project, from another mode too.
+  await page.locator('[data-mode-target=channels]').click();
+  await page.locator('#projects-button').hover();
+  const waiting = page.locator('.activity-project').filter({hasText: 'Короткая история'});
+  await waiting.waitFor();if(process.env.SHOTS){await waiting.hover();await page.getByTestId('activity-panel').screenshot({path:process.env.SHOTS+'/a1.png'});}
+  await waiting.locator('.activity-stages').click();
+  await page.getByRole('heading', {name: /Короткая история/}).waitFor();
+  assert.equal(await page.getByTestId('activity-panel').isVisible(), false);
+  assert.match(page.url(), new RegExp(await page.locator('#project-select').inputValue()));
+  await page.locator('#project-select').selectOption(fixture.projectId);
+  await page.getByRole('heading', {name:'Готовый тестовый проект'}).waitFor();
   // Frames are being made already, so the references are folded.
   await page.locator('.casting-fold > summary').click();
   // The newest portrait, two location candidates and one fixed prop.
