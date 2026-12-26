@@ -542,7 +542,9 @@ class Service:
 
     def _save_settings(self, values):
         from .providers import JsonHTTP
-        if self.db.one("SELECT id FROM generations WHERE state IN ('preparing','submitted','running','saving','reconciling')"):
+        # The project queue reads these on every step, so they may change while Flow works.
+        queue_only = bool(values) and set(values) <= {'flow_parallel_projects', 'flow_open_tabs'}
+        if not queue_only and self.db.one("SELECT id FROM generations WHERE state IN ('preparing','submitted','running','saving','reconciling')"):
             raise DomainError('Нельзя менять backend во время активной генерации.', 409)
         settings = self.settings()
         if 'analysis_backend' in values and 'text_backend' not in values:
@@ -1885,7 +1887,7 @@ class Service:
                       'patients, students, companions, anatomical diagrams, posters, second head or extra body. '
                       'No additional people, collage, lettering, captions or logos.')
             from .appearance_design import appearance_design
-            design = appearance_design(character, gender)
+            design = appearance_design(character, gender, warm=is_warm_style(project.get('style')))
             prompt += ' ' + design['prompt']
             prompt += ' Retain explicitly described visible illness or physical differences in Identity data, but do not invent visible signs from a diagnosis alone or add clinical scene action.'
             if age: prompt += ' Depict age category: ' + age['label'] + '.'

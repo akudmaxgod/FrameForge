@@ -262,3 +262,23 @@ test('several portraits without a file in a row stop new orders',async()=>{
  await flow.until(()=>/подряд не отдал/.test(flow.text()),'the stop');
  assert.ok(made(flow).length<people.length);
 });
+
+test('one refused saved picture stops neither the other transfers nor the queue',async()=>{
+ const b=lab().bridge,saved=[],notes=[];
+ const picture=(id,position)=>({job:{requestId:'r-'+id,kind:'scenes',id,position,scene_revision:1,admissionEnabled:true,submissionPhase:'sent'},
+  result:{base64:PNG,mediaId:'m-'+id,mimeType:'image/png'},error:null});
+ const state={sceneTasks:{'a:1':picture('a',1),'edited:1':picture('edited',2),'c:1':picture('c',3),'d:1':picture('d',4),'e:1':picture('e',5)}};
+ const refusal={a:'Разрешение Flow отсутствует или устарело. Результат сохранён в мосте.',edited:'Кадр изменился после запуска Flow. Результат сохранён в мосте.'};
+ const left=await b.recoverSceneTasks({state,save(){},tell:text=>notes.push(text),api:async()=>({}),uploadSavedFn:async local=>{
+  const id=local.job.id;if(refusal[id])throw Object.assign(Error(refusal[id]),{status:409});
+  saved.push(id);local.job=null;local.result=null;}});
+ assert.deepEqual(saved,['c','d','e']);assert.equal(left.length,0);
+ assert.equal(state.sceneTasks['a:1'].job,null);          // will be made anew
+ assert.ok(state.sceneTasks['edited:1'].result);          // kept for the user
+ assert.ok(notes.some(text=>/Кадр 1: .*сделаю новую/.test(text)));
+});
+test('a lost connection still stops the transfer and keeps the pictures',async()=>{
+ const b=lab().bridge,task={job:{requestId:'r',kind:'scenes',id:'a',position:1,scene_revision:1},result:{base64:PNG,mediaId:'m',mimeType:'image/png'},error:null};
+ await assert.rejects(b.recoverSceneTasks({state:{sceneTasks:{'a:1':task}},save(){},tell(){},api:async()=>({}),uploadSavedFn:async()=>{throw Error('NETWORK_ERROR');}}),/NETWORK/);
+ assert.ok(task.result);
+});

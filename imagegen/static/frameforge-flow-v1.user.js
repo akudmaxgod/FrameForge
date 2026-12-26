@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name FrameForge Flow Bridge (new)
 // @namespace frameforge.local.bridge
-// @version 0.1.173
+// @version 0.1.174
 // @match https://flow.google.com/project/*
 // @match https://flow.google.com/u/*/project/*
 // @grant GM_xmlhttpRequest
@@ -18,7 +18,7 @@
  'use strict';
  const CHANNEL='frameforge.bridge.v1';
  const STORE='ff-flow-v1-state';
- const BUILD='frameforge-userscript/0.1.173';
+ const BUILD='frameforge-userscript/0.1.174';
  // Flow adds /u/N when a Google account is selected. Resolve the project by
  // its route, never by a fixed segment (which would bind every account to N).
  const getFlowProjectId=(pathname=location.pathname)=>
@@ -2106,7 +2106,18 @@
         }else if(error.status===422){
           task.error=String(error.message||error);task.job=null;task.result=null;save();return;
         }
-        task.error=String(error.message||error);save();throw error;
+        task.error=String(error.message||error);
+        // A final refusal concerns this picture only. It must not stop the
+        // transfer of the others or the frames still to be made.
+        if(error.status===409){
+          const position=task.job.position;
+          if(/Разрешение Flow отсутствует/.test(task.error)){
+            task.job=null;task.result=null;
+            options.tell?.(`Кадр ${position}: Мираж не принял старую картинку, сделаю новую.`);
+          }
+          save();return;
+        }
+        save();throw error;
       }
     };
     const byScene=new Map();

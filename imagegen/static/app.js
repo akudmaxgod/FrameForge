@@ -768,7 +768,7 @@ function configureFlowBridges(){
 }
 let flowQueuePromise=null;
 function flowQueue(){
-  return flowQueuePromise??=import('./flow-queue.mjs?v=5').then(({createFlowQueue})=>{
+  return flowQueuePromise??=import('./flow-queue.mjs?v=6').then(({createFlowQueue})=>{
     const queue=createFlowQueue({api,modal,dialog,showNotice,currentProject:()=>project,settings:()=>currentSettings,
       saveSettings:async changes=>{currentSettings=await api('/settings',changes);},configure:configureFlowBridges,
       openFlow:openFlowAccount,openWindow:openFlowWindow});
@@ -2256,7 +2256,10 @@ async function startAllScenes(){
       if(!bridge.staged_image_batch)throw Error('Обновите FrameForge Flow Bridge до 0.1.82 и перезагрузите вкладку Flow.');
       const busy=Boolean(bridge.running||bridge.active_image_requests);
       if(bridge.bound_project_id&&bridge.bound_project_id!==pid){
-        if(confirm('Flow сейчас делает другой проект. Поставить этот в очередь? Он начнётся сам, когда аккаунт освободится.'))await enqueueCurrentProject();
+        const lanes=await api('/flow-queue').catch(()=>null);sameProject();
+        const together=lanes?.configured>1&&lanes.parallel<lanes.configured
+          ?`\n\nЧтобы проекты шли сразу, а не по очереди, в окне очереди поставьте «Проектов одновременно»: ${lanes.parallel+1}. Аккаунтов в списке: ${lanes.configured}.`:'';
+        if(confirm('Flow сейчас делает другой проект. Поставить этот в очередь? Он начнётся сам, когда аккаунт освободится.'+together))await enqueueCurrentProject();
         return;
       }
       if(busy&&bridge.project_id!==pid)throw Error('Flow занят другим проектом. Дождитесь завершения или поставьте его на паузу.');

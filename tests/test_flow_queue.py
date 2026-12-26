@@ -36,6 +36,17 @@ class FlowQueueTests(unittest.TestCase):
         self.state['third'] = {'project': None, 'running': False, 'ack': None, 'status': '', 'last': None}
         return ('main', 'back', 'third')
 
+    def test_number_of_projects_changes_while_something_is_generated(self):
+        service = self.app.service
+        with service.db.transaction() as db:
+            gid = service.insert_generation(db, self.pids[0], 'analysis', {})
+            db.execute("UPDATE generations SET state='running' WHERE id=?", (gid,))
+        self.assertEqual(service.save_settings({'flow_parallel_projects': 1})['flow_parallel_projects'], 1)
+        service.save_settings({'flow_parallel_projects': 2})
+        self.assertEqual(self.app.dispatch('GET', '/api/flow-queue', {})['parallel'], 2)
+        with self.assertRaises(DomainError):
+            service.save_settings({'flow_parallel_projects': 1, 'image_backend': 'flow'})
+
     def running(self):
         return {name: tab['project'] for name, tab in self.state.items() if tab['running']}
 

@@ -115,3 +115,23 @@ class WarmLamplightTests(unittest.TestCase):
         d.ellipse((120,80,280,240),fill='#F6E7C8',outline='black',width=5)
         d.ellipse((165,140,175,155),fill='black');d.ellipse((225,140,235,155),fill='black')
         self.assertEqual(marker_head_count(image,WARM_PREFIX),1);self.assertEqual(marker_head_count(image),0)
+    def test_automatic_look_has_no_curls_strands_or_ochre(self):
+        from imagegen.appearance_design import appearance_design
+        import re
+        for gender in (None,{'value':'female'}):
+            for i in range(200):
+                c={'id':str(i),'description':'Покупатель'}
+                look=' '.join(appearance_design(c,gender,warm=True)['features'])
+                self.assertIsNone(re.search('curl|wavy|tousled|spiky|ochre|mustard',look),look)
+        c={'id':'1','description':'Мужчина, кудрявые волосы, жёлтое пальто'}
+        self.assertEqual(len(appearance_design(c,None,warm=True)['features']),1)
+        plain=[appearance_design({'id':str(i),'description':'x'}) for i in range(50)]
+        self.assertTrue(any('curl' in ' '.join(d['features']) for d in plain))
+        self.assertEqual({d['version'] for d in plain},{'cast-design/1'})
+    def test_story_action_and_contrasting_clothes_are_requested(self):
+        p,s,c=self.data();c['description']='Мужчина'
+        portrait=Service.__new__(Service).casting_snapshot(p,c,profile={'width':768})
+        self.assertEqual(portrait['appearance_design']['version'],'cast-design/2-warm')
+        frame=compile_flow_prompt(p,s,[c])
+        self.assertIn('thin black stick legs',frame);self.assertIn('standing and staring',frame)
+        self.assertIn('brick red, olive, teal',frame)

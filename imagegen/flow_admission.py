@@ -15,6 +15,7 @@ MAX_FLOW_IMAGE_CONCURRENCY = 12
 # slot expired is treated as lost: the frame may be generated again, so a
 # lost answer can never leave a hole in the story.
 ABANDON_UNKNOWN_AFTER_SECONDS = 20 * 60
+LATE_STATES = ('failed', 'busy', 'rate_limited', 'superseded')
 
 
 _LOG = logging.getLogger(__name__)
@@ -242,11 +243,16 @@ class FlowAdmission:
                        (request_id,time.time()+RESERVATION_TTL_SECONDS))
         return {'enabled':True,'allowed':True,'state':'reserved','recovery_of':recovery_of}
 
-    def validate(self,scene_id,request_id):
+    def validate(self,scene_id,request_id,*,saved=False):
         scene=self.service.scene(scene_id)
+        accepted=('reserved','uncertain','uploaded','abandoned')
+        # Flow sometimes reports a failure and delivers the picture afterwards.
+        # A frame that still has none takes it instead of paying for another.
+        if saved or not scene.get('active_generation_id'):
+            accepted+=LATE_STATES
         with self.db() as db:
             row=db.execute('SELECT * FROM admissions WHERE request_id=?',(request_id,)).fetchone()
-            if not row or row['scene']!=scene_id or row['project']!=scene['project_id'] or row['revision']!=scene['current_revision'] or row['state'] not in ('reserved','uncertain','uploaded','abandoned'):
+            if not row or row['scene']!=scene_id or row['project']!=scene['project_id'] or row['revision']!=scene['current_revision'] or row['state'] not in accepted:
                 raise DomainError('Разрешение Flow отсутствует или устарело. Результат сохранён в мосте.',409)
             recovery=db.execute('SELECT previous_request FROM recovery_requests WHERE request_id=?',(request_id,)).fetchone()
             if not recovery:
@@ -282,11 +288,13 @@ class FlowAdmission:
         return {'ok':True,'released':released,'has_image':False}
 
     def finish(self,scene_id,request_id,outcome):
-        self.validate(scene_id,request_id)
+        self.validate(scene_id,request_id,saved=True)
         if outcome not in ('uploaded','rejected'):
             raise DomainError('Неизвестный исход Flow.',400)
         with self.db() as db:
-            db.execute("UPDATE admissions SET state=? WHERE request_id=? AND state IN ('reserved','uncertain')",(outcome,request_id))
+            open_states=('reserved','uncertain')+(LATE_STATES if outcome=='uploaded' else ())
+            db.execute(f"UPDATE admissions SET state=? WHERE request_id=? AND state IN ({','.join('?'*len(open_states))})",
+                       (outcome,request_id,*open_states))
 
     def fail(self,scene_id,request_id,code):
         """Close a confirmed terminal attempt, never an unknown transport result."""

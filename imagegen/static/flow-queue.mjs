@@ -152,6 +152,8 @@ export function createFlowQueue({api,modal,dialog,showNotice,currentProject,sett
       if(view.configured<2)hint.append('Чтобы вести несколько проектов сразу, добавьте ссылки на Flow других аккаунтов Google. ',control('Настроить аккаунты',async()=>configure(),'small-button'));
       else{
         const spare=view.configured-view.parallel;
+        if(spare>0&&view.entries.some(entry=>entry.state==='waiting'))
+          hint.append(node('strong',`Проекты ждут своей очереди. Чтобы шли сразу ${view.parallel+1}, поставьте «Проектов одновременно»: ${view.parallel+1}. `));
         if(spare>0)hint.append(`Аккаунтов в списке: ${view.configured}. ${spare===1?'Один запасной: подхватит':`Запасных ${spare}: подхватят`} работу, когда у другого кончится лимит. `);
         if(view.parallel>1)hint.append('Вкладки Flow можно свернуть (мост 0.1.168 и новее), но не закрывайте их.');
       }
