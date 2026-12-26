@@ -43,6 +43,13 @@ test('основные кнопки и центральная сетка раб�
   t.after(() => browser.close());
   const page = await browser.newPage({viewport: {width: 1500, height: 1000}});
   await page.goto(fixture.url);
+  // The panel keeps one order before, during and after the analysis: title, script, style, then the rest.
+  const sameOrder = async () => {
+    const tops = [];
+    for (const id of ['project-title-input', 'story-input', 'style-selector-card', 'mode-illustration', 'scene-count']) tops.push((await page.getByTestId(id).boundingBox()).y);
+    assert.deepEqual(tops, [...tops].sort((a, b) => a - b));
+  };
+  await sameOrder();if(process.env.SHOTS)await page.locator('#controls').screenshot({path:process.env.SHOTS+'/o1.png'});
   // The styles open as a gallery with pictures.
   await page.getByTestId('style-selector-card').click();
   assert.equal(await page.locator('[data-testid^="style-card-"]').count(), STYLE_PRESETS.length);
@@ -59,9 +66,11 @@ test('основные кнопки и центральная сетка раб�
   // Nothing processes the queue here: the new project shows that it is waiting.
   await page.getByText('Подготовка проекта').waitFor();
   assert.match(await page.locator('#main').innerText(), /В очереди/);
+  await sameOrder();
 
   await page.locator('#project-select').selectOption(fixture.projectId);
   await page.getByRole('heading', {name:'Готовый тестовый проект'}).waitFor();
+  await sameOrder();if(process.env.SHOTS)await page.locator('#controls').screenshot({path:process.env.SHOTS+'/o2.png'});
   // Frames are being made already, so the references are folded.
   await page.locator('.casting-fold > summary').click();
   // The newest portrait, two location candidates and one fixed prop.
