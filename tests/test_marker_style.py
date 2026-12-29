@@ -73,6 +73,22 @@ class MarkerStyleTests(unittest.TestCase):
         self.assertNotIn('arms and legs drawn as single black strokes',prompt)
         self.assertNotIn('single-stroke black limbs',prompt)
 
+    def test_portrait_request_names_the_person_and_not_their_story(self):
+        from imagegen.portrait_contract import portrait_description as shown
+        for text,wanted in (
+            ('Молодая девушка 16 лет, обвинившая министра в преступлении.','Молодая девушка 16 лет.'),
+            ('Мужчина средних лет, бывший военный прокурор, изучавший дело министра.','Мужчина средних лет, бывший военный прокурор.'),
+            ('Мужчина, академик, арестованный и умерший в тюрьме.','Мужчина, академик.'),
+            ('Мужчина, родственник Нины, в доме которого она жила.','Мужчина, родственник Нины.'),
+            ('Женщина 30 лет, одетая в серое пальто; носит очки. После ареста отца был допрошен.','Женщина 30 лет, одетая в серое пальто; носит очки.'),
+            ('Пожилая женщина, ослепшая к старости, с седыми волосами.','Пожилая женщина, ослепшая к старости, с седыми волосами.'),
+            ('A tall man of 50, who was convicted of murder, grey beard.','A tall man of 50, grey beard.')):
+            self.assertEqual(shown(text),wanted)
+        c=self.character();c['description']='Мужчина 40 лет, обвинённый в убийстве.'
+        for style in (self.project()['style'],'Realistic film photograph'):
+            prompt=Service.__new__(Service).casting_snapshot({**self.project(),'style':style},c,profile={'width':768})['prompt']
+            self.assertIn('Мужчина 40 лет',prompt);self.assertNotIn('убийств',prompt)
+
     def test_explicit_visible_illness_is_preserved_in_identity_reference(self):
         from imagegen.portrait_contract import identity_description
         c=self.character();c['description']='Мужчина. Опухшая левая щека. Бледная кожа.'
@@ -115,15 +131,26 @@ class WarmLamplightTests(unittest.TestCase):
         for prompt in (frame,portrait):
             self.assertIn('three heads tall',prompt);self.assertIn('Never stout',prompt)
             self.assertNotIn('oversized',prompt.casefold())
-        self.assertIn('Read a medium shot as the whole figure',frame)
+        self.assertIn('Follow the CAMERA',frame)
         old=MarkerStyleTests().project()
         self.assertNotIn('three heads tall',compile_flow_prompt(old,s,[c]))
     def test_crowd_and_staff_share_the_design(self):
         p,s,c=self.data();s=dict(s,visible_people=None,source_quote='Врач сидит. Сзади стоит очередь.')
         full=compile_flow_prompt(p,s,[c])
         for prompt in (full,pack(full)):
-            self.assertIn('EVERY person',prompt);self.assertIn('queue',prompt)
+            self.assertIn('Any person',prompt);self.assertIn('SAME',prompt)
+            # Naming a queue or staff in the style put them into every frame.
+            self.assertNotIn('queue',prompt);self.assertNotIn('staff',prompt)
             self.assertNotIn('eclared people',prompt);self.assertNotIn('eclared visible people',prompt)
+    def test_unnamed_hero_keeps_the_same_look(self):
+        p,s,c=self.data(dict(beat='Может, перепутали коробки.',source_quote='Может, перепутали коробки.',characters=[],character_ids=[],location='Кабинет',population_policy='source_unspecified'))
+        s['implied_cast']=[dict(name='Врач',look='blue coat; dark hair',main=True),dict(name='Кассир',look='red coat',main=False)]
+        prompt=pack(compile_flow_prompt(p,s,[]))
+        self.assertIn('if one is shown, is @Врач, the same person as in the attached reference: blue coat; dark hair. Never a stranger',prompt)
+        self.assertIn('@Кассир (reference attached) belongs to this scene: show only if',prompt)
+        long=pack(compile_flow_prompt(p,dict(s,beat='Может, перепутали коробки. '*60),[]))
+        self.assertIn('No captions',long);self.assertIn('no panels',long);self.assertNotIn('voice trails',long)
+        p['style']=MARKER_PREFIX+', x';self.assertIn('Never a stranger',compile_flow_prompt(p,s,[]))
     def test_every_frame_repeats_the_look_of_the_chosen_portrait(self):
         from imagegen.appearance_design import portrait_look
         look=portrait_look({'character_description':'Пожилой мужчина. Носит чёрную кепку. Любит чай.',
@@ -158,4 +185,4 @@ class WarmLamplightTests(unittest.TestCase):
         self.assertEqual(portrait['appearance_design']['version'],'cast-design/2-warm')
         frame=compile_flow_prompt(p,s,[c])
         self.assertIn('thin black stick legs',frame);self.assertIn('standing and staring',frame)
-        self.assertIn('brick red, olive, teal',frame)
+        self.assertIn('named people stand out',frame)

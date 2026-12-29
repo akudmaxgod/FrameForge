@@ -30,6 +30,11 @@ def policy(character):
         scope = 'collective'
     elif kind == 'object':
         scope = 'generic'
+    elif kind == 'human':
+        # "Buyer" and "Cashier" are people without a name, not strangers: one person
+        # from the registry must look the same in every frame. The model's label for
+        # them changes from run to run and must not empty the scenes.
+        scope = 'individual'
     elif scope not in ('individual', 'generic'):
         # A named animal remains referenceable; generic wildlife does not become
         # a recurring hero merely because the model put it in the registry.
@@ -62,7 +67,10 @@ def requires_portrait(character):
 def source_description(scene):
     rows = scene.get('source_subjects') or []
     if not rows: return ''
-    descriptions = [f"{s['name']} ({s['entity_type']}, {s['identity_scope']}): {s.get('description', '')}" for s in rows]
+    from .portrait_contract import portrait_description
+    # Looks and occupation only: a deed from another chapter is not for this picture.
+    about = lambda s: portrait_description(s.get('description', '')).rstrip('.') if s['entity_type'] == 'human' else s.get('description', '')
+    descriptions = [f"{s['name']} ({s['entity_type']}, {s['identity_scope']}): {about(s)}" for s in rows]
     return ('Source-described subjects: ' + '; '.join(descriptions) +
             '. Preserve their source activity and group/single multiplicity. These are source subjects, not individual portrait identities; no fixed portrait is required for them.')
 

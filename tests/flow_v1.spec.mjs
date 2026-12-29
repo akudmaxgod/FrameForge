@@ -77,6 +77,14 @@ test('references go first and only their own scenes receive them',async()=>{
  assert.equal(flow.uploads().length,5);assert.equal(flow.state().job,null);
 });
 
+test('a place refused by Flow does not stop the frames and is not asked twice',async()=>{
+ const manifest={locations:[{id:'l1',name:'Tavern',prompt:'Tavern',locked:false,optional:true}],scenes:[scene('s1',1)]};
+ const flow=ready({manifest,answer:(m,send,ok)=>m.kind==='locations'?send({type:'error',requestId:m.requestId,error:'This prompt might violate our policies',code:'FLOW_POLICY_REJECTED'}):ok()});
+ await flow.start();
+ assert.deepEqual(flow.sent.map(m=>m.kind),['locations','scenes']);
+ assert.deepEqual(flow.state().placesRefused,['l1']);assert.equal(flow.state().job,null);
+});
+
 test('the picture model chosen in the settings is used',async()=>{
  const flow=ready({manifest:one,settings:{flow_image_model:'🍌 Nano Banana 2 Lite'}});
  await flow.start();assert.deepEqual(flow.sent.map(m=>m.modelDisplayName),['🍌 Nano Banana 2 Lite']);

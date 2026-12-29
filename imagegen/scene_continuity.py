@@ -141,15 +141,46 @@ def previous_shot(story, previous, current):
     return previous
 
 
-def automatic_manifest(story, previous, current, prompt):
-    prior=previous_shot(story,previous,current)
-    if not prior or not prompt:
+def chain_source(position):
+    """Which shot of a chain gives its picture to the shot number `position` (from 0).
+
+    Every shot after its neighbour made them wait in a line, one picture at a time. The second
+    shot serves the next five, the last of those serves another five, and they are drawn together.
+    """
+    if position < 1:
+        return None
+    return 0 if position == 1 else 5 * ((position - 2) // 5) + 1
+
+
+def picture_sources(story, scenes):
+    """{scene id: the earlier shot of the same action whose picture it receives}."""
+    sources, chain = {}, []
+    for scene in sorted(scenes, key=lambda item: item['position']):
+        if not chain or not previous_shot(story, chain[-1], scene):
+            chain = []
+        # A picture with somebody who is not here any more brings him along, even against a portrait.
+        here = set(scene['data'].get('characters') or [])
+        source = chain_source(len(chain))
+        while source is not None and not set(chain[source]['data'].get('characters') or []) <= here:
+            source = chain_source(source)
+        if source is not None:
+            sources[scene['id']] = chain[source]
+        chain.append(scene)
+    return sources
+
+
+def automatic_manifest(prior, prompt, attached=0):
+    """The earlier picture helps a frame, it is never a condition of it.
+
+    Beside two pictures it would be the third: the bridge would load a glued sheet
+    for it, and the frame would wait for its neighbour.
+    """
+    if not prior or not prompt or attached >= 2:
         return prompt,None
     from .flow_prompt_budget import BASE_BUDGET, pack, units
     packed=pack(_AUTOMATIC_RULE+'\n'+prompt)
     if units(packed) > BASE_BUDGET:
-        return prompt,{'scene_id':prior['id'],'revision':prior['current_revision'],
-                       'position':prior['position'],'over_budget':True}
+        return prompt,None
     return packed,{'scene_id':prior['id'],'revision':prior['current_revision'],'position':prior['position']}
 
 
@@ -158,12 +189,15 @@ def ready_reference(service, project_id, target_id, previous_id, revision, targe
     target=service.scene(target_id)
     if target['project_id']!=project_id:
         raise DomainError('Кадр не принадлежит проекту.',404)
-    prior=service.db.one('SELECT id FROM scenes WHERE project_id=? AND position=?',(project_id,target['position']-1))
-    if not prior or prior['id']!=previous_id:
-        raise DomainError('Предыдущий кадр изменился. Обновите очередь.',409)
     previous=service.scene(previous_id)
+    if previous['project_id']!=project_id or previous['position']>=target['position']:
+        raise DomainError('Предыдущий кадр изменился. Обновите очередь.',409)
+    between=[service.scene(row['id']) for row in service.db.all(
+        'SELECT id FROM scenes WHERE project_id=? AND position>? AND position<? ORDER BY position',
+        (project_id,previous['position'],target['position']))]
+    chain=[previous,*between,target]
     if (str(target['current_revision'])!=target_revision or str(previous['current_revision'])!=revision
-            or not previous_shot(project['story'],previous,target)):
+            or not all(previous_shot(project['story'],a,b) for a,b in zip(chain,chain[1:]))):
         raise DomainError('Связь между кадрами изменилась. Обновите очередь.',409)
     # During a scoped regeneration an old active image can still be selected.
     # Wait for the current job instead of propagating the old composition.

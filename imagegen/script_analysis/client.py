@@ -30,11 +30,16 @@ DEFAULT_OUTPUT_TOKENS = 10_000
 LONG_SCRIPT_OUTPUT_TOKENS = 32_768
 CHUNK_OUTPUT_TOKENS = 16_384
 MAX_CHUNK_REQUESTS = 10
+FRAME_OUTPUT_TOKENS = 8_192
 
 
 def is_chunk_phase(phase: str) -> bool:
     """Phases 'B1', 'B2', ... are fragments of the scene breakdown of a long script."""
     return len(phase) > 1 and phase[0] == 'B' and phase[1:].isdigit()
+
+def is_frame_phase(phase: str) -> bool:
+    """Phases 'D1', 'D2', ... decide who is seen in a batch of frames."""
+    return len(phase) > 1 and phase[0] == 'D' and phase[1:].isdigit()
 
 def request_context(messages,schema,phase,script_hash):
     return hashlib.sha256(json.dumps({'messages':messages,'schema':schema.model_json_schema(),'phase':phase,'script_hash':script_hash},sort_keys=True,ensure_ascii=False).encode()).hexdigest()
@@ -87,7 +92,7 @@ def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
 class JsonClient:
     def __init__(self, sdk: OpenAI | None = None, *, api_key: str | None = None, failed_dir: Path = Path(".script-analysis/failures"),
                  env_file: Path | None = None, sleep: Callable[[float], None] = time.sleep,
-                 now: Callable[[], datetime] = lambda: datetime.now(timezone.utc), authorization=None):
+                 now: Callable[[], datetime] = lambda: datetime.now(timezone.utc), authorization=None, frame_requests: int = 0):
         resolved_key = api_key or (sdk.api_key if sdk else None) or get_api_key(env_file)
         self.sdk = sdk or OpenAI(api_key=resolved_key, base_url=BASE_URL,
                                  max_retries=0, timeout=120.0)
@@ -97,6 +102,8 @@ class JsonClient:
         self._budget_lock=threading.Lock()
         self._requests_used=0
         self._chunk_requests_used=0
+        # Only the frame pass itself opens this budget, with a fixed ceiling.
+        self._frame_requests_left=frame_requests
         self._used_phases=set()
         self._authorization=authorization
 
@@ -116,15 +123,36 @@ class JsonClient:
             return ResponseError(f"{reason} Не удалось сохранить сырой ответ в каталог ошибок.")
         return ResponseError(f"{reason} Сырой ответ: {path}")
 
-    def ask_json(self, messages: Messages, schema: type[T], stats: Stats, *, phase: str, script_hash: str) -> T:
+    def _salvaged(self, raw, schema, phase, response, limit):
+        """The good rows of a spoiled answer about the frames; a refused answer is not one."""
+        from .salvage import frame_rows
+        reason = response.choices[0].finish_reason if response.choices else None
+        if reason not in ('stop', 'length'):
+            return None
+        rows = frame_rows(raw, cut_off=reason == 'length' and not getattr(schema, 'single_frames', False))
+        if rows is None:
+            return None
+        try:
+            answer = schema.model_validate(rows)
+        except ValidationError:
+            return None
+        log.warning('frame_answer_salvaged phase=%s rows=%s lines=%s', phase, len(rows['f']), len(rows['a']))
+        return answer
+
+    def ask_json(self, messages: Messages, schema: type[T], stats: Stats, *, phase: str, script_hash: str, output_tokens: int | None = None) -> T:
         is_chunk = is_chunk_phase(phase)
-        if phase not in ('A','B','C') and not is_chunk:raise ResponseError('Неизвестная операция DeepSeek. Запрос заблокирован.')
+        is_frame = is_frame_phase(phase)
+        if phase not in ('A','B','C') and not is_chunk and not is_frame:raise ResponseError('Неизвестная операция DeepSeek. Запрос заблокирован.')
         if not messages or any(set(m)!={'role','content'} or m['role'] not in ('system','user','assistant') or not isinstance(m['content'],str) for m in messages):
             raise ResponseError('Запрос нарушает разрешённый формат сообщений. DeepSeek не вызывался.')
         if sum(len(m['content']) for m in messages)>MAX_INPUT_CHARS:
             raise ResponseError('Превышен лимит входного текста. DeepSeek не вызывался.')
         with self._budget_lock:
-            if is_chunk:
+            if is_frame:
+                if phase in self._used_phases or self._frame_requests_left<=0:
+                    raise ResponseError('Превышен лимит запросов о составе кадров. DeepSeek не вызывался.')
+                self._frame_requests_left-=1;self._used_phases.add(phase)
+            elif is_chunk:
                 # Chunked scene breakdown of a long script: one request per fragment, each id used once,
                 # total bounded by MAX_CHUNK_REQUESTS. The registry request keeps the ordinary budget.
                 if phase in self._used_phases or self._chunk_requests_used>=MAX_CHUNK_REQUESTS:
@@ -134,7 +162,7 @@ class JsonClient:
                 from ..paid_pass_approval import PaidPassPermit
                 if not isinstance(self._authorization,PaidPassPermit) or not self._authorization.consume(request_context(messages,schema,phase,script_hash)):
                     raise ResponseError('Дополнительный платный запрос DeepSeek требует отдельного подтверждения. Без ответа выбирается локальная модель.')
-            if not is_chunk:
+            if not is_chunk and not is_frame:
                 self._requests_used+=1;self._used_phases.add(phase)
         long_script = phase in ('A', 'B') and any(
             m['role'] == 'user' and m['content'].startswith("Сценарий:\n\n")
@@ -143,7 +171,7 @@ class JsonClient:
         # The registry (A) and scene pass (B) grow with the cast, not only with
         # the script length: a 60k script with 70+ people overflows 10k tokens.
         # Only used tokens are billed, so the higher ceiling costs nothing extra.
-        output_limit = CHUNK_OUTPUT_TOKENS if is_chunk else (
+        output_limit = CHUNK_OUTPUT_TOKENS if is_chunk else min(FRAME_OUTPUT_TOKENS, output_tokens or FRAME_OUTPUT_TOKENS) if is_frame else (
             LONG_SCRIPT_OUTPUT_TOKENS if long_script or phase in ('A', 'B') else DEFAULT_OUTPUT_TOKENS)
         when = self.now()
         stats.requests += 1
@@ -164,10 +192,14 @@ class JsonClient:
             raise self._failure(raw, phase, script_hash, "Отсутствует корректный usage. Стоимость неизвестна.") from None
         if (not response.choices or response.choices[0].finish_reason != "stop"
                 or response.usage.completion_tokens > output_limit):
+            if is_frame and (rows := self._salvaged(raw, schema, phase, response, output_limit)):
+                return rows
             raise self._failure(raw, phase, script_hash, f"Ответ оборван, заблокирован или превысил лимит {output_limit} токенов.")
         try:
             data = json.loads(raw, parse_constant=_reject_constant, object_pairs_hook=_unique_object)
         except (ValueError, RecursionError):
+            if is_frame and (rows := self._salvaged(raw, schema, phase, response, output_limit)):
+                return rows
             raise self._failure(raw,phase,script_hash,'Невалидный JSON. Автоповтор отключён.') from None
         try:
             return schema.model_validate(data)

@@ -204,4 +204,14 @@ class SubjectPolicyTests(unittest.TestCase):
         self.assertTrue(resolve_scene_presence_contract(data,[c],[{'id':'loc','name':'Луг'}],require_locked_portraits=True)['render_ready'])
 
 
+class UnnamedPeopleTests(unittest.TestCase):
+    def test_the_label_generic_does_not_erase_a_person(self):
+        from imagegen.subject_policy import normalize_scene, requires_portrait
+        people = [{'id': str(n), 'name': name, 'description': '', 'entity_type': 'human', 'identity_scope': scope}
+                  for n, (name, scope) in enumerate([('Покупатель', 'generic'), ('Кассир', 'generic'), ('Очередь', 'collective')])]
+        self.assertEqual([requires_portrait(p) for p in people], [True, True, False])
+        scene = normalize_scene({'characters': ['Покупатель', 'Кассир', 'Очередь'], 'character_ids': ['0', '1', '2'], 'visible_people': 3}, people)
+        self.assertEqual((scene['characters'], scene['source_groups'], scene['episodic_people']), (['Покупатель', 'Кассир'], ['Очередь'], []))
+
+
 if __name__=='__main__': unittest.main()

@@ -9,6 +9,11 @@ log = logging.getLogger(__name__)
 PRICE = {"in_miss": 0.15e-6, "in_hit": 0.003e-6, "out": 0.60e-6}
 
 
+def is_peak(when: datetime) -> bool:
+    utc = when.astimezone(timezone.utc)
+    return utc.weekday() < 5 and (1 <= utc.hour < 4 or 6 <= utc.hour < 10)
+
+
 @dataclass
 class Stats:
     tokens_in: int = 0
@@ -39,8 +44,7 @@ class Stats:
                 or hit + miss != incoming):
             hit, miss = 0, incoming
             log.warning("usage_cache_unavailable phase=%s; all input charged as miss", phase)
-        utc = when.astimezone(timezone.utc)
-        peak = utc.weekday() < 5 and (1 <= utc.hour < 4 or 6 <= utc.hour < 10)
+        peak = is_peak(when)
         cost = (Decimal(miss) * Decimal("0.00000015")
                 + Decimal(hit) * Decimal("0.000000003")
                 + Decimal(outgoing) * Decimal("0.00000060")) * (2 if peak else 1)
@@ -50,7 +54,7 @@ class Stats:
         self.cache_miss_tokens += miss
         self.cache_hit = self.cache_hit_tokens > 0
         self.cost_usd = float(Decimal(str(self.cost_usd)) + cost)
-        attr = {"A": "pass_a_cost", "B": "pass_b_cost", "C": "pass_c_cost"}["B" if phase[:1] == "B" else phase]
+        attr = {"A": "pass_a_cost", "B": "pass_b_cost", "C": "pass_c_cost"}["B" if phase[:1] == "B" else "C" if phase[:1] == "D" else phase]
         setattr(self, attr, float(Decimal(str(getattr(self, attr))) + cost))
         log.info("usage phase=%s tokens_in=%s tokens_out=%s cache_hit_tokens=%s peak=%s cost_usd=%s",
                  phase, incoming, outgoing, hit, peak, cost)

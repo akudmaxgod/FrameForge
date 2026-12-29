@@ -129,6 +129,17 @@ test('pictures without a file change the account after one round even without th
     assert.ok(await w.until(() => w.missing() === 0), spare.screen());
 });
 
+test('a warning shown only on the page of Flow stops the queue at once', async t => {
+    const w = world(40, (tab, n) => n > 10 ? { name: 'Error', message: 'Generation failed', code: 'X' } : null); t.after(w.close);
+    w.page = { main: 'Мы заметили подозрительную активность. Повторите попытку позже.' };
+    const main = w.open('main', '/project/main/tool/t1'); w.owner = main.id;
+    await main.start();
+    assert.ok(main.sent.length <= 26, 'sent ' + main.sent.length);
+    assert.ok(w.values.get('ff-flow-v1-provider-hold'), main.screen());
+    assert.equal(w.values.get('ff-flow-v1-caution').level, 1);
+    assert.equal(w.asked.length, 0, 'the warning does not move the work to another account');
+});
+
 test('an old limit window alone never moves a queue that works', async t => {
     const w = world(20, () => null); t.after(w.close);
     w.page = { main: 'Вы достигли лимита на использование.' };

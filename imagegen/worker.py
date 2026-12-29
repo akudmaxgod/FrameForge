@@ -624,6 +624,13 @@ class Worker:
                 api_key=settings.get('deepseek_api_key') or os.environ.get('DEEPSEEK_API_KEY'),
                 progress=lambda message, percent: self.update(generation,
                     progress={'stage': message, 'percent': percent}))
+        if project.get('visual_format') != 'science_atlas' and analysis.get('analyzer_version') == 'deepseek':
+            from .script_analysis.frame_cast import assign as assign_frame_cast
+            analysis = assign_frame_cast(analysis, project.get('story') or '',
+                allowed=bool(self.service.settings().get('analysis_frame_cast')),
+                cache=DiskCache.for_data(self.service.root),
+                api_key=settings.get('deepseek_api_key') or os.environ.get('DEEPSEEK_API_KEY'),
+                progress=lambda message, percent: self.update(generation, progress={'stage': message, 'percent': percent}))
         if project.get('visual_format') != 'science_atlas' and project.get('channel_profile_version_id'):
             from .style_study.profile import assign
             assign(self.service, project, analysis)
@@ -792,6 +799,11 @@ class Worker:
         if project_record.get('visual_format')=='science_atlas':
             from .science_atlas_render import assemble_project
             assemble_project(self.service,project_id)
+        try:
+            from .shared_portraits import borrow
+            borrow(self.service, project_id)
+        except Exception:
+            logging.exception('Portraits of the same story were not taken over')
         self._start_real_photos(project_id)
 
     def _start_real_photos(self, project_id):

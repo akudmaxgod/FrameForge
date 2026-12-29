@@ -33,23 +33,24 @@ WARM_GRAPHICS = (
     'flat colors with one soft shadow step and a gentle light gradient, light paper grain. '
     'Fully drawn, lived-in setting from wall to wall: wood grain, shelves, tools, dishes, cloth and other small period-true objects of this story, in clear simple perspective. '
     'Palette: amber, ochre, honey wood, terracotta and brick brown with small accents of teal, olive and brick red. '
-    'LIGHT: one visible warm source true to the period (lamp, bulb, candle, hearth or low sun) spreads a golden pool over the scene, corners fall into warm brown shadow. '
-    'Night or winter outside is deep navy and blue with a few small stars, contrasted with the amber glow of a window or open door; daytime is peach and cream sunlight. '
-    'Follow the time of day and weather of the source. Quiet, cozy, slightly nostalgic mood. '
+    'LIGHT: warm and true to the period, soft brown shadows. Time of day and weather come from the source: daytime is peach and cream sunlight; '
+    'at night a lamp or fire makes a golden pool of light and the outside is deep navy. Quiet, cozy, slightly nostalgic mood. '
     'No photographic rendering, 3D, glossy vector finish, neon, cold gray grading or empty white background.')
 # "Oversized head, small body" alone made Flow draw stout barrel figures.
 WARM_BUILD = (
-    'BUILD: slim, light figures about three heads tall; the head is one third of full height. '
-    'Narrow sloping shoulders no wider than the head, slim straight torso, thin sleeves, tiny hands. '
-    'Two thin black stick legs, clearly visible below the hem. '
+    'BUILD: slim, light figures about three heads tall; the round head is one third of full height and as wide as the shoulders. '
+    'Narrow sloping shoulders, slim straight torso, thin sleeves, tiny hands, two thin black stick legs below the hem. '
     'Never stout, chubby, barrel-shaped, bulky or thick-limbed unless the identity states a heavy build. ')
+# Naming a queue, staff or night here put them into every single frame.
 WARM_FRAMING = (
-    'FRAMING: whole slim figures, about half to two thirds of the frame height, with the room visible around and above them. '
-    'Read a medium shot as the whole figure or knees up, a close-up as waist up; a head never fills more than a third of the frame height. ')
-# Without this the queue, the staff and passers-by came out as ordinary cartoon people.
+    'FRAMING: follow the CAMERA of this frame. A wide or medium shot shows whole slim figures and their surroundings; '
+    'a close-up shows hands, one object or one face no taller than half the frame. '
+    'If the narrated line is abstract, show one telling object, a detail or a simple visual metaphor from this story instead of the general room again. ')
+# Without this anybody outside the cast came out as an ordinary cartoon person.
 WARM_EVERYONE = (
-    'EVERY person in the picture, named or not, near or far, including crowd, queue, staff and people seen from behind, '
-    'has the SAME simple round-headed design. No ears, no drawn noses, no realistic faces or adult anatomy on anyone. ')
+    'Any person in the picture, named or not, near or far, has the SAME simple round-headed design. '
+    'No ears, no drawn noses, no realistic faces or adult anatomy on anyone. '
+    'Draw only the people this moment needs, no invented bystanders. ')
 WARM_FIGURES = (
     WARM_EVERYONE +
     'Design: perfectly round smooth head, flat WARM CREAM (ivory-beige, about #F6E7C8), '
@@ -58,7 +59,7 @@ WARM_FIGURES = (
     'Hair is absent or ONE FLAT SOLID SHAPE with a clean edge: never drawn curls, strands or texture, even when a reference shows them. '
     + WARM_BUILD +
     'Plain flat unpadded clothing, small simple cream hands; no large white cartoon gloves. '
-    'Named people wear exactly the clothes, colors, hair and headwear of their reference. Only people without a reference get other plain clothes: brick red, olive, teal, burgundy or slate blue, never mustard. '
+    'Named people wear exactly the clothes, colors, hair and headwear of their reference. Everyone else is bald and wears muted gray-brown or olive, so that the named people stand out. '
     'Identity is carried by hair shape, moustache, beard, glasses, headwear and clothing color: keep them the same as the reference in every shot. '
     'STAGING: make the source action readable without text through pose, hands and the object used, not a character merely standing and staring. '
     + WARM_FRAMING +
@@ -67,18 +68,16 @@ WARM_FIGURES = (
     'Emotion is restrained and shown by eyebrows, head tilt and posture. Distant figures keep the round cream head and clothing color with fewer details. '
     'Preserve source-required age, body shape, visible illness and hand actions. Never invent extra figures.')
 WARM_WIRE = (
-    '2D hand-drawn cartoon, even dark ink outlines, flat colors, soft shading, paper grain. '
-    'Detailed story-period setting in amber, ochre, honey wood, brown; foreground objects partly frame the view. '
-    'One visible warm period-true light, golden pool, brown shadows; night or winter outside deep navy blue, day peach sunlight. '
-    'EVERY person, named or not, including crowd, queue and staff, has the SAME design: round smooth WARM CREAM head (#F6E7C8, never white), black oval eyes, thin eyebrows, tiny mouth; no ears, noses or realistic faces on anyone. '
-    'BUILD: slim, about three heads tall; narrow sloping shoulders no wider than the head, slim torso, thin sleeves, tiny hands, thin black stick legs visible below the hem. Never stout, chubby or bulky unless identity states it. '
-    'FRAMING: whole figures, half to two thirds of frame height, room around them. Read a medium shot as the whole figure, a close-up as waist up. '
-    'Hair absent or one flat shape, no curls. Named people keep exactly the clothes, colors, hair, glasses and headwear of their reference, not its body shape. '
-    'Only people without a reference wear plain olive, teal, brick red or burgundy. '
-    'Action clear from pose, hands and object. No photo/3D. '
-    'Show illness, pain or injury exactly as the current source states it, even in wide shots; never infer, invent or carry over signs.')
+    '2D hand-drawn cartoon, even dark ink outlines, flat colors, soft shading, paper grain; world of amber, ochre, honey wood and brown with teal, olive and brick-red accents. '
+    'Warm period-true light, soft brown shadows. Time of day and weather come from the source: daytime is peach sunlight, at night a golden pool of light and deep navy outside. '
+    'Any person has the SAME design: perfectly round smooth WARM CREAM head (#F6E7C8, never white), black oval eyes, thin eyebrows, tiny mouth; no ears, nose or realistic face. '
+    'BUILD: slim, about three heads tall; narrow sloping shoulders, slim torso, thin sleeves, tiny hands, thin black stick legs. Never stout, chubby or bulky unless identity states it. '
+    'Named people keep the exact clothes, colors, hair, glasses and headwear of their reference; everyone else is bald in muted gray-brown or olive. '
+    'Draw only the people this moment needs. Follow the CAMERA: a close-up shows hands, one object or one face within half the frame. '
+    'If the line is abstract, show one telling object, detail or simple visual metaphor from this story, not the general room again. No photo/3D. '
+    'Show illness, pain or injury exactly as the current source states it; never infer, invent or carry over signs.')
 WARM_PORTRAIT = (
-    'Style: Warm Lamplight Explainer. 2D cartoon figure, perfectly round smooth head, even dark ink outline. '
+    'Style: Warm Lamplight Explainer. 2D cartoon figure, even dark ink outline. The head is a large perfect circle, as wide as the shoulders: no ears, no chin, no neck line, never egg-shaped. Hands are empty. '
     'Head, hands and bare skin are flat WARM CREAM (ivory-beige, about #F6E7C8), clearly warmer and darker than the white background, never pure white. '
     'Small solid black oval eyes, thin expressive eyebrows, tiny mouth; no nose or a minimal one; age lines or illness markings only where identity requires them. '
     'Hair, if any, is one flat solid shape with a clean edge: no curls, strands or texture. '
@@ -126,3 +125,60 @@ FILM_GROUNDING = 'Photographic, true to the chosen vintage film stock and grain,
 
 def is_film_style(style):
     return str(style or '').strip().casefold().startswith(FILM_PREFIX.casefold())
+
+
+# A picture from a game, not from a film. Measured on modern survival-horror games: the average brightness is about a tenth of white, one small
+# lit area carries the frame, colors are at a third of full saturation.
+SURVIVAL_PREFIX = 'Survival horror video game cutscene'
+# Projects made before the look became a game picture keep this beginning in their saved style text.
+SURVIVAL_FORMER = 'Photoreal survival horror film still'
+SURVIVAL_FLOW_STYLE = (
+    'Survival horror video game cutscene, in-engine real-time 3D render of a modern big-budget game. Everything is visibly computer-generated, not a photograph and not live action: '
+    'sculpted 3D character models with clean game-model faces, smooth skin shader, strand-card hair, slightly idealized features; crisp game-asset props and texture maps, '
+    'screen-space reflections, volumetric light, real-time shadows. Portrait references tell who the person is; render them as such a 3D game model too. '
+    'Low-key: most of the frame sinks into deep shadow, one small motivated light carries the image and keeps the main subject readable. Its source fits the place: a cold flashlight beam in dusty air, '
+    'a flickering fluorescent tube, a desk lamp, candles or fire in old houses, red emergency light. '
+    'Desaturated green-teal and steel-grey shadows against sickly pale or amber light; dark red only as a rare accent. '
+    'Outdoors: night rain, wet asphalt reflections and hazy lamps, or cold overcast fog; daytime stays grey daylight. '
+    'Worn surfaces: damp plaster, peeling paint, rust, old wood. '
+    'Uneasy depth: dark doorways, long corridors, light fog. '
+    'Dread before gore: creatures and blood only when the story calls for them. '
+    'Keep the story era, cast, action and setting. No game interface, health bars, weapon counters, logos or letterbox bars.')
+SURVIVAL_GROUNDING = 'In-engine 3D video game render, visibly CG and not a photo, one motivated light, deep readable shadows.'
+# A face lost in the dark cannot be matched in the frames: the portrait keeps the world but lights the person.
+SURVIVAL_PORTRAIT = (
+    'Survival horror video game character model, in-engine real-time 3D render of a modern big-budget game, visibly computer-generated and not a photograph: '
+    'sculpted face, smooth skin shader, strand-card hair, tired tense look, worn clothing. '
+    'Soft cool key light shows the whole face and hair clearly, gentle teal-grey shadows, desaturated colors, no blood or wounds')
+
+# The hero of a game is recognised by the name; the design comes from the game, never from an actor who played the part.
+SURVIVAL_HERO = (
+    'Character name: {name}. If this name or the description belongs to an established video game hero, keep that hero instantly recognizable: the in-game character design '
+    'with its own facial structure, eyes, nose, hairline, hairstyle, build, age and signature outfit, rendered exactly like the character model of the newest game. '
+    'Do not redesign a known hero or replace them with a generic attractive face; clothing and age stated in the description come first. '
+    'Never copy an actor from a film or series adaptation, or any real celebrity. If the name is original or unknown, follow only the description. ')
+
+
+def is_survival_style(style):
+    return str(style or '').strip().casefold().startswith((SURVIVAL_PREFIX.casefold(), SURVIVAL_FORMER.casefold()))
+
+
+# Pictures of places and things: words about faces and people would bring people in.
+SURVIVAL_THING = (
+    'Survival horror video game environment art, in-engine real-time 3D render of a modern big-budget game, visibly computer-generated and not a photograph: '
+    'crisp game-asset props and texture maps, volumetric light, deep readable shadows, one small motivated light, desaturated green-teal and steel-grey tones, '
+    'damp plaster, peeling paint, rust and old wood, light fog. No game interface')
+
+
+def fresh_look(style):
+    """The style for a place or a thing; an older project has the former words saved."""
+    return SURVIVAL_THING if is_survival_style(style) else style
+
+
+def photo_look(style):
+    """Wire text and closing line of a photographic style with a look of its own, or None."""
+    if is_film_style(style):
+        return FILM_FLOW_STYLE, FILM_GROUNDING
+    if is_survival_style(style):
+        return SURVIVAL_FLOW_STYLE, SURVIVAL_GROUNDING
+    return None

@@ -77,14 +77,21 @@ def _proper_neighbor(token):
     return any(('Surn' in p.tag or 'Patr' in p.tag) for p in parses) or parses[0].tag.POS is None
 
 @lru_cache(maxsize=2048)
-def _unknown_name_forms(label):
-    if not re.fullmatch(r'[А-ЯЁ][а-яё]{1,}[бвгджзклмнпрстфхцчшщ]', label):
+def _name_forms(label):
+    """Case forms of a proper name by its ending. The dictionary takes a rare name for an
+    adjective or a verb and loses the heroine in "he saw Arya" while it finds her elsewhere."""
+    if not re.fullmatch(r'[А-ЯЁ][а-яё]{2,}', label):
         return ()
-    from .named_event_coverage import _morph
-    morph = _morph()
-    if not morph or str(morph.parse(label)[0].tag) != 'UNKN':
+    name = label.casefold()
+    if name[-1] in 'бвгджзклмнпрстфхцчшщ':
+        endings, stem = ('а', 'у', 'ом', 'е'), name
+    elif name[-1] == 'а':
+        endings, stem = ('и' if name[-2] in 'гкхжшчщ' else 'ы', 'е', 'у', 'ой', 'ою', 'ей'), name[:-1]
+    elif name[-1] == 'я':
+        endings, stem = ('и', 'е', 'ю', 'ей', 'ею', 'ёй'), name[:-1]
+    else:
         return ()
-    return tuple(label.casefold() + ending for ending in ('а', 'у', 'ом', 'е'))
+    return tuple(stem + ending for ending in endings)
 
 
 @lru_cache(maxsize=2048)
@@ -100,16 +107,20 @@ def _ambiguous_adjective(label):
 def mentions(text, characters, diagnostics=None):
     """Return non-overlapping longest, unambiguous identity spans."""
     spans=list(WORD.finditer(text));normalized=tuple(lemma(m.group()) for m in spans)
+    # A form that is another person's own name belongs to that person: Alexander's is also Alexandra.
+    known={word for c in characters for label in labels(c) for word in words(label)}
+    def same(position,word,original):
+        token=spans[position].group()
+        return normalized[position]==word or (token[0].isupper() and normalized[position] not in known
+                                              and token.casefold() in _name_forms(original))
     matches=[]
     for index,c in enumerate(characters):
         for label in labels(c):
-            key=words(label)
+            key=words(label);parts=[m.group() for m in WORD.finditer(label)]
             for start in range(len(spans)-len(key)+1):
                 end=start+len(key)
-                if normalized[start:end] != key:
-                    token = spans[start].group()
-                    if len(key) != 1 or not token[0].isupper() or token.casefold() not in _unknown_name_forms(label):
-                        continue
+                if not all(same(start+i,key[i],parts[i]) for i in range(len(key))):
+                    continue
                 adjective=_ambiguous_adjective(label)
                 if adjective is not None:
                     # A noun-like name can otherwise match ordinary inflections
@@ -132,7 +143,8 @@ def mentions(text, characters, diagnostics=None):
                     neighbors=[k for k in (start-1,end) if 0<=k<len(spans) and _proper_neighbor(spans[k].group())
                                and not re.search(r'[.!?;,\n]',text[min(spans[k].end(),spans[start].end()):max(spans[k].start(),spans[start].start())])]
                     if neighbors and not any(len(words(full))>1 and
-                        any(normalized[a:a+len(words(full))]==words(full) and a<=start<a+len(words(full))
+                        any(a+len(words(full))<=len(spans) and a<=start<a+len(words(full)) and
+                            all(same(a+i,w,p.group()) for i,(w,p) in enumerate(zip(words(full),WORD.finditer(full))))
                             for a in range(max(0,start-len(words(full))+1),start+1))
                         for full in labels(c)):
                         if diagnostics is not None:

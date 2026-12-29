@@ -34,3 +34,24 @@ class FlowPromptBudgetTests(unittest.TestCase):
         source = "Exact source. " * 400
         self.assertEqual(pack(source), source)
         self.assertGreater(units(pack(source)), BASE_BUDGET)
+
+    def test_repeated_rules_give_way_before_the_picture_does(self):
+        import re
+        from imagegen.flow_prompt_budget import LADDER, READY_BUDGET
+        rules = ('Full-bleed photograph edge to edge: no vignette, film gate, border or screen frame. Clear subject, grounded anatomy, distinct foreground, midground and background. '
+                 'Match character facial identity and location setting to attached reference images. Keep these references inanimate. '
+                 'In-world text is allowed only when the source explicitly calls for it: lettering attached to its named object. No invented writing. '
+                 'Show sound only through visible reactions/physical effects. Never draw sound waves, voice trails, audio symbols or graphic echoes. '
+                 'One continuous physically coherent view; intact plausible subjects/animals. Full-bleed 16:9 image, edge to edge. No borders/letterbox/pillarbox. ')
+        action = 'Draw exactly this: @Мария держит письмо у окна. Setting: Дом. '
+        own = 'Muted colors of the chosen style. ' * 86
+        prompt = own + action + rules
+        self.assertGreater(units(prompt), BASE_BUDGET)
+        packed = pack(prompt)
+        self.assertLessEqual(units(packed), READY_BUDGET)
+        self.assertIn(own.strip(), packed)
+        self.assertIn(action.strip(), packed)
+        # The bridge recognises its three rules, or it would add the long ones again.
+        for known in ('In-world text is allowed only when|Lettering only on', 'Never draw sound waves|sound symbols', 'Full-bleed 16:9'):
+            self.assertTrue(re.search(known, packed, re.I), known)
+        self.assertEqual(pack(packed), packed)

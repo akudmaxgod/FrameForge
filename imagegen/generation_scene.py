@@ -164,7 +164,9 @@ def draft_flow_context(story, scene):
     quote = scene.get('source_quote')
     if (not isinstance(draft, dict) or draft.get('interpretation_status') != 'source_bound_draft'
             or not quote or scene.get('beat') != quote or scene.get('composition')
-            or scene.get('manual_prompt') or scene.get('audit_visual_direction')):
+            or scene.get('manual_prompt') or scene.get('audit_visual_direction')
+            # The decided action already resolves the text; neighbors would only bring absent people.
+            or (scene.get('frame_cast') or {}).get('show')):
         return ''
     passage = _draft_passage(story, scene)
     if passage is None or passage[1] == quote:
@@ -211,7 +213,7 @@ def _draft_context(project, scene, locations, selected):
             names = explicit
         elif episode_location in known:
             names = [episode_location]
-    world = ' '.join(str(project.get('world') or '').split())
+    world = story_genre(project)
     return {'version': DRAFT_CONTEXT_VERSION, 'context': local, 'setting': world[:420],
             'location_names': names, 'visual_source_context': draft.get('visual_source_context')}
 
@@ -277,7 +279,7 @@ def _draft_wire(project, scene, references):
     if visible_props:
         lines.append('Visible artifacts: ' + ', '.join(visible_props) + '. Match the corresponding attached artifact when compatible.')
     from .camera_profiles import instruction
-    framing = instruction(project, scene) if project.get('camera_mode') == 'panorama' else scene.get('shot')
+    framing = instruction(project, scene) or scene.get('shot')
     if framing:
         lines.append('Framing: ' + framing)
     style = str(project.get('style') or '').split(',')[0].strip()
@@ -533,10 +535,20 @@ def packet(project, scene, references):
     return result
 
 
+def story_genre(project):
+    """The world without the plot. What a person typed there stays as it is."""
+    world = ' '.join(str(project.get('world') or '').split())
+    meta = project.get('analysis_metadata') or {}
+    if isinstance(meta, str):
+        meta = json.loads(meta)
+    genre, found, plot = world.partition(': ')
+    return genre if found and plot and len(genre) <= 80 and meta.get('analyzer_version') == 'deepseek' else world
+
+
 def _episode_wire(project, scene, references):
     from .episode_continuity import direction
     from .flow_prompt_budget import BASE_BUDGET, units
-    from .visual_style import GRITTY_FLOW_STYLE, is_marker_style, marker_wire, is_gritty_style, is_film_style, FILM_FLOW_STYLE
+    from .visual_style import GRITTY_FLOW_STYLE, is_marker_style, marker_wire, is_gritty_style, photo_look
 
     facts = scene['episode_continuity']
     visible = scene.get('characters') or []
@@ -550,8 +562,10 @@ def _episode_wire(project, scene, references):
                  'mentioned': [name for name in facts['mentioned'] if name not in visible]}
     constraints, error = direction(scene)
     lines = ['One continuous 16:9 shot. Use the following source-grounded visual direction.']
-    if world := project.get('world'):
-        lines.append('Story world for the depicted scene: ' + str(world).strip())
+    # The analyzer writes "genre: what the story is about" there. The plot in every task drew the
+    # opening scene of the story in half of its frames.
+    if world := story_genre(project):
+        lines.append('Story world for the depicted scene: ' + world)
     lines.extend(constraints)
     lines.extend(_general_flow_reference_directions(project, scene, references))
     style = project.get('style') or ''
@@ -559,8 +573,8 @@ def _episode_wire(project, scene, references):
         style = marker_wire(style)
     elif is_gritty_style(style):
         style = GRITTY_FLOW_STYLE
-    elif is_film_style(style):
-        style = FILM_FLOW_STYLE
+    elif look := photo_look(style):
+        style = look[0]
     if style:
         lines.append('Style: ' + style)
     lines.append('Match attached identities and the source action. In-world text is allowed only when the source explicitly calls for it. '
@@ -625,7 +639,7 @@ def compile_wire(project, scene, references=()):
     from .frame_composition import instruction as camera_instruction
     from .camera_profiles import depth_instruction, instruction as project_camera
     framing = camera_instruction(scene, compact=True)
-    if not framing and project.get('camera_mode') == 'panorama':
+    if not framing:
         framing = project_camera(project, scene)
     if framing:
         lines.append(framing)

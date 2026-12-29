@@ -120,6 +120,34 @@ _NEW_SUBJECT = re.compile(
     r'another|new|some|a different|an unfamiliar)\s+(?:\w+\s+){0,2}$', re.I)
 
 
+_TOWARDS = re.compile(
+    r'(?<!\w)(?:к|ко|о|об|обо|про|для|ради|без|до|против|из-за|насч[её]т|вместо|'
+    r'to|towards?|about|for|without|against|instead of|because of)\s+(?:\w+\s+)?$', re.I)
+
+
+def _talked_about(sentences, context, characters, episodes):
+    """"A long way to Anna" does not seat her on the ship.
+
+    A name after such a preposition is a goal or a topic. Move it out of the
+    frame when the analyzer, which read the whole scene, did not put the person
+    there either; if it did, the person may well stand next to the hero.
+    """
+    from ..entity_identity import mentions
+    result = []
+    for sentence, (physical, mentioned, depicted) in zip(sentences, context):
+        scene = next((e for e in episodes if (e.get('source_start') or 0) <= sentence.start < (e.get('source_end') or 0)), None)
+        present = set((scene or {}).get('characters') or [])
+        away = []
+        if present and any(characters[i]['name'] not in present for i in physical):
+            spots = {}
+            for i, a, _ in mentions(sentence.text, characters, []):
+                spots.setdefault(i, []).append(a)
+            away = [i for i in physical if characters[i]['name'] not in present and spots.get(i)
+                    and all(_TOWARDS.search(sentence.text[:a]) for a in spots[i])]
+        result.append(([i for i in physical if i not in away], [*mentioned, *(i for i in away if i not in mentioned)], depicted))
+    return result
+
+
 def _role_gender(text):
     # A local role can name a participant only when the sentence explicitly
     # links back, continues a comparison, or repeats the point of view.
@@ -248,6 +276,7 @@ def plan(analysis,story,target,*,flow_composition=None):
     sentence_starts=[s.start for s in sentences]
     from ..entity_identity import reported_content
     sentence_context,identity_issues=sentence_cast(sentences,characters)
+    sentence_context=_talked_about(sentences,sentence_context,characters,episodes)
     index=PlaceIndex(result.get('locations',[]))
     ids_by_location={item['name']:item.get('id','') for item in result.get('locations',[])}
     cues=[]

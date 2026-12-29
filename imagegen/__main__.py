@@ -40,6 +40,11 @@ def main():
             logging.warning('Could not initialize FrameForge update checks')
         else:
             threading.Thread(target=updates.run_daily, args=(update_shutdown,), daemon=True).start()
+        from .frame_refine import refine_started
+        from .old_look import redraw_started
+        from .shared_portraits import borrow_started
+        threading.Thread(target=borrow_started, args=(app.service,), daemon=True).start()
+        threading.Thread(target=lambda: (redraw_started(app.service), refine_started(app.service)), daemon=True).start()
         threading.Thread(target=copy_database_daily, args=(root / 'app.sqlite', update_shutdown), daemon=True).start()
         url = f'http://127.0.0.1:{server.server_port}'
         print(f'Image Generator: {url}', flush=True)

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name FrameForge Flow Bridge (new)
 // @namespace frameforge.local.bridge
-// @version 0.1.174
+// @version 0.1.185
 // @match https://flow.google.com/project/*
 // @match https://flow.google.com/u/*/project/*
 // @grant GM_xmlhttpRequest
@@ -18,7 +18,7 @@
  'use strict';
  const CHANNEL='frameforge.bridge.v1';
  const STORE='ff-flow-v1-state';
- const BUILD='frameforge-userscript/0.1.174';
+ const BUILD='frameforge-userscript/0.1.185';
  // Flow adds /u/N when a Google account is selected. Resolve the project by
  // its route, never by a fixed segment (which would bind every account to N).
  const getFlowProjectId=(pathname=location.pathname)=>
@@ -43,6 +43,15 @@
  const flowRestriction=error=>[error?.message,error?.code,error?.cause,error?.flow?.message,error?.flow?.code,error?.flow?.cause,error]
   .some(value=>typeof value==='string'&&/подозрительн|необычн.{0,25}активност|(?:suspicious|unusual) activity|captcha|\b(?:PUBLIC_ERROR_UNUSUAL_ACTIVITY|UNUSUAL_ACTIVITY|SUSPICIOUS_ACTIVITY)\b/i.test(value));
  const currentRestriction=()=>GM_getValue(FLOW_RESTRICTION,null);
+ // Flow asked this account to slow down: for the next hours it gets fewer frames at once and a rest after each batch.
+ const FLOW_CAUTION='ff-flow-v1-caution'+(flowAccountIndex==='0'?'':':u'+flowAccountIndex);
+ const CAUTION=[{images:4,rest:20000},{images:2,rest:30000},{images:1,rest:45000}],CAUTION_MS=12*3600*1000;
+ const cautionLevel=()=>{const saved=GM_getValue(FLOW_CAUTION,null);return saved&&Date.now()<saved.until?Math.max(0,Math.min(CAUTION.length,saved.level||0)):0;};
+ // The user may choose the normal pace in spite of that; the choice stays until switched back.
+ // A warning still pauses the queue at any pace.
+ const FLOW_PACE='ff-flow-v1-normal-pace'+(flowAccountIndex==='0'?'':':u'+flowAccountIndex);
+ const normalPace=()=>GM_getValue(FLOW_PACE,false)===true;
+ const caution=()=>normalPace()?null:CAUTION[cautionLevel()-1]||null;
  // The account has spent its allowance: waiting a minute does not help, the
  // other account does.
  const usageLimited=error=>error?.flow?.remoteReply===true&&!flowRestriction(error)&&
@@ -62,10 +71,13 @@
  // With a spent picture allowance Flow answers «done» without a file and names
  // the limit only in a window on its page. Our own panel repeats old answers.
  const pictureWithoutFile=text=>/ERR_UNAVAILABLE_BYTES|no transferable bytes for mediaId/i.test(String(text||''));
- const pageUsageLimit=()=>{
+ const pageText=()=>{
   const own=root.innerText,text=String(document.body?.innerText||'');
-  return /достигли лимита на использование|(?:reached|hit) your usage limit/i.test(own?text.split(own).join(' '):text);
+  return own?text.split(own).join(' '):text;
  };
+ const pageUsageLimit=()=>/достигли лимита на использование|(?:reached|hit) your usage limit/i.test(pageText());
+ // The same with suspicious activity: the tool gets a nameless failure, the page says why.
+ const pageRestriction=()=>/(?:подозрительн|необычн)\S*\s+(?:\S+\s+)?(?:активност|действ|трафик)|(?:suspicious|unusual) (?:activity|traffic)/i.test(pageText());
  const videoUsageLimitMessage='Flow сообщил, что лимит на использование исчерпан (кредиты на видео). Очередь видео остановлена, повторы не запускались; кадры остались в очереди. Запустите анимацию снова, когда кредиты появятся.';
  const cooldownMessage=intent=>`Flow ограничил частоту запросов. Продолжение через ${Math.ceil(Math.max(0,intent.nextAt-Date.now())/1000)} сек.`;
 
@@ -84,6 +96,10 @@
   if(!hold||(remote&&requestId&&requestId!==hold.requestId))
    GM_setValue(FLOW_RESTRICTION,{recordedAt:Date.now(),requestId:requestId||null,
     flowProject:getFlowProjectId(),projectId:projectId||null});
+  // Frames sent together come back with the same warning: that is one warning, not twelve.
+  const warned=GM_getValue(FLOW_CAUTION,null);
+  if(!hold&&!(warned&&Date.now()-warned.at<120000))
+   GM_setValue(FLOW_CAUTION,{level:Math.min(CAUTION.length,cautionLevel()+1),at:Date.now(),until:Date.now()+CAUTION_MS});
   pauseRequested=true;pauseController?.abort();
   const id=recoveryKey(getFlowProjectId()),intent=GM_getValue(id,null);
   if(intent?.enabled)GM_setValue(id,{...intent,enabled:false,pausedByProvider:true});
@@ -110,7 +126,8 @@
  let serverImageConcurrency=8;
  // Optional rest after each batch of frames (FrameForge settings); 0 = no pause.
  let serverBatchPauseMs=0,batchStarted=0,batchRestUntil=0,longPauseEvery=0,longPauseMs=0,longCount=0,longRestUntil=0;
- const effectiveImageConcurrency=()=>Math.min(adapterImageConcurrency,serverImageConcurrency);
+ const effectiveImageConcurrency=()=>Math.min(adapterImageConcurrency,serverImageConcurrency,caution()?.images||12);
+ const batchPause=()=>Math.max(serverBatchPauseMs,caution()?.rest||0);
  const imageRequest=request=>request.type==='generate'&&request.jobKind!=='scene_video';
  const liveRequests=()=>[...pending.values()].filter(request=>!request.timedOut);
  const activeImageRequests=()=>liveRequests().filter(imageRequest).length;
@@ -324,13 +341,14 @@
  const pause=document.createElement('button');pause.textContent='Пауза';
  const reset=document.createElement('button');reset.textContent='Сброс кэша';
  const clearRestriction=document.createElement('button');clearRestriction.textContent='Проверка в Flow завершена';
+ const pace=document.createElement('button');
  const btnRow=document.createElement('div');
  btnRow.style.cssText='display:flex;flex-wrap:wrap;gap:6px';
- for(const b of [check,start,pause,reset,clearRestriction]){
+ for(const b of [check,start,pause,reset,clearRestriction,pace]){
   b.style.cssText='padding:6px 10px;border-radius:6px;border:1px solid #555;background:#2d3748;color:#fff;cursor:pointer;font-size:12px';
  }
  start.style.background='#2b6cb0';start.style.borderColor='#3182ce';start.style.fontWeight='bold';
- btnRow.append(check,start,pause,clearRestriction);
+ btnRow.append(check,start,pause,clearRestriction,pace);
  details.append(detailTitle,buildLine,elapsed,noticeLine,history,reset);
  root.append(status,progressLine,btnRow,details);document.body.append(root);
  const hasPendingFlowWork=()=>[...pending.values()].some(request=>request.type!=='ping'&&!request.timedOut);
@@ -343,6 +361,9 @@
   pause.disabled=restricted||pauseRequested||(!running&&!intent?.enabled);
   reset.disabled=restricted||running||hasPendingFlowWork();
   clearRestriction.hidden=!restricted;
+  pace.hidden=cautionLevel()===0;
+  pace.textContent=normalPace()?'Бережный режим':'Обычный режим';
+  pace.title=normalPace()?'Меньше кадров сразу и отдых между пачками':'Скорость из настроек Mirage, без дополнительных пауз';
   updateProgressDetails();
   for(const button of [start,pause,reset]){
    button.style.opacity=button.disabled?'0.55':'1';
@@ -1066,13 +1087,13 @@
    }
    longCount++;
   }
-  if(type==='generate'&&shared&&job.kind!=='foreground_layer'&&serverBatchPauseMs>0){
+  if(type==='generate'&&shared&&job.kind!=='foreground_layer'&&batchPause()>0){
    // After every batch of N images wait the chosen number of seconds. All
    // parallel senders share one rest window so a batch really pauses.
    if(Date.now()>=batchRestUntil&&batchStarted>=effectiveImageConcurrency()){
-    batchRestUntil=Date.now()+serverBatchPauseMs;batchStarted=0;
+    batchRestUntil=Date.now()+batchPause();batchStarted=0;
    }
-   if(Date.now()<batchRestUntil)tell(`Короткая пауза между пачками: ${Math.ceil((batchRestUntil-Date.now())/1000)} сек.`);
+   if(Date.now()<batchRestUntil)tell(`${caution()?'Flow просил сбавить темп: пауза':'Короткая пауза'} между пачками: ${Math.ceil((batchRestUntil-Date.now())/1000)} сек.`);
    while(Date.now()<batchRestUntil){
     if(pauseRequested)throw Error('Очередь на паузе. Запрос не отправлен.');
     await queueDelay(Math.min(1000,batchRestUntil-Date.now()));
@@ -1085,7 +1106,7 @@
     ?sharedSlots()+activeVideos()>=adapterImageConcurrency||
      (shared?sharedSlots()>=effectiveImageConcurrency():activeVideos()>=effectiveVideoConcurrency())
     :liveRequests().some(videoRequest)||(shared?sharedSlots()>=effectiveImageConcurrency():sharedSlots()>0);
-   const deadline=Date.now()+(pool&&exclusive?600000:60000)+serverBatchPauseMs+longPauseMs;
+   const deadline=Date.now()+(pool&&exclusive?600000:60000)+batchPause()+longPauseMs;
    while(hostPool.exclusive||occupied()){
     if(pauseRequested||!peer||Date.now()>=deadline)throw Error('Слот Flow пока недоступен. Запрос не отправлен.');
     await waitForFlowCapacity(1500);
@@ -1405,6 +1426,17 @@
     return {status:'retry'};
   }
 
+  // Mirage already sends these rules, often in a short wording. Add only a missing one,
+  // and never let an addition push the prompt over the limit of Flow.
+  const FRAME_RULES=[
+    [/In-world text is allowed only when|Lettering only on/i,'\nIn-world text is allowed only when the source explicitly calls for it (for example, a period-appropriate sign, document, letter, map, label or date). Every permitted word must be physically printed, handwritten or engraved on that named object, follow its surface perspective, and use material ink or paint. Never render words as floating, glowing or superimposed typography. Never add subtitles, captions, narration overlays, speech bubbles, dialogue balloons or UI windows.'],
+    [/Never draw sound waves|sound symbols/i,'\nRepresent voices, music and other sounds only through visible character reactions or physical effects in the environment. Never draw sound waves, voice trails, audio symbols or decorative graphic echoes.'],
+    [/Full-bleed 16:9/i,'\nFull-bleed 16:9 image. The scene must fill the entire canvas edge to edge. No white borders, margins, matting, frames, rounded corners, inset portrait, letterbox or pillarbox.'],
+  ];
+  function withFrameRules(prompt){
+    for(const [known,rule] of FRAME_RULES)if(!known.test(prompt)&&prompt.length+rule.length<=4000)prompt+=rule;
+    return prompt;
+  }
   const COMPOSITE_REFERENCE_GUIDANCE='Ignore the composite grid and labels. Use each individual reference for its stated role. Render one continuous camera view.\n';
 
   async function includePreviousShot(item,{api,project_id}){
@@ -1663,9 +1695,11 @@
     const directRefs=isCompositeReference?(previousShot?[previousShot]:[]):selectedRefs;
     if (directRefs.length) {
       let refImportFailed = false;
-      for (const { ref } of directRefs) {
+      const importing=directRefs.map(({ref})=>Promise.resolve().then(()=>(options.ensureReferenceMediaIdFn||ensureReferenceMediaId)(ref,item.position)));
+      await Promise.allSettled(importing);
+      for (const [index, { ref }] of directRefs.entries()) {
         try {
-          const mid = options.ensureReferenceMediaIdFn ? await options.ensureReferenceMediaIdFn(ref, item.position) : await ensureReferenceMediaId(ref, item.position);
+          const mid = await importing[index];
           if (mid) referenceImageMediaIds.push(mid);
           else if(continuity)throw Error('Flow не вернул идентификатор вложения из манифеста.');
         } catch(err) {
@@ -1695,12 +1729,7 @@
         .replace(/Render no letters, numbers, captions, subtitles, speech bubbles, dialogue, timestamps,[\s\S]*?Follow the event description only; never render any source prose, quotation or narration as text\./gi, '')
         .replace(/No readable text anywhere\.[\s\S]*?Never reproduce story text in the image\.?/gi, '')
         .trim();
-      if (!/In-world text is allowed only when the source explicitly calls for it/i.test(prompt))
-        prompt += '\nIn-world text is allowed only when the source explicitly calls for it (for example, a period-appropriate sign, document, letter, map, label or date). Every permitted word must be physically printed, handwritten or engraved on that named object, follow its surface perspective, and use material ink or paint. Never render words as floating, glowing or superimposed typography. Never add subtitles, captions, narration overlays, speech bubbles, dialogue balloons or UI windows.';
-      if (!/Never draw sound waves, voice trails/i.test(prompt))
-        prompt += '\nRepresent voices, music and other sounds only through visible character reactions or physical effects in the environment. Never draw sound waves, voice trails, audio symbols or decorative graphic echoes.';
-      if (!/Full-bleed 16:9 image/i.test(prompt))
-        prompt += '\nFull-bleed 16:9 image. The scene must fill the entire canvas edge to edge. No white borders, margins, matting, frames, rounded corners, inset portrait, letterbox or pillarbox.';
+      prompt = withFrameRules(prompt);
     }
     // A prompt Flow refused earlier is sent in its softened form right away.
     const softened=kind==='scenes'?state.safePrompts?.['scenes:'+id]:null;
@@ -2182,6 +2211,9 @@
     if(result?.notSent||!FLOW_LOSSES.includes(result?.status))return;
     outage.reason=String(result.reason||result.error||outage.reason||'');
     outage.streak++;
+    if(outage.streak>=2&&!currentRestriction()&&pageRestriction()){
+      outage.open=true;pauseForFlowRestriction(null);return;
+    }
     if(!outage.open&&outage.streak>=2&&pictureWithoutFile(outage.reason)&&pageUsageLimit()){
       outage.open=outage.limit=true;
       tell('В этом аккаунте Flow закончился лимит на изображения. Новые кадры не отправляю, сохраняю уже начатые.');
@@ -2197,7 +2229,8 @@
     const selected=items.filter(item=>!options.sceneIds||options.sceneIds.includes(item.scene_id));
     if(new Set(selected.map(item=>item.scene_id)).size!==selected.length)
       throw Error('В очереди повторяется ID кадра. Генерация не запущена.');
-    const limit=Math.max(1,Math.min(12,options.imageConcurrency||1));
+    // Read anew for every frame: the user may change the pace while the queue runs.
+    const sendLimit=()=>Math.max(1,Math.min(12,options.imageConcurrencyFn?.()||options.imageConcurrency||1));
     const byId=new Map(selected.map(item=>[item.scene_id,item]));
     const waiting=new Map(), ready=[];
     for(const item of selected){
@@ -2210,10 +2243,20 @@
     }
     let cursor=0,firstError=null,active=0;
     const waitingForImage=[];
+    // References of a new Flow tab load side by side, a few at a time: one by one a big cast took minutes.
+    const IMPORTS_AT_ONCE=4;
+    let importsRunning=0;
+    const importsWaiting=[];
+    async function withImportSlot(work){
+     if(importsRunning>=IMPORTS_AT_ONCE)await new Promise(resolve=>importsWaiting.push(resolve));
+     else importsRunning++;
+     try{return await work();}
+     finally{const next=importsWaiting.shift();if(next)next();else importsRunning--;}
+    }
     const singleReference=(ref,position)=>{
       const key=[state.projectId,state.flowProject,ref.type,ref.asset_id||ref.portrait||ref.environment||ref.prop||ref.id].join(':');
       if(!referenceImports.has(key)){
-        const promise=Promise.resolve().then(()=>options.ensureReferenceMediaIdFn(ref,position));
+        const promise=withImportSlot(()=>options.ensureReferenceMediaIdFn(ref,position));
         referenceImports.set(key,promise);
         promise.finally(()=>referenceImports.delete(key)).catch(()=>{});
       }
@@ -2222,7 +2265,7 @@
     async function processNext(){
         const item=ready[cursor++];
         const {local,task}=sceneTaskState(state,item);
-        active++;tell(`ФФ: изображения в работе ${active} / ${limit}; сохранено ${state.done.length}`);
+        active++;tell(`ФФ: изображения в работе ${active} / ${sendLimit()}; сохранено ${state.done.length}`);
         try {
           task.error=null;save();
           const result=await processItem(item,'scenes',{...options,state:local,
@@ -2236,7 +2279,7 @@
           }else if(result?.status==='episode_blocked'){
             options.episodeBlocked?.add(item.scene_id);
           }
-          if(outage)noteFlowOutcome(outage,result,limit,tell);
+          if(outage)noteFlowOutcome(outage,result,sendLimit(),tell);
           if(options.fillMissing&&result?.status&&!['succeeded','already_has_image'].includes(result.status))
             options.failedScenePositions?.add(item.position);
           else if(['blocked','sdk_failed','reference_import_failed','ref_import_failed'].includes(result?.status))
@@ -2253,7 +2296,7 @@
     const runningTasks=new Set();
     const maySend=()=>!firstError&&!isPaused()&&!outage?.open&&cursor<ready.length;
     while(runningTasks.size||maySend()){
-      while(maySend()&&runningTasks.size<(outage?.probe?Math.min(2,limit):limit)){
+      while(maySend()&&runningTasks.size<(outage?.probe?Math.min(2,sendLimit()):sendLimit())){
         const task=processNext().finally(()=>runningTasks.delete(task));
         runningTasks.add(task);
       }
@@ -2265,7 +2308,11 @@
 
   function referenceTaskState(root,item,kind='props') {
     root.referenceTasks=root.referenceTasks||{};
-    const key=`${kind}:${item.id}:${item.revision||1}`;
+    let key=`${kind}:${item.id}:${item.revision||1}`;
+    // Mirage names a portrait order only while it waits in the queue. Once sent, the
+    // same order is found by its person; otherwise the bridge would order it twice.
+    if(item.person&&!root.referenceTasks[key]?.job)
+      key=Object.keys(root.referenceTasks).find(k=>k.startsWith(kind+':')&&root.referenceTasks[k].job?.id===item.person)||key;
     const task=root.referenceTasks[key]||(root.referenceTasks[key]={job:null,result:null,error:null});
     return {local:requestState(root,task),task,key};
   }
@@ -2363,13 +2410,14 @@
     };
     const runReferences = async (entries, summary) => {
       let cursor=0, firstError, streak=0;
-      const failed=[];
+      const failed=[],total=entries.length;
       const limit=Math.max(1,Math.min(12,options.imageConcurrency||1));
       async function consume(){
         while(!firstError&&!isPaused()&&cursor<entries.length){
-          const {kind,key,...entry}=entries[cursor++];
+          const {kind,key,again,...entry}=entries[cursor++];
           let item=entry.item;
-          const {local,task}=referenceTaskState(state,{...item,id:key},kind);
+          const {local,task}=referenceTaskState(state,{...item,id:key,
+            person:kind==='characters'&&!item.casting_generation_id?item.id:null},kind);
           try {
             if(task.job&&!task.result&&!task.job.retryPending
                 && !['prepared','not_sent'].includes(task.job.submissionPhase)){
@@ -2398,6 +2446,11 @@
               // The file will never come, so the next start may order a new one at once.
               await releasePortrait(task.job,api);
               task.job=null;task.error=null;save();
+              // A single lost file is usually an accident: order it once more after the others.
+              if(!again&&++streak<3){
+                entries.push({item:{...item,casting_generation_id:null},kind,key,again:true});
+                tell(`Портрет «${item.name||key}» пришёл без файла, закажу его ещё раз.`);continue;
+              }
             }
             failed.push({name:item.name||key,error});streak++;
             tell(`Портрет «${item.name||key}» не получен, продолжаю остальные.`);
@@ -2408,10 +2461,21 @@
       }
       await Promise.all(Array.from({length:Math.min(limit,entries.length)},()=>consume()));
       if(firstError)throw firstError;
-      if(failed.length===1&&entries.length===1)throw failed[0].error;
+      if(failed.length===1&&total===1)throw failed[0].error;
       if(failed.length)throw Error(`Портреты не получены: ${failed.map(f=>f.name).join(', ')}. Остальные сохранены. `+
         'Нажмите старт ещё раз, чтобы заказать недостающие. Ответ Flow: '+String(failed[0].error?.message||failed[0].error).slice(0,200));
       return summary;
+    };
+    // The picture of a place only helps the frames: refused by Flow, it must not stop them.
+    const drawPlace = async item => {
+      if(state.placesRefused?.includes(item.id))return;
+      try{await processRequired(item,'locations');}
+      catch(error){
+        if(promptRejection(error,true)!=='policy')throw error;
+        state.placesRefused=[...(state.placesRefused||[]),item.id];
+        state.job=null;state.result=null;state.error=null;save();
+        tell(`Flow не нарисовал место «${item.name}», продолжаю кадры без его образца.`);
+      }
     };
     const promptsPath = `/api/projects/${project_id}/prompts?pending_only=1&continuity=1`;
     tell?.('Читаю референсы FrameForge…');
@@ -2420,7 +2484,18 @@
       const entries=(initial.characters||[])
         .filter(item=>!item.portrait_confirmed&&!item.portrait&&!item.variants_count)
         .map(item=>({item:{...item,locked:false},kind:'characters',key:item.casting_generation_id||item.id}));
-      return runReferences(entries,{total:entries.length,saved:0,unconfirmed:[]});
+      const summary=await runReferences(entries,{total:entries.length,saved:0,unconfirmed:[]});
+      // The places come with the portraits, so the user sees both before starting the frames.
+      for(const place of (initial.locations||[]).filter(item=>item.optional)){
+        if(isPaused()||summary.unconfirmed.length)break;
+        try{await drawPlace(place);}
+        catch(error){
+          if(flowRestriction(error))throw error;
+          tell(`Место «${place.name}» пока не нарисовано, закажу его перед кадрами. ${String(error?.message||error).slice(0,160)}`);
+          break;
+        }
+      }
+      return summary;
     }
     const readScenes = async () => {
       tell?.('Готовлю промпты сцен в FrameForge…');
@@ -2570,7 +2645,9 @@
       for(const item of scenes){
         if(item.has_image||item.active_generation_id)lastSaved=Math.max(lastSaved,item.position);
       }
-      const holes=scenes.filter(item=>item.position<lastSaved&&!item.has_image&&!item.active_generation_id);
+      // A frame that still shows its old picture was sent back on purpose: it is drawn before anything new.
+      const redraw=new Set(scenes.filter(item=>!item.has_image&&item.active_generation_id).map(item=>item.scene_id));
+      const holes=scenes.filter(item=>!item.has_image&&(redraw.has(item.scene_id)||item.position<lastSaved));
       if(!holes.length)return processScenes(items);
 
       const byId=new Map(scenes.map(item=>[item.scene_id,item]));
@@ -2582,8 +2659,11 @@
           previous=byId.get(previous.continuity_previous?.scene_id);
         }
       }
-      tell(`Сначала заполняю пропуски внутри готового участка · ${holes.length}.`);
-      await processScenes(items.filter(item=>first.has(item.scene_id)),[...first]);
+      const gaps=holes.length-redraw.size;
+      tell([redraw.size?`Сначала перерисовываю отмеченные кадры · ${redraw.size}.`:'',
+        gaps?`${redraw.size?'Затем':'Сначала'} заполняю пропуски внутри готового участка · ${gaps}.`:''].filter(Boolean).join(' '));
+      const chosen=items.filter(item=>first.has(item.scene_id));
+      await processScenes([...chosen.filter(item=>redraw.has(item.scene_id)),...chosen.filter(item=>!redraw.has(item.scene_id))],[...first]);
       if(isPaused()||currentRestriction())return;
       const after=await readScenes();
       const awaitingFlow=new Set((options.unresolvedScenes||[]).filter(item=>!item.deferred).map(item=>item.id));
@@ -2600,7 +2680,7 @@
         tell(`Flow отклонил промпт кадров ${refused.map(item=>item.position).join(', ')}${reason?': '+reason:''}. `+
           'Измените промпт этих кадров в FrameForge или нажмите «Сброс кэша», чтобы попробовать их ещё раз. Остальные кадры продолжаю.');
       }
-      const stillMissing=after.scenes.filter(item=>first.has(item.scene_id)&&!awaitingFlow.has(item.scene_id)&&!item.has_image&&
+      const stillMissing=after.scenes.filter(item=>first.has(item.scene_id)&&!redraw.has(item.scene_id)&&!awaitingFlow.has(item.scene_id)&&!item.has_image&&
         !refusedHole(item)&&
         !episodeBlocked.has(item.scene_id)&&!(item.continuity_contract&&item.ready_for_flow===false));
       if(stillMissing.length){
@@ -2785,7 +2865,16 @@
     for (const kind of kinds) {
       if(isPaused())return;
       // Only explicitly queued manual portraits may supplement the automatic selection.
-      if(kind==='scenes'){await runScenes();return;}
+      if(kind==='scenes'){
+        // Frames repeat the confirmed portraits, so they wait for the user's choice.
+        if(options.batchStage!=='scenes'&&!sceneIds){
+          const people=(await api('GET',promptsPath+'&references_only=1')).characters||[];
+          const undecided=people.filter(item=>item.portrait_confirmed===false&&(item.portrait||item.variants_count>0));
+          if(undecided.length)throw Error(`Портреты готовы, закрепите их в Мираже: ${undecided.map(item=>item.name).join(', ')}. `+
+            'Кадры начнутся после этого: нажмите «Старт» в Мираже или здесь.');
+        }
+        await runScenes();return;
+      }
       const resources = kind === 'characters' ? [...(initial.characters || []), ...(initial.manual_characters || [])] : (initial[kind] || []);
       const items = resources.filter(i => kind !== 'props' || !i.importance || i.importance === 'story');
       if(kind==='props'&&scientific&&options.imageConcurrency>1){await processReferencePool(items,options);continue;}
@@ -2793,7 +2882,9 @@
         (item.casting_generation_id||!state.done.includes(`characters:${item.id}`));
       for (const item of items) {
         if (isPaused()) return;
-        if(!missing(item))await processRequired(item,kind);
+        if(missing(item))continue;
+        if(kind==='locations'&&item.optional)await drawPlace(item);
+        else await processRequired(item,kind);
       }
       const portraits=items.filter(missing);
       const waiting={total:portraits.length,saved:0,unconfirmed:[]};
@@ -3402,6 +3493,7 @@
       MAX_SCENE_RETRIES,
       MAX_SDK_SCENE_RETRIES,
       imageConcurrency:effectiveImageConcurrency(),
+      imageConcurrencyFn:effectiveImageConcurrency,
       sleepFn:queueDelay,
       waitForCapacityFn:waitForFlowCapacity,
       retrieveSavedImageFn,
@@ -3973,6 +4065,15 @@
   void heartbeat(true);
  });
  pause.addEventListener('click',requestPause);
+ pace.addEventListener('click',()=>{
+  const normal=!normalPace();
+  GM_setValue(FLOW_PACE,normal);
+  if(normal)batchRestUntil=Math.min(batchRestUntil,Date.now()+serverBatchPauseMs);
+  batchStarted=0;
+  tell(normal?'Обычный режим: скорость из настроек Mirage. При предупреждении Flow очередь всё равно встанет на паузу.':
+   'Бережный режим: меньше кадров сразу и отдых между пачками.');
+  updateQueueButtons();signalFlowCapacity();
+ });
  reset.addEventListener('click',async()=>{
   if(currentRestriction()){tell(restrictionMessage);return;}
   if(running||pending.size||state?.job||state?.result||state?.deferredImageWork||state?.deferredSceneWork||Object.values(state?.foregroundTasks||{}).some(task=>task.result)||Object.values(state?.videoTasks||{}).some(task=>task.job||task.result)||Object.values(state?.sceneTasks||{}).some(task=>task.job||task.result)||Object.values(state?.referenceTasks||{}).some(task=>task.job||task.result)){tell('Есть незавершённые запросы. Сохраните результаты перед сбросом.');return;}

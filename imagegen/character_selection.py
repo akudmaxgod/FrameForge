@@ -79,7 +79,7 @@ def _settle(token, matches, characters, labels):
 def project_selection(project, *, episode=None):
     from .domain import resolve_scene_presence_contract, DomainError
     from .generation_scene import normalize
-    from .mode_policy import allows
+    from .mode_policy import allows, optional_places
     from .subject_policy import enrich, requires_portrait
     characters = enrich(project.get('characters', []), project.get('cast_bible'))
     # The resolver accepts both persistence representations. Its outputs use cast IDs.
@@ -119,7 +119,7 @@ def project_selection(project, *, episode=None):
     selected = [c['id'] for c in characters if usage[c['id']]['scene_ids'] and requires_portrait(c) and allows(project, 'character')]
     requirements = []
     for kind, resources in [('character', characters), ('location', project.get('locations', [])), ('prop', project.get('props', []))]:
-        if not allows(project, kind):
+        if not allows(project, kind) or kind == 'location' and optional_places(project):
             continue
         for resource in resources:
             if kind == 'character' and resource['id'] not in selected:

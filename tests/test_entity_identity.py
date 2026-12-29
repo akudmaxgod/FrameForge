@@ -54,6 +54,16 @@ class RootIdentityTests(unittest.TestCase):
         contract=resolve_scene_presence_contract(scene,chars)
         self.assertEqual(contract['visible_characters'],['Иван Иванова'])
         self.assertFalse(contract['semantic_errors'])
+    def test_every_case_form_of_a_rare_name_is_the_same_person(self):
+        from imagegen.entity_identity import mentions
+        forms={'Арья':'Арьи Арье Арью Арьей','Серсея':'Серсеи Серсее Серсею Серсеей','Лианна':'Лианны Лианне Лианну Лианной','Марина':'Марины Марине Марину Мариной',
+               'Бран':'Брана Брану Браном','Рейла':'Рейлы Рейле Рейлу Рейлой','Александр':'Александру Александром','Александра':'Александра Александру Александрой'}
+        for name,cases in forms.items():
+            for form in cases.split():
+                self.assertEqual([i for i,_,_ in mentions(f'Он видит {form} здесь.',[char(name)])],[0],form)
+        self.assertEqual(mentions('Ему дали брану и марину.',[char('Бран'),char('Марина')]),[])     # not a name without a capital
+        self.assertEqual([i for i,_,_ in mentions('Он увидел Серсею Ланнистер.',[char('Серсея Ланнистер',['Серсея'])])],[0])
+
     def test_presence_does_not_restore_wrong_short_name_via_gender_fallback(self):
         chars=[char('Анна Иванова',['Анна'],role='supporting')]
         result=resolve_scene_presence_contract({'source_quote':'Анна Петрова вошла в зал.','beat':'Анна Петрова вошла в зал.','characters':[],'visible_people':0},chars)

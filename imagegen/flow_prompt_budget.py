@@ -4,10 +4,11 @@ Flow SDK rejected >4000 JS characters synchronously in controlled requests.
 The full audit contract remains in snapshots. Nothing user-authored is sliced.
 """
 import json,re
-from .visual_style import GRITTY_FLOW_STYLE, MARKER_WIRE, MEDICAL_STORY, WARM_PREFIX, WARM_WIRE, marker_contract
+from .visual_style import GRITTY_FLOW_STYLE, MARKER_WIRE, MEDICAL_STORY, SURVIVAL_FLOW_STYLE, WARM_PREFIX, WARM_WIRE, marker_contract
 from .domain import SOURCE_PEOPLE_UNSPECIFIED
 
 PROVIDER_LIMIT=4000
+READY_BUDGET=3850  # the text itself may grow this far: the bridge adds at most one line of 130 characters
 BASE_BUDGET=3600  # reserve composite-reference names and one retry instruction
 MEDICAL_COMPACT=('Preserve source-stated illness, pain, swelling, asymmetry, pallor, wasting, skin changes and restricted movement in the specified body region, pose or expression, even in wide shots. '
  'Use only signs/actions stated in this CURRENT source; infer no sign from diagnosis alone, add no injury/blood/procedure, carry no illness into recovery. '
@@ -19,10 +20,55 @@ GRITTY_COMPACT = (
     'Age-correct anatomy, natural hands/drapery. Match reference face, hairline, age, build, scars. '
     'Only story cast/action/setting. No photographic skin, live-action still, 3D, brushwork, cel shading, gloss, captions or speech balloons.'
 )
+SURVIVAL_COMPACT = (
+    'Survival horror video game cutscene, in-engine 3D render, visibly CG, not a photograph: sculpted game character models, smooth skin shader, crisp assets; portrait references become such models too. Low-key: deep shadow, one small motivated light fitting the place (cold flashlight, fluorescent tube, lamp, candles) keeps the subject readable. '
+    'Desaturated green-teal and steel shadows, sickly pale or amber light, rare dark red; rain or cold fog outdoors. '
+    'Damp worn surfaces, tense faces, dark depth. '
+    'Creatures and blood only when the story calls for them. No game interface, logos or letterbox bars.'
+)
+
+# The narrow cartoon style leaves these long photographic safeguards little to do;
+# the room goes to the hero's look and the neighboring narration instead.
+WARM_SHORT = (
+    ('In-world text is allowed only', 'graphic echoes.',
+     'Lettering only on a named object when the source calls for it. No captions, balloons, logos, watermarks or sound symbols.'),
+    ('One continuous physically coherent view', 'pillarbox.', 'One continuous full-bleed 16:9 view: no panels, collage, borders or frames.'),
+)
+
+# What every frame of every style repeats. Given up step by step, and only while the text is too long: first what
+# is said twice, then the long wording of a rule, last the narration behind a described frame. People, their
+# looks, the place and the action are never touched. The bridge knows the short wording of its three rules.
+LADDER = (
+    (r'In-world text is allowed only when the source[\s\S]*?(?:graphic echoes|Never draw sound waves, voice trails)\.', 'Lettering only on a named object when the source calls for it. No captions, balloons, logos, watermarks or sound symbols.'),
+    (r'One continuous physically coherent view;[\s\S]*?pillarbox\.', 'One continuous full-bleed 16:9 view: no panels, collage, borders or frames.'),
+    (r'Full-bleed photograph edge to edge: [^.]*\. ?', ''),
+    (r'Match character facial identity and location setting to attached reference images\. ?', ''),
+    (r'Show (?:[^.]{0,60}), appropriate to the event through facial expression, gaze, posture and hand tension\. ?', ''),
+    (r'Clear subject, grounded anatomy, distinct foreground, midground and background\. ?', ''),
+    (r'Preserve the defining form, materials and recognisable details of each attached object or exact-location reference\. ?', ''),
+    (r'Keep these references inanimate\. ?', ''),
+    (r'Only source-required people/body parts and actions\.[\s\S]*?are not living actors\.', 'Only source-required people; nobody invented.'),
+    (r'Full body: head/torso[\s\S]*?omit the lower body\.', 'Whole figures, feet on the ground.'),
+    (r'If below-waist anatomy is visible[\s\S]*?fused limbs\.', 'Whole natural bodies.'),
+    (r'Show only the source event\. Invent no death[^.]*\.', 'Show only the source event; invent no injury or tragedy.'),
+    (r'Preserve source activity and group/single multiplicity\. Generic roles need no fixed portrait\. ?', ''),
+    (r'Vary framing only; preserve event[\s\S]*?or anatomy\. ?', ''),
+    (r'Narration, for meaning only, never literal: «[^»]*»\.? ?', ''),
+)
 
 def units(text):return len(text.encode('utf-16-le'))//2
 
 def pack(prompt, *, budget=BASE_BUDGET):
+    packed=_compact(prompt,budget)
+    if budget>0:
+        body,mark,contract=packed.partition('\nRENDER CONSTRAINTS (never image lettering):')
+        for pattern,short in LADDER:
+            if units(body+mark+contract)<=budget:break
+            body=re.sub(pattern,lambda _:short,body)
+        packed=body+mark+contract
+    return packed
+
+def _compact(prompt, budget):
     if units(prompt)<=budget:return prompt
     marker='\nFINAL RENDER CONTRACT (scene constraints; never image lettering):\n'
     body,sep,encoded=prompt.partition(marker)
@@ -30,6 +76,7 @@ def pack(prompt, *, budget=BASE_BUDGET):
     body,packed_sep,packed_contract=body.partition(packed_marker)
     body=body.replace(marker_contract(True),MARKER_WIRE).replace(marker_contract(True,WARM_PREFIX),WARM_WIRE).replace(MEDICAL_STORY,MEDICAL_COMPACT)
     body=body.replace(SOURCE_PEOPLE_UNSPECIFIED,PEOPLE_COMPACT)
+    body=body.replace(SURVIVAL_FLOW_STYLE,SURVIVAL_COMPACT)
     if GRITTY_FLOW_STYLE in body:
         body = body.replace(GRITTY_FLOW_STYLE, GRITTY_COMPACT, 1)
         body = body.replace(
@@ -74,6 +121,16 @@ def pack(prompt, *, budget=BASE_BUDGET):
        'Vary framing only; preserve event, era, actors and uncertainty. Widen for required action/actors. Object-only: focus on object. Invent no patient, doctor, symptom, injury, blood, procedure, instrument or anatomy.'),
     ]
     for pattern,replacement in replacements:body=re.sub(pattern,lambda _:replacement,body)
+    if WARM_WIRE in body:
+        for start, end, short in WARM_SHORT:
+            body = re.sub(re.escape(start) + r'.*?' + re.escape(end), lambda _m: short, body, count=1, flags=re.S)
+    if 'Draw exactly this: ' in body:        # the frame already says what to show instead of an abstract line
+        body=body.replace('If the line is abstract, show one telling object, detail or simple visual metaphor from this story, not the general room again. ','')
+        if units(body)>budget:body=re.sub(r'Narration, for meaning only, never literal: «[^»]*»\.? ?','',body)
+        # Still too long: give up repeated reminders one by one, never the people, the place or the action.
+        for spare in ('Match attached identities and setting in this same drawing style. ','Keep the reference headwear, or its absence. ',
+                      'Both feet stand on the ground; never crop the lower body. ',' Never draw them, not even as a vision, portrait or reflection.'):
+            if units(body)>budget:body=body.replace(spare,' ' if spare[0]==' ' else '')
     if packed_sep:
         body+=packed_marker+packed_contract
     if sep:

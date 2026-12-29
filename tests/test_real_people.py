@@ -131,6 +131,9 @@ class RealPeopleTest(unittest.TestCase):
         self.assertEqual((person['qid'], person['year']), ('Q4', 1970))
 
     def test_photo_is_taken_only_from_the_story_years(self):
+        from pathlib import Path
+        from unittest.mock import patch
+        from imagegen.service import Service
         from imagegen.real_people import photo_candidates
         person = {'names': ['Юрий Андропов', 'Yuri Andropov'], 'images': ['Yuri Andropov 1945.jpg'], 'born': 1914}
         files = [
@@ -161,6 +164,23 @@ class RealPeopleTest(unittest.TestCase):
         files = [{'file': f, 'width': 900, 'height': 1200, 'year': 1918} for f in (
             'Lenin Plakat 1918.jpg', 'Ленин плаката 1918.jpg', 'Lenin propaganda 1918.jpg', 'Lenin 1918.jpg')]
         self.assertEqual(photo_candidates(person, 1918, files=files), ['Lenin 1918.jpg'])
+
+    def test_papers_and_pictures_without_a_face_are_no_portrait(self):
+        from imagegen.domain import DomainError
+        from pathlib import Path
+        from unittest.mock import patch
+        from imagegen.service import Service
+        from imagegen.real_people import photo_candidates
+        person = {'names': ['Николай Вавилов'], 'images': ['Вавилов аттестат 1906.jpg', 'Вавилов 1906.jpg']}
+        self.assertEqual(photo_candidates(person, 1906, files=[]), ['Вавилов 1906.jpg'])
+        service = Service.__new__(Service)
+        service.root = Path('.')
+        service.settings = lambda: {}
+        with patch('imagegen.real_people.download_photo', return_value=b'x'), \
+                patch('imagegen.real_people.looks_like_photo', return_value=True), \
+                patch('imagegen.real_people.has_face', return_value=False):
+            with self.assertRaisesRegex(DomainError, 'не видно лица'):
+                service.use_real_photo('c', 'f.jpg', 'Имя', require_photo=True)
 
     def test_auto_photo_runs_once_per_real_person_and_falls_back_when_no_photo(self):
         import json, shutil, tempfile

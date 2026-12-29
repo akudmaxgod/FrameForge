@@ -1,7 +1,7 @@
 """Single source of truth for persistent reference kinds by story mode."""
 KINDS = {
     'characters': frozenset(('character','location','prop')),
-    'dynamic': frozenset(('character',)),
+    'dynamic': frozenset(('character','location')),
     'illustration': frozenset(),
     'objects': frozenset(('character','location','prop')),
 }
@@ -9,6 +9,20 @@ KINDS = {
 def allows(project, kind):
     if project.get('visual_format')=='science_atlas':return kind=='prop'
     return kind in KINDS.get(project.get('mode','characters'), KINDS['characters'])
+
+# These cameras stay on faces or change the view all the time: words are enough for a place.
+CAMERAS_WITHOUT_PLACES = frozenset(('portrait', 'dynamic'))
+
+
+def draws_places(project):
+    """Whether the camera shows places long enough to need a picture of each main one."""
+    return project.get('camera_mode') not in CAMERAS_WITHOUT_PLACES
+
+
+def optional_places(project):
+    """Frames never wait for the picture of a place: Mirage orders it itself, or the camera needs none."""
+    mode = project.get('mode', 'characters')
+    return mode == 'dynamic' or mode == 'characters' and not draws_places(project)
 
 def requires_scene_portraits(project):
     return allows(project, 'character') and project.get('mode') != 'objects'

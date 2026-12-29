@@ -146,6 +146,14 @@ def build_composite_reference_sheet(images_with_labels, target_width=1536, targe
 
 
 
+def _drawn(data):
+    """What a picture shows: the notes the analyzer keeps for itself do not make a ready picture outdated."""
+    data = {k: v for k, v in data.items() if k != 'animation'}
+    if isinstance(data.get('frame_cast'), dict):
+        data['frame_cast'] = {k: v for k, v in data['frame_cast'].items() if k not in ('version', 'refined', 'check', 'named', 'opened', 'late')}
+    return data
+
+
 def public_settings(settings, root=None):
     deepseek_key_configured = bool(settings.get('deepseek_api_key') or os.environ.get('DEEPSEEK_API_KEY'))
     result = dict(settings)
@@ -167,6 +175,7 @@ def public_settings(settings, root=None):
     return result
 
 import threading as _threading
+from .frame_border import without_margin
 _REAL_PHOTO_LOCK = _threading.Lock()
 _REAL_PHOTO_PROGRESS = {}  # project id -> live progress of the Wikipedia photo search
 
@@ -271,9 +280,7 @@ class Service:
             return False
         old_data = json.loads(old_row['data'])
         current_data = dict(scene.get('data') or {})
-        old_data.pop('animation', None)
-        current_data.pop('animation', None)
-        return old_data == current_data
+        return _drawn(old_data) == _drawn(current_data)
 
     def _current_still_approval(self, scene):
         generation_id = scene.get('active_generation_id')
@@ -492,6 +499,8 @@ class Service:
                     'google_queue_enabled': False,
                     'source_contract_enabled': False,
                     'real_people_enabled': True,
+                    # DeepSeek decides who is seen in every frame: part of the analysis.
+                    'analysis_frame_cast': True,
                     'google_quota_registry': {'version': 1, 'budget_fraction': 0.8, 'groups': []}}
         saved = self._saved_settings()
         if saved:
@@ -583,6 +592,8 @@ class Service:
             raise DomainError('Параметр google_queue_enabled должен быть логическим значением.')
         if type(settings.get('source_contract_enabled')) is not bool:
             raise DomainError('Параметр единого задания сцены должен быть логическим значением.')
+        if type(settings.get('analysis_frame_cast')) is not bool:
+            raise DomainError('Параметр уточнения людей в кадрах должен быть логическим значением.')
         if type(settings.get('real_people_enabled')) is not bool:
             raise DomainError('Параметр реальных людей должен быть логическим значением.')
         from .flow_accounts import MAX_ACCOUNTS, check_extra
@@ -1196,7 +1207,7 @@ class Service:
 
     def create_project(self, data):
         title = required_text(data.get('title'), 'Название', 200)
-        story = required_text(data.get('story'), 'История', 160000)
+        story = required_text(data.get('story'), 'История', 120000)
         idea = str(data.get('idea', ''))[:4000]
         mode = data.get('mode', 'characters')
         if mode not in PROJECT_MODES:
@@ -1411,8 +1422,8 @@ class Service:
                             gen_data_row = {'data':joined['joined_previous_data']} if joined['joined_previous_data'] is not None else None
                             if gen_data_row:
                                 g_data = json.loads(gen_data_row['data'])
-                                g_content = {k: v for k, v in g_data.items() if k != 'animation'}
-                                c_content = {k: v for k, v in persisted_scene_data.items() if k != 'animation'}
+                                g_content = _drawn(g_data)
+                                c_content = _drawn(persisted_scene_data)
                                 scene['stale'] = (g_content != c_content)
                             else:
                                 scene['stale'] = True
@@ -1479,8 +1490,8 @@ class Service:
                             gen_data_row = self.db.one('SELECT data FROM scene_revisions WHERE scene_id=? AND revision=?', (scene['id'], gen_rev))
                             if gen_data_row:
                                 g_data = json.loads(gen_data_row['data'])
-                                g_content = {k: v for k, v in g_data.items() if k != 'animation'}
-                                c_content = {k: v for k, v in persisted_scene_data.items() if k != 'animation'}
+                                g_content = _drawn(g_data)
+                                c_content = _drawn(persisted_scene_data)
                                 scene['stale'] = (g_content != c_content)
                             else:
                                 scene['stale'] = True
@@ -1866,8 +1877,8 @@ class Service:
                     'character_description': character['description'], 'age_constraint': None, 'gender_constraint': None,
                     'character_requirements': requirements, 'style': style}
         if is_marker_style(project.get('style')):
-            from .portrait_contract import identity_description, subject_gender
-            identity = identity_description(character['description'])
+            from .portrait_contract import identity_description, portrait_description, subject_gender
+            identity = identity_description(portrait_description(character['description']))
             gender = subject_gender(character['description'],character['name'])
             if gender and age and age['maximum'] <= 17:
                 gender = {**gender, 'label': 'girl' if gender['value'] == 'female' else 'boy'}
@@ -1892,7 +1903,11 @@ class Service:
                       'patients, students, companions, anatomical diagrams, posters, second head or extra body. '
                       'No additional people, collage, lettering, captions or logos.')
             from .appearance_design import appearance_design
-            design = appearance_design(character, gender, warm=is_warm_style(project.get('style')))
+            warm = is_warm_style(project.get('style'))
+            order = [row['id'] for row in self.db.all('SELECT id FROM characters WHERE project_id=? ORDER BY rowid', (project['id'],))
+                     ] if warm and getattr(self, 'db', None) else []
+            design = appearance_design(character, gender, warm=warm,
+                                       place=order.index(character['id']) if character.get('id') in order else None)
             prompt += ' ' + design['prompt']
             prompt += ' Retain explicitly described visible illness or physical differences in Identity data, but do not invent visible signs from a diagnosis alone or add clinical scene action.'
             if age: prompt += ' Depict age category: ' + age['label'] + '.'
@@ -1904,9 +1919,10 @@ class Service:
                     'character_requirements': requirements, 'style': project['style'], 'appearance_design': design}
         # GRITTY_IDENTITY_REFERENCE_BEGIN
         if is_gritty_style(project.get('style')) and project.get('mode') != 'objects':
+            from .portrait_contract import portrait_description
             prompt = ('SOLO IDENTITY REFERENCE. Exactly one person, one head, one continuous head-and-shoulders portrait, '
                       'facing camera on a clean plain neutral background. No scene, companions, props, panels or collage. '
-                      'Character name: ' + character.get('name', '') + '. Identity description: ' + character.get('description', '') + '. '
+                      'Character name: ' + character.get('name', '') + '. Identity description: ' + portrait_description(character.get('description', '')) + ' '
                       'For an established named fictional hero, preserve the recognizable screen identity specified by the story '
                       'and description: individual facial structure, eyes, nose, hairline, hairstyle, age, scars and distinctive features. '
                       'Do not randomly redesign a known hero or replace them with a generic attractive face. If this is an original '
@@ -1925,12 +1941,24 @@ class Service:
         # clean identity request, not the complete story context.
         from .real_people import likeness
         real_likeness = likeness(character)
-        prompt = f"Style: {project['style']}. One {subject}: {character['description']}. "
+        from .portrait_contract import portrait_description
+        about = portrait_description(character['description']) if character['entity_type'] == 'human' else character['description'] + '.'
+        from .visual_style import SURVIVAL_HERO, SURVIVAL_PORTRAIT, is_survival_style
+        survival = is_survival_style(project['style'])
+        look = SURVIVAL_PORTRAIT if survival else project['style']
+        game_hero = survival and not real_likeness and character['entity_type'] == 'human' and project['mode'] != 'objects'
+        if game_hero:
+            from .domain import age_constraint
+            # The usual guess of 30-55 would change a known hero whose age the story does not name.
+            age = age_constraint(character['description'])
+            requirements = {**requirements, 'age': age}
+        prompt = f"Style: {look}. One {subject}: {about} "
         if real_likeness:
             # A real person's face is recalled, not designed: the invent-a-face
             # instruction below pulled the model toward a generic new person.
             prompt += real_likeness
         else:
+            if game_hero: prompt += SURVIVAL_HERO.format(name=character['name'])
             prompt += ('Turn every stated trait into one specific, memorable and internally coherent visual identity. '
                        'Clearly resolve face shape, eyes, nose, mouth, hairstyle and texture, build, posture, '
                        'distinguishing features and natural skin detail while staying compatible with the description. ')
@@ -1958,7 +1986,8 @@ class Service:
                            'senior, grandmotherly, heavily wrinkled or white-haired appearance. ')
         visual_traits = '' if real_likeness else differentiate_character_visual_features(character.get('name', ''), character.get('description', ''), gender, age)
         if visual_traits:
-            prompt += f"Distinct visual traits: {visual_traits}. "
+            prompt += (f"Only for an original character, distinct visual traits: {visual_traits.rsplit(', ', 1)[0]}. " if game_hero else
+                       f"Distinct visual traits: {visual_traits}. ")
         prompt += ('SOLO IDENTITY REFERENCE ONLY. Exactly one person, centered head-and-shoulders portrait, '
                    'facing the camera. Clean plain neutral studio background. No other people, crowds, companions, '
                    'bystanders, background faces, reflections, mirrors, silhouettes, body doubles or partial bodies. ')
@@ -1966,7 +1995,7 @@ class Service:
         medium_word = 'image' if is_illustration else 'photograph'
         prompt += (f'One continuous {medium_word} only; never create a collage, contact sheet, split screen, diptych, '
                    'triptych, panel layout or multiple views. ')
-        if not real_likeness:
+        if not real_likeness and not game_hero:
             prompt += ('Create a new original appearance. Completely fictional original character; strictly do not depict any '
                        'celebrity, famous actor, public figure, or celebrity lookalike. ')
         prompt += ('The face occupies 35 to 45 percent of the frame, both eyes '
@@ -1977,7 +2006,10 @@ class Service:
         if project['mode'] == 'objects' and character['entity_type'] == 'human':
             prompt += 'Clothing and styling must match this person’s own documented role and era.'
         else:
-            prompt += 'Simple casual top styling matching the specified visual traits.'
+            prompt += ('Wear exactly the clothing the description states, such as a uniform or a hospital gown. '
+                       + ('Only when it states none: the signature outfit of the known game hero, or for an original character '
+                          'plain clothing of their role, country and time.' if game_hero else
+                          'Only when it states none: a simple casual top matching the specified visual traits.'))
         return {'profile': profile, 'prompt': prompt, 'references': [], 'wardrobe_key': None,
                 'character_description': character['description'], 'age_constraint': age, 'gender_constraint': gender,
                 'character_requirements': requirements,
@@ -2048,8 +2080,12 @@ class Service:
             # An answer that never came must not hold the portrait forever.
             limit = (datetime.now(timezone.utc) - timedelta(minutes=10)).isoformat()
             lost = row['state'] == 'running' and (row['started_at'] or '') < limit
+            if row['state'] == 'running' and not lost:
+                sent = datetime.fromisoformat(row['started_at']) if row['started_at'] else datetime.now(timezone.utc)
+                minutes = max(1, 10 - int((datetime.now(timezone.utc) - sent).total_seconds() // 60))
+                raise DomainError(f'Этот портрет уже отправлен, Flow ещё не ответил. Если ответ не придёт, новый заказ откроется через {minutes} мин.',409)
             if row['state'] != 'queued' and not lost:
-                raise DomainError('Этот портрет уже отправлен или завершён. Повторный запрос не создан.',409)
+                raise DomainError('Этот портрет уже завершён. Повторный запрос не создан.',409)
             snapshot = self._cast_prompt_snapshot(project, character, snapshot.get('prompt_addendum', ''))
             snapshot['portrait_contract_version'] = 'solo-portrait/2'
             snapshot['flow_request_id'] = request_id
@@ -2168,8 +2204,15 @@ class Service:
         if any(cue in description.casefold() for cue in narrative_cues):
             description = (f"A believable, permanently consistent {location['name']} with fixed architectural "
                            "features appropriate to its function.")
+        elif not is_forgotten_cities:
+            # "A shop where the hero stands in a queue" is a scene; the place is what stands before "where".
+            place = re.split(r',?\s+(?:где|куда|откуда|(?:в|на)\s+котор\w+|where|in\s+which)\s', description, maxsplit=1, flags=re.I)[0].strip(' .')
+            if place != description.strip(' .'):
+                description = (f"{place}. A believable, permanently consistent {location['name']} with fixed architectural "
+                               "features appropriate to its function.")
+        from .visual_style import fresh_look
         location_name = location['name'].casefold()
-        style = project['style']
+        style = fresh_look(project['style'])
         # Text-conditioned models treat a long negative list of faces/limbs as
         # concepts to draw. Remove person-oriented style terms before making a
         # deliberately empty location reference.
@@ -2183,6 +2226,11 @@ class Service:
             ('consistent character design', 'coherent environmental design'),
         ):
             style = style.replace(old, new)
+        if project.get('mode') == 'dynamic':
+            # One picture serves every frame of the place, so all its corners must be in it.
+            description += (' All its usual areas are visible together in one wide view: the entrance, the spot where people '
+                            'do their main business and the shelves, furniture or facades around it. Seen from the eye level of a person '
+                            'standing in it, with open ground close to the camera; not from above and not from afar.')
         if is_forgotten_cities:
             # Narrative words such as «заложили» used to match «зал» and turn
             # an archaeological city reference into a furnished living room.
@@ -2421,8 +2469,9 @@ class Service:
         from .mode_policy import allows
         if not allows(project, 'prop'):
             raise DomainError('Выбранный режим не использует этот тип постоянных эталонов.', 409)
+        from .visual_style import fresh_look
         profile = {**(profile or self.profile()), 'width': 768, 'height': 432}
-        style = project['style']
+        style = fresh_look(project['style'])
         if project.get('visual_format')=='science_atlas':
             from .science_atlas import STYLE
             style = project['style'] if project.get('science_profile') == 'documentary' else STYLE
@@ -2633,6 +2682,9 @@ class Service:
                 raise DomainError('Некорректная документальная плашка.')
             data = {'science_atlas': {**atlas, **card, 'card_manual':True}}
         updated = {**scene['data'], **data}
+        if updated.get('frame_cast'):       # a manual edit has the last word
+            rewritten = any(data.get(k, scene['data'].get(k)) != scene['data'].get(k) for k in ('beat', 'composition', 'manual_prompt'))
+            updated['frame_cast'] = {**updated['frame_cast'], 'check': False, **({'show': '', 'when': 'now'} if rewritten else {})}
         characters = self.db.all('SELECT * FROM characters WHERE project_id=?', (project['id'],))
         for character in characters:
             character['wardrobe'] = json.loads(character['wardrobe'])
@@ -2997,14 +3049,15 @@ class Service:
         return verdict
 
     def _panorama_camera_plan(self, project, scenes=None):
-        if project.get('camera_mode') != 'panorama':
+        from .panorama_camera import MODES
+        if project.get('camera_mode') not in MODES:
             return {}
         if scenes is None:
             rows = self.db.all("""SELECT s.id,s.position,s.current_revision,r.data FROM scenes s
                 JOIN scene_revisions r ON r.scene_id=s.id AND r.revision=s.current_revision
                 WHERE s.project_id=? ORDER BY s.position""", (project['id'],))
             scenes = [{**r, 'data': json.loads(r['data'])} for r in rows]
-        signature = fingerprint({'pacing': project.get('camera_pacing'), 'scenes': [
+        signature = fingerprint({'camera': project['camera_mode'], 'pacing': project.get('camera_pacing'), 'scenes': [
             (s['id'], s.get('position'), s.get('current_revision'), s['data']) for s in scenes],
             'cast': [(c.get('id'), c.get('name'), c.get('cast_id'), c.get('entity_type'),
                       c.get('identity_scope')) for c in project.get('characters', [])],
@@ -3065,7 +3118,8 @@ class Service:
         scene = {**scene, 'data': normalize_generation_scene(
             {**project, 'channel_profile': channel_profile or project.get('channel_profile')},
             scene['data'], locations, props)}
-        if project.get('camera_mode') == 'panorama':
+        from .panorama_camera import MODES
+        if project.get('camera_mode') in MODES:
             camera_plan = _camera_plan if _camera_plan is not None else self._panorama_camera_plan(project)
             from .panorama_camera import selection as camera_selection
             camera_data = {**scene['data'], 'panorama_camera': camera_plan.get(scene['id'])}
@@ -3080,8 +3134,13 @@ class Service:
         from .generation_scene import reference_locations
         selected_locations, reference_omissions = reference_locations(project, scene['data'], selected_locations)
         mode = project.get('mode')
-        from .mode_policy import allows, filter_references
+        from .mode_policy import allows, filter_references, optional_places
         if not allows(project, 'location'): selected_locations = []
+        elif optional_places(project):
+            # Beside two portraits the bridge would have to glue a sheet and load it into Flow
+            # for every new company: twice the requests. The words describe the place there.
+            from .place_refs import is_town
+            selected_locations = [l for l in selected_locations if l.get('locked') and not is_town(l)] if len(selected) < 2 else []
         if not allows(project, 'prop'): props = []
         # Do not reject a real human scene only because the analysis omitted the
         # character link.  This occurred after a restart for several story beats.
@@ -3842,7 +3901,10 @@ class Service:
         prev_contract = None
         source_scenes = [] if requested_ids is not None and not requested_ids else detail['scenes']
         automatic_continuity = automatic_continuity and detail.get('visual_format') != 'science_atlas'
-        ordered_scenes = {scene['position']:scene for scene in source_scenes} if automatic_continuity else {}
+        from .scene_continuity import picture_sources
+        from .spots import rooms
+        picture_from = picture_sources(detail['story'], source_scenes) if automatic_continuity else {}
+        room_of = rooms({**detail, 'scenes': source_scenes})
         from .episode_continuity import project_data, reference_key
         from .scene_continuity import ready_episode_anchor, episode_manifest
         episode = _episode or {}
@@ -3975,7 +4037,17 @@ class Service:
                                        'anchor_id': r.get('anchor_id')}
                                       for r in snapshot.get('references', []) if r.get('location_id') in loc_map]
                     scene_props = [p for p in detail.get('props', []) if prop_is_story(p) and any(sp.get('name') == p['name'] and sp.get('visible', True) and sp.get('state') != 'absent' for sp in normalized_scene_data.get('props', []))]
-                    normalized_scene_data = {**normalized_scene_data, 'camera_sequence_index': max(0, s.get('position', 1)-1)}
+                    normalized_scene_data = {**normalized_scene_data, 'camera_sequence_index': max(0, s.get('position', 1)-1),
+                                             **({'room': room_of[s['id']]} if s['id'] in room_of else {})}
+                    from .implied_cast import implied_cast
+                    attached = {r.get('character_id') for r in snapshot.get('references', [])}
+                    if implied := [(c, main) for c, main in implied_cast(detail, detail['scenes'], {**s, 'data': normalized_scene_data})
+                                   if c['id'] not in attached]:
+                        normalized_scene_data['implied_cast'] = [
+                            {'name': c['name'], 'look': c.get('portrait_look'), 'main': main} for c, main in implied]
+                        snapshot = {**snapshot, 'references': [*snapshot.get('references', []), *(
+                            {'asset_id': c['references']['portrait'], 'character_id': c['id'], 'revision': c['revision'],
+                             'role': 'portrait', 'entity_type': c.get('entity_type')} for c, _ in implied)]}
                     flow_prompt = compile_flow_prompt(detail, normalized_scene_data, characters=scene_chars, locations=scene_locs, props=scene_props,
                                                       channel_context=studied_look)
                     from .forgotten_cities.retries import retry_prompt
@@ -3983,7 +4055,7 @@ class Service:
                     if snapshot.get('source_contract'):
                         from .source_contract import render_contract
                         flow_prompt += '\nFINAL RENDER CONTRACT (scene constraints; never image lettering):\n' + dump(render_contract(snapshot['source_contract']))
-                from .flow_prompt_budget import pack, units, BASE_BUDGET
+                from .flow_prompt_budget import pack, units, BASE_BUDGET, READY_BUDGET
                 from .scene_continuity import instruction as continuity_instruction
                 if not wire and flow_prompt and (instruction := continuity_instruction(normalized_scene_data)):
                     flow_prompt = instruction+'\n'+flow_prompt
@@ -3991,9 +4063,9 @@ class Service:
                 dependency = None
                 if automatic_continuity and not facts:
                     from .scene_continuity import automatic_manifest
-                    flow_prompt, dependency = automatic_manifest(detail['story'],
-                        ordered_scenes.get(s['position']-1), source_scene, flow_prompt)
-                if not wire and flow_prompt and not (dependency and dependency.get('over_budget')):
+                    flow_prompt, dependency = automatic_manifest(picture_from.get(s['id']), flow_prompt,
+                        attached=len(snapshot.get('references') or []))
+                if not wire and flow_prompt:
                     from .generation_scene import draft_flow_context
                     draft_context = draft_flow_context(detail['story'], normalized_scene_data)
                     if draft_context:
@@ -4049,10 +4121,7 @@ class Service:
                 flow_error = contract['errors'][0]['message'] if contract['errors'] else None
                 if missing_references:
                     flow_error = reference_preparation_error
-                if dependency and dependency.get('over_budget'):
-                    ready_for_flow=False
-                    flow_error='Условия кадра и связь с предыдущим кадром превышают лимит Flow.'
-                if units(flow_prompt)>BASE_BUDGET:
+                if units(flow_prompt)>READY_BUDGET:
                     ready_for_flow=False
                     flow_error='Условия кадра не помещаются в предел Flow после упаковки без обрезки. Разделите кадр; факты и ограничения сохранены.'
                 if wire and wire.get('error'):
@@ -4176,10 +4245,13 @@ class Service:
                 'variants_count': variants_count,
             })
         locations = []
+        from .mode_policy import optional_places
+        from .place_refs import wanted
+        wanted_places = wanted(detail)
         for l in detail.get('locations', []):
             from .mode_policy import allows
             if not allows(detail, 'location'): continue
-            requested = any(g.get('location_id') == l['id'] and g.get('state') == 'queued' and not g.get('cancel_requested') for g in detail.get('generations', []))
+            requested = l['id'] in wanted_places or any(g.get('location_id') == l['id'] and g.get('state') == 'queued' and not g.get('cancel_requested') for g in detail.get('generations', []))
             if not requested and (not l.get('locked') or not l.get('references', {}).get('environment')):
                 continue
             variants_count = len([
@@ -4191,6 +4263,7 @@ class Service:
                 'name': l['name'],
                 'prompt': self.location_snapshot(detail, l)['prompt'],
                 'locked': bool(l.get('locked')),
+                'optional': optional_places(detail),
                 'environment': l.get('references', {}).get('environment'),
                 'environment_url': f"/api/assets/{l.get('references', {}).get('environment')}" if l.get('references', {}).get('environment') else None,
                 'variants_count': variants_count,
@@ -4384,6 +4457,8 @@ class Service:
             raise DomainError('Сцена изменилась во время генерации слоёв.', 409)
         project_id = scene['project_id']
         processed_data = self._process_image_bytes(image_bytes, (1024, 576))
+        if self.project(project_id).get('visual_format') != 'science_atlas':
+            processed_data = without_margin(processed_data)
         new_sha256 = hashlib.sha256(processed_data).hexdigest()
 
         # Reject duplicate images across different scenes in this project
@@ -5181,6 +5256,10 @@ class Service:
         report = []
         people = [c for c in enrich(rows, bible)
                   if real_name(c) and not c.get('locked') and not self._real_photo_checked(bible, c)]
+        if people:  # whoever is only talked about is never drawn and needs no photo
+            usage = self.detail(project_id).get('character_usage') or {}
+            if any(u['scene_ids'] for u in usage.values()):
+                people = [c for c in people if (usage.get(c['id']) or {}).get('scene_ids')]
         progress = _REAL_PHOTO_PROGRESS[project_id] = {'running': True, 'done': 0, 'total': len(people), 'name': ''}
         try:
             return self._auto_real_photo_rows(project_id, people, years, pause, progress, report)
@@ -5255,13 +5334,15 @@ class Service:
         """
         if not self.settings().get('real_people_enabled', True):
             raise DomainError('Реальные люди выключены в настройках.', 409)
-        from .real_people import download_photo, looks_like_photo
+        from .real_people import download_photo, has_face, looks_like_photo
         label = str(label or '').strip()[:160]
         if not label:
             raise DomainError('Не указано имя человека.', 400)
         image = download_photo(file_name)
         if require_photo and not looks_like_photo(image):
             raise DomainError('Это не портретное фото (плакат или рисунок).', 422)
+        if require_photo and has_face(image, self.root) is False:
+            raise DomainError('На этом фото не видно лица.', 422)
         character = self.character(character_id)
         project = self.project(character['project_id'])
         key = str(character.get('cast_id') or character['id'])

@@ -90,7 +90,7 @@ def verified(story, value):
 
 def eligible(data):
     return ((data.get('storyboard_frame') or {}).get('interpretation_status') == 'source_bound_draft'
-            and not any(data.get(key) for key in ('visual_content', 'prompt_import', 'forgotten_cities_prompt_contract')))
+            and not any(data.get(key) for key in ('visual_content', 'prompt_import', 'frame_cast', 'forgotten_cities_prompt_contract')))
 
 
 def _object_noun(word):

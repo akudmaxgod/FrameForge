@@ -510,14 +510,14 @@ const CAMERA_MODES = [
     icon: 'cinema',
     name: 'Кино',
     hasNewBadge: false,
-    description: 'Стандартный кино-цикл. Полный микс ракурсов по жанру — общие планы, крупные, средние, через плечо. Профессиональная кинематография.',
+    description: 'Стандартный кино-цикл. Полный микс планов по событию кадра — общие, крупные, средние, через плечо. Соседние кадры не повторяют план.',
   },
   {
     id: 'portrait',
     icon: 'portrait',
     name: 'Портрет',
     hasNewBadge: false,
-    description: 'Фокус на лицах и эмоциях. Средние крупные планы и кадры через плечо доминируют. Для диалогов, персонажных историй, драм.',
+    description: 'Фокус на лицах и эмоциях. Средние крупные планы и кадры через плечо доминируют. Для диалогов, персонажных историй, драм. Образцы мест не нужны.',
   },
   {
     id: 'panorama',
@@ -531,7 +531,7 @@ const CAMERA_MODES = [
     icon: 'bolt',
     name: 'Динамика',
     hasNewBadge: false,
-    description: 'Энергия и быстрая смена. Все 7 типов кадров с драматичными ракурсами — голландский угол как акцент, нижний ракурс для мощи, нарастание к сверхкрупному. Экшн, клипы.',
+    description: 'Энергия и быстрая смена. Все 7 типов кадров с драматичными ракурсами — голландский угол как акцент, нижний ракурс для мощи, нарастание к сверхкрупному. Экшн, клипы. Образцы мест не нужны.',
   }
 ];
 
@@ -1197,9 +1197,9 @@ function renderControls(){controls.replaceChildren();const locked=Boolean(projec
     controls.append(reviewBox);
   }
   const catalogue=catalogControls({project,api,button,refresh,enabled:currentSettings?.source_contract_enabled});if(catalogue)controls.append(catalogue);
-  const titleBox=el('section',undefined,'control-section');titleBox.append(sectionLabel('Название проекта'));const titleInput=el('input',undefined,'project-title-input');titleInput.type='text';titleInput.maxLength=100;titleInput.placeholder='По умолчанию — первая строка';titleInput.value=locked?(project.title||''):draftTitle;titleInput.readOnly=locked;titleInput.dataset.testid='project-title-input';titleInput.addEventListener('input',()=>{draftTitle=titleInput.value;});titleBox.append(titleInput);controls.append(titleBox);const storyBox=el('section',undefined,'control-section');storyBox.append(sectionLabel('Сценарий'));const textarea=el('textarea',undefined,'story-input');textarea.placeholder='Вставьте историю или сценарий…';textarea.maxLength=160000;textarea.value=locked?project.story:draftStory;textarea.readOnly=locked;textarea.dataset.testid='story-input';const counter=el('span',`${textarea.value.length.toLocaleString('ru-RU')} / 160 000`,'counter');if(!locked){const scriptFile=el('input');scriptFile.type='file';scriptFile.accept='.txt';scriptFile.setAttribute('aria-label','Загрузить сценарий TXT');scriptFile.onchange=async()=>{const file=scriptFile.files?.[0];if(!file)return;const text=await file.text();if(text.length>160000){showNotice('Сценарий должен быть не больше 160 000 символов.',true);return;}textarea.value=text;textarea.dispatchEvent(new Event('input'));};storyBox.append(scriptFile);}storyBox.append(textarea,counter);if(!locked&&setAside){const swap=button('↩ Вернуть мой прежний текст',swapDraft,'small-button story-import-button','return-draft');swap.title=setAside.story.slice(0,200);storyBox.append(swap);}if(!locked){const importButton=button('↑ Загрузить промпты',startPromptImport,'small-button','import-prompts');importButton.title='Создать проект из готовых промптов TXT или JSON';importButton.classList.add('story-import-button');storyBox.append(importButton);}controls.prepend(titleBox,storyBox,styleBox);
+  const titleBox=el('section',undefined,'control-section');titleBox.append(sectionLabel('Название проекта'));const titleInput=el('input',undefined,'project-title-input');titleInput.type='text';titleInput.maxLength=100;titleInput.placeholder='По умолчанию — первая строка';titleInput.value=locked?(project.title||''):draftTitle;titleInput.readOnly=locked;titleInput.dataset.testid='project-title-input';titleInput.addEventListener('input',()=>{draftTitle=titleInput.value;});titleBox.append(titleInput);controls.append(titleBox);const storyBox=el('section',undefined,'control-section');storyBox.append(sectionLabel('Сценарий'));const textarea=el('textarea',undefined,'story-input');textarea.placeholder='Вставьте историю или сценарий…';textarea.maxLength=120000;textarea.value=locked?project.story:draftStory;textarea.readOnly=locked;textarea.dataset.testid='story-input';const counter=el('span',`${textarea.value.length.toLocaleString('ru-RU')} / 120 000`,'counter');if(!locked){const scriptFile=el('input');scriptFile.type='file';scriptFile.accept='.txt';scriptFile.setAttribute('aria-label','Загрузить сценарий TXT');scriptFile.onchange=async()=>{const file=scriptFile.files?.[0];if(!file)return;const text=await file.text();if(text.length>120000){showNotice('Сценарий должен быть не больше 120 000 символов.',true);return;}textarea.value=text;textarea.dispatchEvent(new Event('input'));};storyBox.append(scriptFile);}storyBox.append(textarea,counter);if(!locked&&setAside){const swap=button('↩ Вернуть мой прежний текст',swapDraft,'small-button story-import-button','return-draft');swap.title=setAside.story.slice(0,200);storyBox.append(swap);}if(!locked){const importButton=button('↑ Загрузить промпты',startPromptImport,'small-button','import-prompts');importButton.title='Создать проект из готовых промптов TXT или JSON';importButton.classList.add('story-import-button');storyBox.append(importButton);}controls.prepend(titleBox,storyBox,styleBox);
   const previousAnalysis=locked?[...project.generations].reverse().find(g=>g.purpose==='analysis'):null;
-  const shownTarget=locked?(project.scenes.length||clampSceneCount(previousAnalysis?.snapshot?.target??draftTarget)):draftTarget;const countBox=el('section',undefined,'control-section');countBox.append(sectionLabel('Количество кадров'));const rangeWrap=el('div',undefined,'range-wrap'),head=el('div',undefined,'range-head'),numInput=el('input');numInput.type='number';numInput.min='1';numInput.max=String(MAX_SCENES);numInput.value=String(shownTarget);numInput.disabled=locked;numInput.setAttribute('aria-label','Количество кадров');numInput.dataset.testid='scene-count-number';head.append(el('span','Кадры (до '+MAX_SCENES+')'),numInput);const range=el('input');range.type='range';range.min='1';range.max=String(MAX_SCENES);range.value=String(shownTarget);range.disabled=locked;range.dataset.testid='scene-count';range.setAttribute('aria-label','Количество кадров, ползунок');const auto=button('Авто',()=>{draftTargetAuto=true;draftTarget=draftSceneCount(draftStory);range.value=String(draftTarget);numInput.value=String(draftTarget);updateFrameInfo();},'small-button','auto-scene-count');auto.disabled=locked;const recommendation=el('small',undefined,'muted'),metrics=el('div',undefined,'timing-copy');const updateFrameInfo=()=>{const story=locked?project.story:textarea.value;const timing=storyboardTiming(story,locked?shownTarget:draftTarget);counter.textContent=`${textarea.value.length.toLocaleString('ru-RU')} / 160 000`;recommendation.textContent=timing.sentences?`Предварительная оценка по тексту: ${locked?recommendedSceneCount(story):draftSceneCount(story)} кадров. Количество можно изменить перед разбором.`:'Раскадровка появится после добавления сценария.';metrics.textContent=`Длительность чтения: ${timing.duration.toFixed(1)} сек · Предложений/кадр ~${(timing.sentences/(locked?shownTarget:draftTarget)).toFixed(1)} · Секунд/кадр ~${(timing.duration/(locked?shownTarget:draftTarget)).toFixed(2)}. В тексте: ${timing.sentences} предложений · ${timing.words.toLocaleString('ru-RU')} слов.`;if(locked&&project.scenes.length){recommendation.textContent=`Разбор по тексту: ${project.scenes.length} кадров.`;metrics.textContent='Основа каждого кадра — его фрагмент сценария и подтверждённый контекст.';}if(locked&&project.analysis_metadata?.prompt_import){const imported=project.analysis_metadata.prompt_import;recommendation.textContent=`Кадры из TXT: ${project.scenes.length}.`;metrics.textContent=`План: ${imported.seconds_per_scene} сек/кадр · ${formatImportTime(imported.duration_seconds)}. Синхронизация с озвучкой — на монтаже.`;}numInput.value=String(locked?shownTarget:draftTarget);};textarea.addEventListener('input',()=>{draftStory=textarea.value;if(draftTargetAuto){draftTarget=draftSceneCount(draftStory);range.value=String(draftTarget);numInput.value=String(draftTarget);}updateFrameInfo();});range.addEventListener('input',()=>{draftTargetAuto=false;draftTarget=clampSceneCount(range.value);numInput.value=String(draftTarget);updateFrameInfo();});numInput.addEventListener('input',()=>{draftTargetAuto=false;const val=clampSceneCount(numInput.value);draftTarget=val;range.value=String(val);updateFrameInfo();});numInput.addEventListener('change',()=>{numInput.value=String(draftTarget);});rangeWrap.append(head,range,auto,recommendation,metrics);countBox.append(rangeWrap);controls.append(countBox);updateFrameInfo();
+  const shownTarget=locked?(project.scenes.length||clampSceneCount(previousAnalysis?.snapshot?.target??draftTarget)):draftTarget;const countBox=el('section',undefined,'control-section');countBox.append(sectionLabel('Количество кадров'));const rangeWrap=el('div',undefined,'range-wrap'),head=el('div',undefined,'range-head'),numInput=el('input');numInput.type='number';numInput.min='1';numInput.max=String(MAX_SCENES);numInput.value=String(shownTarget);numInput.disabled=locked;numInput.setAttribute('aria-label','Количество кадров');numInput.dataset.testid='scene-count-number';head.append(el('span','Кадры (до '+MAX_SCENES+')'),numInput);const range=el('input');range.type='range';range.min='1';range.max=String(MAX_SCENES);range.value=String(shownTarget);range.disabled=locked;range.dataset.testid='scene-count';range.setAttribute('aria-label','Количество кадров, ползунок');const auto=button('Авто',()=>{draftTargetAuto=true;draftTarget=draftSceneCount(draftStory);range.value=String(draftTarget);numInput.value=String(draftTarget);updateFrameInfo();},'small-button','auto-scene-count');auto.disabled=locked;const recommendation=el('small',undefined,'muted'),metrics=el('div',undefined,'timing-copy');const updateFrameInfo=()=>{const story=locked?project.story:textarea.value;const timing=storyboardTiming(story,locked?shownTarget:draftTarget);counter.textContent=`${textarea.value.length.toLocaleString('ru-RU')} / 120 000`;recommendation.textContent=timing.sentences?`Предварительная оценка по тексту: ${locked?recommendedSceneCount(story):draftSceneCount(story)} кадров. Количество можно изменить перед разбором.`:'Раскадровка появится после добавления сценария.';metrics.textContent=`Длительность чтения: ${timing.duration.toFixed(1)} сек · Предложений/кадр ~${(timing.sentences/(locked?shownTarget:draftTarget)).toFixed(1)} · Секунд/кадр ~${(timing.duration/(locked?shownTarget:draftTarget)).toFixed(2)}. В тексте: ${timing.sentences} предложений · ${timing.words.toLocaleString('ru-RU')} слов.`;if(locked&&project.scenes.length){recommendation.textContent=`Разбор по тексту: ${project.scenes.length} кадров.`;metrics.textContent='Основа каждого кадра — его фрагмент сценария и подтверждённый контекст.';}if(locked&&project.analysis_metadata?.prompt_import){const imported=project.analysis_metadata.prompt_import;recommendation.textContent=`Кадры из TXT: ${project.scenes.length}.`;metrics.textContent=`План: ${imported.seconds_per_scene} сек/кадр · ${formatImportTime(imported.duration_seconds)}. Синхронизация с озвучкой — на монтаже.`;}numInput.value=String(locked?shownTarget:draftTarget);};textarea.addEventListener('input',()=>{draftStory=textarea.value;if(draftTargetAuto){draftTarget=draftSceneCount(draftStory);range.value=String(draftTarget);numInput.value=String(draftTarget);}updateFrameInfo();});range.addEventListener('input',()=>{draftTargetAuto=false;draftTarget=clampSceneCount(range.value);numInput.value=String(draftTarget);updateFrameInfo();});numInput.addEventListener('input',()=>{draftTargetAuto=false;const val=clampSceneCount(numInput.value);draftTarget=val;range.value=String(val);updateFrameInfo();});numInput.addEventListener('change',()=>{numInput.value=String(draftTarget);});rangeWrap.append(head,range,auto,recommendation,metrics);countBox.append(rangeWrap);controls.append(countBox);updateFrameInfo();
   if(!locked){
     controls.append(button(`Сгенерировать (${textBackendLabel})`,handleGenerateClick,'primary','generate-project'));
   }
@@ -1399,7 +1399,7 @@ function renderAnalysisCertificate(){
       el('span',`${scenesCount} сцен · ${tokensIn} входных токенов · ${tokensOut} выходных${cost ? ' · ' + cost : ''}`,'muted')
     );
     if(cacheHit) box.append(el('span',`⚡ ${cacheHit}`,'muted'));
-    if(warnings.length) box.append(el('span',`⚠️ Заметок: ${warnings.length}`,'warning-text'));
+    if(warnings.length){const notes=el('details');notes.append(el('summary',`⚠️ Заметок: ${warnings.length}`,'warning-text'));for(const note of warnings)notes.append(el('p',note,'muted'));box.append(notes);}
     main.append(box);
     return;
   }
@@ -1773,7 +1773,7 @@ function editCharacter(subject){
 }
 
 function renderLocations(){
-  if(['dynamic','illustration'].includes(project.mode))return;
+  if(project.mode==='illustration')return;
  const unused=new Set((project.analysis_metadata?.voice_editorial?.unused_locations||[]).map(item=>item.id));
  const locations=(project.locations||[]).filter(item=>!unused.has(item.id));if(!locations.length)return;
  const box=workspace('Локации','⌖');box.id='location-editor';
@@ -2130,6 +2130,17 @@ function sceneBatchBlockReason({allowMissingReferences=false}={}){
 
 let sceneBatchStarting=false;
 
+// Mirrors imagegen/place_refs.py: the bridge draws these places before the frames.
+function placesToDraw(){
+  if(project.mode!=='dynamic'||['portrait','dynamic'].includes(project.camera_mode))return [];
+  const names=new Map((project.locations||[]).map(l=>[l.name,l])),ids=new Map((project.locations||[]).map(l=>[l.id,l])),rows=new Map();
+  for(const scene of project.scenes||[]){
+    const place=names.get(scene.data?.location_ref)||ids.get(scene.data?.location_id);if(!place)continue;
+    const row=rows.get(place)||{total:0,waiting:false};row.total++;row.waiting=row.waiting||!scene.active_generation_id;rows.set(place,row);
+  }
+  return [...rows].filter(([,row])=>row.total>=3).sort((a,b)=>b[1].total-a[1].total).slice(0,12)
+    .filter(([place,row])=>row.waiting&&!place.locked).map(([place])=>place);
+}
 function flowPortraitPlan(){
   const missing=[],ready=[];
   if(project.mode==='objects'||project.channel_profile?.profile_type==='forgotten_cities')return {missing,ready};
@@ -2322,7 +2333,7 @@ async function startAllScenes(){
         }
       }
       const command=await api('/bridge/v1/command',{action:'start',project_id:pid,images_only:true,batch_stage:stage,...(foregroundPairs?{foreground_pairs:true}:{})});
-      showNotice(stage==='portraits'?'Flow: запускаю недостающие портреты…':'Flow: запускаю сцены…');
+      showNotice(stage==='portraits'?'Flow: запускаю недостающие портреты…':placesToDraw().length?'Flow: сначала рисую места, затем сцены…':'Flow: запускаю сцены…');
       const status=await waitForFlowSceneCommand(pid,command.command_id);
       if(status.running||status.active_image_requests>0)
         showNotice(stage==='portraits'
@@ -2384,6 +2395,8 @@ function renderBatchActionBar(){
   } else {
     sub.textContent = `Вся история: ${count} сцен (100% сюжета) · Готово ${completed} из ${count}`;
   }
+  const places=isFlow&&!preparation?placesToDraw():[];
+  if(places.length)sub.textContent+=` Перед кадрами мост сам нарисует места: ${places.map(place=>place.name).join(', ')}.`;
   left.append(sub);
 
   const right = el('div', undefined, 'batch-action-buttons');
@@ -2797,6 +2810,7 @@ function sceneWarningDetails(scene,display,locations,requiresApproval){
   const review=[snapshot?.identity_review,snapshot?.composition_review]
     .filter(item=>item?.status==='needs_review'||item?.status==='unverified')
     .map(item=>item.reason||'Просмотрите изображение перед утверждением.');
+  if(data.frame_cast?.check)review.push('Проверьте, кто виден в кадре: разбор и текст расходятся.');
   if(requiresApproval&&(snapshot?.source_fidelity_review?.status==='unverified'||
      snapshot?.quality_review?.status==='unverified')){
     review.push('Просмотрите изображение перед ручным утверждением.');
@@ -4128,6 +4142,9 @@ async function settings(){
   castSection.append(el('h3','Люди в кадрах','settings-subtitle'));
   const realPeople=el('input');realPeople.type='checkbox';realPeople.checked=config.real_people_enabled!==false;realPeople.dataset.testid='real-people-enabled';
   const realPeopleLabel=el('label',undefined,'ff-check');realPeopleLabel.append(realPeople,el('span','Рисовать реальных людей с их настоящими лицами'));
+  const frameCast=el('input');frameCast.type='checkbox';frameCast.checked=config.analysis_frame_cast!==false;frameCast.dataset.testid='analysis-frame-cast';
+  const frameCastLabel=el('label',undefined,'ff-check');frameCastLabel.append(frameCast,el('span','Определять людей в каждом кадре через DeepSeek'));
+  castSection.append(frameCastLabel,el('p','Включено: при разборе DeepSeek отдельно отмечает, где в истории меняются люди и место, а Мираж ведёт их от кадра к кадру и перепроверяет спорные места. Если с этим шагом разбор стоил бы больше 4 центов, шаг сокращается: кадры, на которые денег не хватило, определяются по словам текста. Выключено: это определяется бесплатно по словам текста, с ошибками.','muted'));
   castSection.append(realPeopleLabel,el('p','Включено: исторические личности из сценария (писатели, политики, учёные) получают свою настоящую внешность, фото можно взять из Википедии. Выключено: все персонажи — вымышленные лица, без сходства с известными людьми.','muted'));
   body.append(castSection);
   reviewSection.append(queueLabel,contractLabel,el('p','Очередь использует подтверждённые бесплатные квоты. Точные цитаты и задание сцены работают отдельно. Автоматическая оценка изображений, эталонов и конечных промптов отменена. Для анимации используется выбранное готовое изображение; отдельное утверждение не требуется.','muted'));
@@ -4224,6 +4241,7 @@ async function settings(){
       google_queue_enabled:queueEnabled.checked,
       source_contract_enabled:contractEnabled.checked,
       real_people_enabled:realPeople.checked,
+      analysis_frame_cast:frameCast.checked,
       flow_image_model: flowModelSelect.value
     };
     for(const[key,item]of Object.entries(fields)){

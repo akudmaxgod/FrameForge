@@ -234,6 +234,16 @@ test('a recent portrait request is kept while the others are made',async()=>{
  assert.deepEqual(freed(flow),[]);assert.deepEqual(made(flow),['b','c']);
  assert.equal(flow.state().referenceTasks['characters:g-lost:1'].job.requestId,'old');
 });
+// Mirage names the order only while it is queued: after sending, casting_generation_id is null.
+for(const [name,ago,orders,releases] of [['recent',60*1000,['b'],[]],['lost',11*60*1000,['b','lost'],['t']]]){
+ test(`a sent portrait without its order number is still recognised: ${name}`,async()=>{
+  const task={job:{requestId:'t',kind:'characters',id:'lost',casting_generation_id:'g-lost',scene_revision:1,submissionPhase:'sent',sentAt:Date.now()-ago},result:null,error:null};
+  const flow=await run({'ff-flow-v1-state:p:flow':{projectId:'p',flowProject:'flow',bridgeStateVersion:2,refs:{},done:[],job:null,result:null,referenceTasks:{'characters:g-lost:1':task}}},
+   {characters:[cast('lost',null),cast('b','g-b')]});
+  await flow.until(()=>flow.uploads().length===orders.length,'the portraits');await new Promise(done=>setTimeout(done,100));
+  assert.deepEqual(made(flow),orders);assert.deepEqual(freed(flow),releases);
+ });
+}
 test('a lost portrait left in its own task is ordered anew by the ordinary start',async()=>{
  const task={job:{requestId:'t',kind:'characters',id:'lost',casting_generation_id:'g-lost',scene_revision:1,submissionPhase:'sent',sentAt:Date.now()-11*60*1000},result:null,error:null};
  const states=saved('prepared',null,{referenceTasks:{'characters:g-lost:1':task}});
@@ -250,11 +260,19 @@ for(const [name,begin] of [['portrait button',flow=>flow.command({id:'x',action:
   const flow=lab({manifest:{characters:people.map(id=>cast(id,'g-'+id)),scenes:[]},answer:(m,send,succeed)=>m.id==='bad'?noFile(m,send):succeed()});
   flow.send({type:'ready'});await begin(flow);
   await flow.until(()=>/Портреты не получены: bad/.test(flow.text()),'the summary');
-  assert.equal(flow.uploads().length,4);assert.equal(freed(flow).length,1);
-  assert.deepEqual(made(flow),['b','bad','c','d','e']);
+  await flow.until(()=>flow.uploads().length===4,'the other portraits');assert.equal(freed(flow).length,2);
+  assert.deepEqual(made(flow),['b','bad','bad','c','d','e']); // one more order, never a third
   assert.ok(!flow.state().job&&!flow.state().referenceTasks['characters:g-bad:1'].job);
  });
 }
+test('a portrait that lost its file once is ordered again by itself',async()=>{
+ let lost=false;
+ const flow=lab({manifest:{characters:['bad','b','c'].map(id=>cast(id,'g-'+id)),scenes:[]},
+  answer:(m,send,succeed)=>m.id==='bad'&&!lost?(lost=true,noFile(m,send)):succeed()});
+ flow.send({type:'ready'});await flow.command({id:'x',action:'start',project_id:'p',scene_ids:null,batch_stage:'portraits',images_only:true});
+ await flow.until(()=>flow.uploads().length===3,'all portraits');
+ assert.deepEqual(made(flow),['b','bad','bad','c']);assert.ok(!/не получены/.test(flow.text()));
+});
 test('several portraits without a file in a row stop new orders',async()=>{
  const people=['a','b','c','d','e','f','g'];
  const flow=lab({manifest:{characters:people.map(id=>cast(id,'g-'+id))},answer:noFile});
@@ -281,4 +299,52 @@ test('a lost connection still stops the transfer and keeps the pictures',async()
  const b=lab().bridge,task={job:{requestId:'r',kind:'scenes',id:'a',position:1,scene_revision:1},result:{base64:PNG,mediaId:'m',mimeType:'image/png'},error:null};
  await assert.rejects(b.recoverSceneTasks({state:{sceneTasks:{'a:1':task}},save(){},tell(){},api:async()=>({}),uploadSavedFn:async()=>{throw Error('NETWORK_ERROR');}}),/NETWORK/);
  assert.ok(task.result);
+});
+
+test('frames wait until the finished portraits are confirmed',async()=>{
+ const frame={scene_id:'s',position:1,prompt:'S',flow_prompt:'S',revision:1,current_revision:1,references:[],ready_for_flow:true};
+ const people=[{...cast('hero',null),casting_generation_id:null,name:'Герой',portrait_confirmed:false,variants_count:1,locked:false}];
+ const flow=lab({manifest:{characters:people,scenes:[frame]},states:{'ff-flow-v1-state:p:flow':{projectId:'p',flowProject:'flow',bridgeStateVersion:2,refs:{},done:['characters:hero'],job:null,result:null}}});
+ flow.send({type:'ready'});flow.start();
+ await flow.until(()=>/закрепите их в Мираже: Герой/.test(flow.text()),'the request to confirm');
+ assert.equal(flow.sent.filter(m=>m.kind==='scenes').length,0);
+ people[0].portrait_confirmed=true;people[0].locked=true;
+ flow.start();
+ await flow.until(()=>flow.uploads().length===1,'the frame');
+ assert.equal(flow.sent.filter(m=>m.kind==='scenes').length,1);
+});
+
+test('the bridge adds only missing frame rules and never exceeds the limit of Flow',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const source=readFileSync(new URL('../imagegen/static/frameforge-flow-v1.user.js',import.meta.url),'utf8').replace(/\r\n/g,'\n');
+ const start=source.indexOf('  const FRAME_RULES=['),end=source.indexOf('  const COMPOSITE_REFERENCE_GUIDANCE=');
+ const withFrameRules=new Function(source.slice(start,end)+'return withFrameRules;')();
+ const short=' Lettering only on a named object. No captions, balloons or sound symbols. One continuous full-bleed 16:9 view.';
+ const packed='x'.repeat(3588-short.length)+short;
+ assert.equal(withFrameRules(packed),packed);                       // the short wording of Mirage is understood
+ const plain=withFrameRules('A quiet room.');
+ assert.match(plain,/In-world text is allowed/);assert.match(plain,/sound waves/);assert.match(plain,/Full-bleed 16:9/);
+ assert.equal(withFrameRules(plain),plain);
+ assert.ok(withFrameRules('x'.repeat(3900)).length<=4000);
+});
+
+test('the portrait step also draws the places, and a failed place does not spoil it',async()=>{
+ const place=(id,optional)=>({id,name:id,prompt:id,locked:false,optional});
+ for(const broken of [false,true]){
+  const flow=lab({manifest:{characters:[cast('b','g-b')],locations:[place('shop',true),place('manual',false)]},
+   answer:(m,send,succeed)=>broken&&m.id==='shop'?noFile(m,send):succeed()});
+  flow.send({type:'ready'});
+  await flow.command({id:'x',action:'start',project_id:'p',scene_ids:null,batch_stage:'portraits',images_only:true});
+  await flow.until(()=>flow.uploads().length===(broken?1:2),'the pictures');await new Promise(done=>setTimeout(done,100));
+  assert.deepEqual(flow.sent.map(m=>m.id),['b','shop']);
+ }
+});
+test('the studio names the places the bridge will draw',()=>{
+ const scene=(id,done)=>({data:{location_ref:id},active_generation_id:done?'g':null});
+ const project={mode:'dynamic',locations:[{id:'1',name:'Дом'},{id:'2',name:'Магазин'},{id:'3',name:'Улица'},{id:'4',name:'Двор',locked:true}],
+  scenes:[...Array(3).fill(scene('Дом')),...Array(4).fill(scene('Магазин')),scene('Улица'),...Array(3).fill(scene('Двор'))]};
+ const context=vm.createContext({project});
+ vm.runInContext(ui.slice(ui.indexOf('function placesToDraw('),ui.indexOf('function flowPortraitPlan(')),context);
+ assert.deepEqual(Array.from(context.placesToDraw(),p=>p.name),['Магазин','Дом']);
+ project.mode='characters';assert.equal(context.placesToDraw().length,0);
 });

@@ -15,6 +15,52 @@ def identity_description(description):
             kept.append(clause)
     return '. '.join(kept) or 'One original fictional person'
 
+# Words that make a fragment part of the look, whatever verb it starts with.
+_LOOKS = re.compile(_VISUAL.pattern + r'|прич[её]ск|рост|телослож|лиц[оа]|кож[аеиу]|улыб|взгляд|морщин|щетин|родинк|веснуш|татуир|сед|рыж|стро[йе]н|сутул|'
+                    r'кос[аыу]\b|нос\b|форм[аеуы]\b|мундир|куртк|свитер|шинел|шл[ея]м|шляп|кепк|шапк|платк|сапог|фартук|одет|нос(?:ящ|ивш)|'
+                    r'слеп|глух|нем(?:ой|ая)|горб|инвалид|выгляд|моложав|кост(?:ыл|ля)|протез|face|skin|build|tall|short|wear|uniform|jacket|hat|beard|blind', re.I)
+_RELATIVE = re.compile(r'(?:\w+\s+){0,3}(?:котор\w+|чь[яейию]\w*|who|whom|whose|which|accused|convicted|arrested|suspected)\b', re.I)
+
+# "Надевает её платья", "переодевается стражником": what the plot dresses him in for a while is not his own look.
+_DISGUISE = re.compile(r"(?<!\w)(?:(?:наде|нос|одева|наряжа|примеря)\w*\s+(?:\w+\s+)?(?:е[её]|его|их|чуж\w+)\s+\w+|(?:переоде|маскиру|притворя|выда[её]т\s+себя)\w*|"
+                       r"(?:wears?|puts?\s+on)\s+(?:someone\s+else's|another\s+\w+'s|(?:his|her)\s+\w+'s)|disguis\w+|pretends?)", re.I)
+
+def _is_deed(fragment):
+    if _RELATIVE.match(fragment):
+        return True
+    morph = _morph()
+    if morph is None:
+        return False
+    # «Бывший министр» is still who the person is.
+    for index, word in enumerate(re.findall(r'(?!бывш)\b[А-ЯЁа-яё-]+', fragment, re.I)):
+        parses = [p.tag.POS for p in morph.parse(word)]
+        if parses[0] in ('PRTF', 'PRTS', 'VERB', 'GRND') or index == 0 and 'PRTF' in parses:
+            return True
+    return False
+
+def portrait_description(description):
+    """Who the person is and how they look, without what they did in the story.
+
+    A deed cannot be drawn in a solo portrait, and Flow refuses the whole
+    picture over a crime that is only mentioned in it.
+    """
+    sentences = []
+    for sentence in re.split(r'(?<=[.!?;])\s+', str(description or '').strip()):
+        kept, deed = [], False
+        for fragment in re.split(r',\s+', sentence):
+            if _DISGUISE.search(fragment):
+                deed = True
+            elif _LOOKS.search(fragment):
+                deed = False
+            elif (kept or sentences) and _is_deed(fragment):
+                deed = True
+            if not deed:
+                kept.append(fragment)
+        if kept:
+            text = ', '.join(kept)
+            sentences.append(text if text[-1] in '.!?;' else text + '.')
+    return ' '.join(sentences).rstrip('; ')
+
 @lru_cache(maxsize=1)
 def _morph():
     try:

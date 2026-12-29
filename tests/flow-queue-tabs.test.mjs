@@ -11,7 +11,7 @@ const ORIGIN = 'https://app.scf.usercontent.goog';
 // A Flow tab with the real bridge script; the server side is imitated the way
 // flow_queue.project_for_tab answers it.
 function openTab(path, values, { opened, scenes = 0, flowReply = () => null, imageMs = 1 } = {}) {
-    const nodes = [], events = {}, ticks = [], tab = { asked: [], beats: [], uploads: [], sent: 0, command: null };
+    const nodes = [], events = {}, ticks = [], tab = { nodes, asked: [], beats: [], uploads: [], sent: 0, command: null };
     const answer = (method, url, data, headers) => {
         const route = url.split('?')[0];
         if (route === '/api/projects/current') { tab.asked.push(headers); return { project_id: headers['X-Flow-Running'] || opened.project }; }
@@ -75,12 +75,52 @@ test('a Google check in one account does not stop the other', async () => {
     const one = openTab('/project/f1/tool/t', values, { opened, scenes: 3, flowReply: () => suspicious });
     one.command = start('p1'); one.tick();
     await until(() => { one.tick(); return one.beats.at(-1)?.provider_hold; }, 'the first account did not stop');
+    const caution = values.get('ff-flow-v1-caution');
+    assert.equal(caution.level, 1, 'the warned account works slower for the next hours');
+    assert.ok(caution.until > Date.now() + 11 * 3600 * 1000);
+    assert.equal(values.get('ff-flow-v1-caution:u1'), undefined);
     const two = openTab('/u/1/project/f2/tool/t', values, { opened, scenes: 3 });
     two.command = start('p1'); two.tick();
     await until(() => two.uploads.length === 3, 'the second account was stopped too');
     const same = openTab('/project/f3/tool/t', values, { opened, scenes: 3 });
     same.tick(); await until(() => same.beats.length > 0, 'no heartbeat');
     assert.equal(same.beats.at(-1).provider_hold, true, 'another project of the same account waits as before');
+});
+
+test('a warned account sends one frame at a time after repeated warnings', async () => {
+    const values = new Map([['ff-flow-v1-caution', { level: 3, until: Date.now() + 3600000 }]]);
+    const tab = openTab('/project/f1/tool/t', values, { opened: { project: 'p1' }, scenes: 6, imageMs: 15 });
+    tab.command = start('p1'); tab.tick();
+    await until(() => tab.uploads.length > 0, 'the queue did not start');
+    await new Promise(done => setTimeout(done, 100));
+    assert.ok(tab.uploads.length < 6, 'there is a rest between the frames');
+});
+
+test('the user switches a warned account to the normal pace while the queue runs', async () => {
+    const values = new Map([['ff-flow-v1-caution', { level: 3, until: Date.now() + 3600000 }]]);
+    const tab = openTab('/project/f1/tool/t', values, { opened: { project: 'p1' }, scenes: 6, imageMs: 15 });
+    tab.command = start('p1'); tab.tick();
+    await until(() => tab.uploads.length > 0, 'the queue did not start');
+    const button = tab.nodes.find(node => node.textContent === 'Обычный режим');
+    assert.equal(button.hidden, false);
+    button.click();
+    assert.equal(button.textContent, 'Бережный режим');
+    await until(() => tab.uploads.length === 6, 'the rest between frames did not end');
+    assert.equal(values.get('ff-flow-v1-normal-pace'), true);
+    button.click();
+    assert.equal(button.textContent, 'Обычный режим');
+});
+
+test('the pace button is hidden without a warning, and a warning pauses the normal pace too', async () => {
+    const calm = openTab('/project/f1/tool/t', new Map(), { opened: { project: 'p1' }, scenes: 1 });
+    calm.command = start('p1'); calm.tick();
+    await until(() => calm.uploads.length === 1, 'the queue did not start');
+    assert.equal(calm.nodes.find(node => node.textContent === 'Обычный режим').hidden, true);
+    const suspicious = { message: 'unusual activity', code: 'PUBLIC_ERROR_UNUSUAL_ACTIVITY', remoteReply: true };
+    const values = new Map([['ff-flow-v1-normal-pace', true]]);
+    const tab = openTab('/project/f1/tool/t', values, { opened: { project: 'p1' }, scenes: 3, flowReply: () => suspicious });
+    tab.command = start('p1'); tab.tick();
+    await until(() => { tab.tick(); return tab.beats.at(-1)?.provider_hold; }, 'the queue did not stop');
 });
 
 test('queue texts', () => {

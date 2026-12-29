@@ -115,6 +115,36 @@ test('full queue fills holes and their prerequisites before fresh scenes',async(
   assert.deepEqual([...failed],[2]);
 });
 
+test('frames sent back for a redraw are drawn before gaps and new frames',async()=>{
+  const events=[],said=[];
+  const frames=[
+    {scene_id:'gap',position:1},
+    {scene_id:'existing',position:2,has_image:true},
+    {scene_id:'redraw',position:3,active_generation_id:'old'},
+    {scene_id:'fresh',position:4},
+    {scene_id:'refused',position:5,active_generation_id:'old'},
+    {scene_id:'last',position:6},
+  ];
+  const ctx=vm.createContext({
+    currentRestriction:()=>false,referenceImports:new Map(),
+    sceneTaskState:state=>({local:state,task:{}}),
+    async processBridgeItem(item){
+      if(item.has_image)return {status:'already_has_image'};
+      events.push(item.scene_id);
+      if(item.scene_id==='refused')return {status:'result_unknown'};
+      item.has_image=true;
+      return {status:'succeeded'};
+    }
+  });
+  vm.runInContext(take('  async function processScenePool','  function referenceTaskState')+
+    take('  async function processBridgeQueue',' function isolateCompletedSceneForPortrait'),ctx);
+  await ctx.processBridgeQueue({project_id:'p',state:{done:[]},save(){},tell(text){said.push(text);},imageConcurrency:1,
+    api:async()=>({scenes:frames})});
+  // The refused one still has its old picture, so it does not hold the plan.
+  assert.deepEqual(events,['redraw','refused','gap','fresh','last']);
+  assert.ok(said.some(text=>text.includes('перерисовываю отмеченные кадры · 2')));
+});
+
 test('an explicitly selected scene keeps its requested scope',async()=>{
   const sent=[];
   const frames=[
@@ -228,4 +258,23 @@ test('newly unlocked sibling scenes fill idle slots immediately',async()=>{
       return {status:'succeeded'};
     }});
   assert.equal(peak,12);
+});
+
+test('a new tab loads the pictures of the cast four at a time and each only once',async()=>{
+  let running=0,most=0,loads=0;
+  const ctx=vm.createContext({referenceImports:new Map(),sceneTaskState:state=>({task:{},local:state}),
+    async processBridgeItem(item,kind,options){
+      await Promise.all(item.references.map(ref=>options.ensureReferenceMediaIdFn(ref,item.position)));
+      return {status:'succeeded'};
+    }});
+  vm.runInContext(take('  async function processScenePool','  function referenceTaskState'),ctx);
+  const done=new Set();
+  const frames=Array.from({length:12},(_,i)=>({scene_id:'s'+i,position:i+1,revision:1,
+    references:[{type:'character',asset_id:'hero'},{type:'character',asset_id:'p'+i}]}));
+  await ctx.processScenePool(frames,{state:{done:[],projectId:'p',flowProject:'f'},save(){},tell(){},imageConcurrency:12,
+    ensureReferenceMediaIdFn:async ref=>{
+      if(done.has(ref.asset_id))return ref.asset_id;
+      loads++;most=Math.max(most,++running);await new Promise(r=>setTimeout(r,10));running--;done.add(ref.asset_id);return ref.asset_id;
+    }});
+  assert.equal(most,4);assert.equal(loads,13);
 });

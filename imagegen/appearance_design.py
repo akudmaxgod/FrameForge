@@ -22,9 +22,9 @@ CLOTHES = ('a narrow pointed collar','a small rounded collar','a plain collarles
 
 # Warm Lamplight figures are told apart by a plain silhouette and clothing color.
 # Curls, tousled strands and ochre clothes broke that style and are not offered.
+# The crowd is bald, so a named person is always recognized by the hair.
 WARM_HAIR = (
- 'a smooth round head with no hair', 'a smooth round head with no hair',
- 'a smooth round head with no hair', 'very short hair as one flat solid cap shape',
+ 'very short hair as one flat solid cap shape',
  'side-parted hair as one flat solid shape', 'swept-back hair as one flat solid shape')
 WARM_FEMALE_HAIR = (
  'a chin-length bob as one flat solid shape', 'a low bun as one flat solid shape',
@@ -52,7 +52,10 @@ def shorten_look(look, limit):
             parts.append(part)
     return '; '.join(parts)
 
-def appearance_design(character, gender=None, warm=False):
+_WORKER = re.compile(r'\b(?:работни|сотрудни|касси|продав|официант|повар|врач|медсест|охранни|полицейск|курьер|водител|строител|'
+                     r'cashier|clerk|worker|seller|waiter|cook|doctor|nurse|guard|police|driver)',re.I)
+
+def appearance_design(character, gender=None, warm=False, place=None):
     identity=str(character.get('description') or '')
     key=str(character.get('id') or character.get('name') or identity)
     digest=hashlib.sha256(('cast-design/1:'+key).encode()).digest()
@@ -63,12 +66,15 @@ def appearance_design(character, gender=None, warm=False):
         female=(gender or {}).get('value')=='female'
         styles=(WARM_FEMALE_HAIR if female else WARM_HAIR) if warm else FEMALE_HAIR if female else HAIR
         colors=WARM_COLORS if warm else COLORS
-        hair=styles[digest[1]%len(styles)]
-        parts.append(hair if 'no hair' in hair else hair+', '+colors[digest[0]%len(colors)] if warm else colors[digest[0]%len(colors)]+' '+hair)
+        hair=styles[(digest[1] if place is None else place)%len(styles)]
+        parts.append(hair+', '+colors[(digest[0] if place is None else place)%len(colors)] if warm else colors[digest[0]%len(colors)]+' '+hair)
     if not re.search(r'бров|eyebrow',identity,re.I):
         parts.append(BROWS[digest[2]%len(BROWS)])
     if not re.search(r'одежд|жилет|пальто|халат|плать|рубаш|костюм|форм[аеыу]|coat|shirt|vest|dress|uniform',identity,re.I):
-        parts.append(WARM_CLOTHES[digest[4]%len(WARM_CLOTHES)]+' in '+WARM_PALETTE[digest[3]%len(WARM_PALETTE)] if warm else
+        # Neighbors in the cast list never share a color, or two people look like one.
+        color=WARM_PALETTE[(digest[3] if place is None else place)%len(WARM_PALETTE)]
+        clothes='simple work clothes of the job' if _WORKER.search(f"{character.get('name') or ''} {identity}") else WARM_CLOTHES[digest[4]%len(WARM_CLOTHES)]
+        parts.append(clothes+' in '+color if warm else
                      PALETTE[digest[3]%len(PALETTE)]+' clothing with '+CLOTHES[digest[4]%len(CLOTHES)])
     prompt=('Individual visual design: '+ '; '.join(parts)+'. ' if parts else '')
     prompt+=('These are fictional appearance choices only where identity data leaves the feature unspecified. '

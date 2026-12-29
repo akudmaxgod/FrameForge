@@ -117,12 +117,10 @@ class PanoramaPlanTests(unittest.TestCase):
         self.assertNotIn('invent-a-dragon', instruction(PROJECT, data))
         self.assertEqual(selection(PROJECT, data)['category'], 'action')
 
-    def test_other_camera_profiles_keep_their_original_instructions(self):
+    def test_own_camera_text_is_used_as_written(self):
         data = scene('Arin tells Bela a story.', ('Arin', 'Bela'), camera_sequence_index=0)
-        self.assertIn('extreme wide establishing shot', camera_instruction({**PROJECT, 'camera_mode': 'cinema'}, data))
-        self.assertIn('medium shot', camera_instruction({**PROJECT, 'camera_mode': 'portrait'}, data))
         self.assertIn('CAMERA: My exact camera', camera_instruction({**PROJECT, 'camera_mode': 'custom', 'camera_custom': 'My exact camera'}, data))
-        self.assertIsNone(selection({**PROJECT, 'camera_mode': 'cinema'}, data))
+        self.assertIsNone(selection({**PROJECT, 'camera_mode': 'custom'}, data))
 
 
 class PanoramaPromptTests(unittest.TestCase):

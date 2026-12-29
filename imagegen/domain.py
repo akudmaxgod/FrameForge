@@ -206,6 +206,27 @@ _WRITTEN_EXACT_AGES = (
     (re.compile(r'\b(?:двадцати\s+пяти|двадцать\s+пять)(?:\s+лет)?\b', re.IGNORECASE), 25),
     (re.compile(r'\b(?:twenty[- ]five)(?:[- ]years?[- ]old)?\b', re.IGNORECASE), 25),
 )
+# "двадцати одного года", "ей сорок два года": the analyzer often repeats the number the way the story writes it.
+_AGE_WORDS = {word: value for value, words in {
+    1: 'одного один одна', 2: 'двух два', 3: 'трёх трех три', 4: 'четырёх четырех четыре', 5: 'пяти пять', 6: 'шести шесть', 7: 'семи семь',
+    8: 'восьми восемь', 9: 'девяти девять', 10: 'десяти десять', 11: 'одиннадцати одиннадцать', 12: 'двенадцати двенадцать',
+    13: 'тринадцати тринадцать', 14: 'четырнадцати четырнадцать', 15: 'пятнадцати пятнадцать', 16: 'шестнадцати шестнадцать',
+    17: 'семнадцати семнадцать', 18: 'восемнадцати восемнадцать', 19: 'девятнадцати девятнадцать', 20: 'двадцати двадцать',
+    30: 'тридцати тридцать', 40: 'сорока сорок', 50: 'пятидесяти пятьдесят', 60: 'шестидесяти шестьдесят', 70: 'семидесяти семьдесят',
+    80: 'восьмидесяти восемьдесят', 90: 'девяноста девяносто'}.items() for word in words.split()}
+_AGE_WORD = '|'.join(sorted(_AGE_WORDS, key=len, reverse=True))
+_WRITTEN_AGE = re.compile(rf'(?<!\w)(?P<first>{_AGE_WORD})(?:\s+(?P<second>{_AGE_WORD}))?\s+(?:лет|года|год)(?!\w)(?!\s+(?:спустя|назад|служб|работ|тюрьм|войн|жизни|брака))', re.I)
+_NOT_AN_AGE = re.compile(r'(?<!\w)(?:течение|после|через|спустя|на|за|прошло|служ\w*|работа\w*|прожил\w*|более|провел\w*|провёл)\s+$', re.I)
+
+
+def _written_age(description):
+    for match in _WRITTEN_AGE.finditer(description):
+        first, second = (_AGE_WORDS.get((match[key] or '').casefold(), 0) for key in ('first', 'second'))
+        if not _NOT_AN_AGE.search(description[:match.start()]) and (not second or first >= 20 and first % 10 == 0 and second < 10):
+            return first + second
+    return None
+
+
 _MIDDLE_AGED = re.compile(
     r'\b(?:middle[- ]aged|mid[- ]adult|\u0441\u0440\u0435\u0434\u043d\u0438\u0445\s+\u043b\u0435\u0442|\u0441\u0440\u0435\u0434\u043d\u0435\u0433\u043e\s+\u0432\u043e\u0437\u0440\u0430\u0441\u0442\u0430)\b',
     re.IGNORECASE
@@ -254,6 +275,8 @@ def age_constraint(description):
     for pattern, age in _WRITTEN_EXACT_AGES:
         if pattern.search(description):
             return {'minimum': age, 'maximum': age, 'label': f'{age} years old'}
+    if age := _written_age(description):
+        return {'minimum': age, 'maximum': age, 'label': f'{age} years old'}
     # 4. Decades e.g. in her 30s, in his 40s
     decade = _DECADE_AGE.search(description)
     if decade:
@@ -599,7 +622,7 @@ def extract_scene_episodic_roles(scene, known_names=()) -> List[str]:
     """Extract concrete episodic/background human roles described in the scene,
     merging explicit episodic_people / background_roles with roles extracted from text."""
     from .cast import stem_ru_word
-    if scene.get('compact_staging'):
+    if scene.get('compact_staging') or scene.get('frame_cast'):
         return list(dict.fromkeys(scene.get('episodic_people') or []))
     roles = []
     for key in ('episodic_people', 'background_roles'):
@@ -2982,6 +3005,30 @@ def _forgotten_scene_priority(scene, locations=()):
             + rules + ' No readable labels, captions, signs or watermarks. Documentary photorealism, single continuous full-bleed 16:9 camera view.\n')
 
 
+def _without_references(prompt, characters):
+    """Illustration mode attaches no portraits: people are described in words, not promised as pictures."""
+    for c in characters:
+        name = c['name'].lstrip('@')
+        prompt = prompt.replace('@' + name, name)
+    looks = []
+    for c in characters:
+        look = ' '.join(str(c.get('portrait_look') or c.get('description') or '').split())
+        if look:
+            looks.append(f"{c['name'].lstrip('@')}: {look[:140].rsplit(' ', 1)[0] if len(look) > 140 else look}")
+    described = 'Draw each person from these words, the same way in every picture: ' + '; '.join(looks[:4]) + '.' if looks else ''
+    prompt = re.sub(r'Use only attached reference identity for .*?(?=\. [A-Z]|$)\.?(?: (?:Preserve exact face|Keep the distinct clothing palette)[^.]*\.)?',
+                    lambda _: described, prompt, count=1)
+    for old, new in (('attached recurring people only', 'people only'), ('the attached recurring identity ', ''),
+                     ('Preserve the exact head and hair appearance from the character reference; do not add unrequested hats, caps or headphones.', ''),
+                     ('Match character illustrative identity and location setting to attached reference images. ', ''),
+                     ('Match attached identities and setting in this same drawing style', 'Keep this same drawing style'),
+                     ('Match the selected reference identities and setting in the same flat marker drawing language', 'Keep the same flat marker drawing language'),
+                     ('Match subjects and location setting to attached reference images. ', ''),
+                     ('Keep the reference headwear, or its absence. ', ''), ('Refs: identity, not cropping. ', '')):
+        prompt = prompt.replace(old, new)
+    return re.sub(r' {2,}', ' ', prompt)
+
+
 def compile_flow_prompt(project, scene, characters=(), locations=(), props=(), channel_context=None):
     from .subject_policy import enrich, normalize_scene, requires_portrait, source_description
     characters = enrich(characters, project.get('cast_bible'))
@@ -3050,10 +3097,10 @@ def compile_flow_prompt(project, scene, characters=(), locations=(), props=(), c
         val = re.sub(r'\s+', ' ', val).strip(' ,;:-')
         return val
 
-    from .visual_style import is_marker_style, is_warm_style, marker_contract, is_gritty_style, GRITTY_FLOW_STYLE, is_film_style, FILM_FLOW_STYLE, FILM_GROUNDING
+    from .visual_style import is_marker_style, is_warm_style, marker_contract, is_gritty_style, GRITTY_FLOW_STYLE, SURVIVAL_GROUNDING, photo_look
     marker_style = is_marker_style(project.get('style')) and not (channel_version and channel_version.get('style_prompt'))
     warm_style = marker_style and is_warm_style(project.get('style'))
-    film_style = is_film_style(project.get('style')) and not (channel_version and channel_version.get('style_prompt'))
+    own_look = None if channel_version and channel_version.get('style_prompt') else photo_look(project.get('style'))
     from .style_study.profile import PROFILE_TYPE, drawn, look_direction, shot_direction
     is_illustration = marker_style or profile_type == PROFILE_TYPE and drawn((channel_version or {}).get('style_prompt'))
     # 1. Visual style
@@ -3071,8 +3118,8 @@ def compile_flow_prompt(project, scene, characters=(), locations=(), props=(), c
                 parts.append(marker_contract(bool(scene.get('visible_people') or characters) or people_count_unresolved(scene), style))
             elif is_gritty_style(style):
                 parts.append(GRITTY_FLOW_STYLE)
-            elif film_style:
-                parts.append(FILM_FLOW_STYLE)
+            elif own_look:
+                parts.append(own_look[0])
             elif is_illustration:
                 parts.append(f"{primary_style}, artistic digital painting illustration")
             else:
@@ -3092,9 +3139,47 @@ def compile_flow_prompt(project, scene, characters=(), locations=(), props=(), c
             c_name = c['name'] if isinstance(c, dict) else str(c)
             if c_name and not c_name.startswith('@') and c_name in beat:
                 beat = re.sub(rf'(?<!@)\b{re.escape(c_name)}\b', f'@{c_name}', beat)
+        if show := (scene.get('frame_cast') or {}).get('show'):
+            # Drawn from the narration alone, "he stumbles over a thought" becomes a man falling down.
+            for c in characters:
+                show = re.sub(rf'(?<![@\w]){re.escape(c["name"])}(?!\w)', f"@{c['name']}", show)
+            parts.append(f"Draw exactly this: {show}")
+            # Of a man "shot by his pupils" Flow made one of the shooters.
+            victims = [c['name'] for c in characters if re.search(rf"{re.escape(c['name'])}\s+(?:\w+\s+)?(?:застрелена?|убита?|зарезана?|сраж[её]на?|задушена?|отравлена?)(?!\w)", show, re.I)]
+            if victims and len(characters) == len(victims):
+                parts.append(f"{', '.join('@' + v for v in victims)} is the victim here, lying down and unarmed; whoever attacked is a different, unnamed person with another face")
+            if len(beat) > 150:
+                beat = beat[:150].rsplit(' ', 1)[0] + '…'
+            beat = "Narration, for meaning only, never literal: «" + beat.replace('«', '"').replace('»', '"') + '»'
         parts.append(beat)
+    if decided := scene.get('frame_cast'):
+        # The narration above may mention people who are elsewhere or long dead.
+        if decided.get('when') == 'past':
+            parts.append('This is a past event, shown as its own real scene at that time')
+        if decided.get('era'):
+            parts.append(f"World and time: {decided['era']}")
+        # The narration is Russian, so Flow wrote Russian signs all over the world. In Russia itself they are right.
+        if not re.search(r'росси|ссср|советск|russia|ussr|soviet', str(decided.get('era') or ''), re.I):
+            parts.append('Any sign, label or document in the picture is in English, never in Cyrillic; translate its words from the narration')
+            # "Eastern Europe, the fifties" alone brought Soviet lorries into every street.
+            if re.search(r'(?<!\d)(?:19|20)\d\d(?!\d)', str(decided.get('era') or '')):
+                if re.search(r'восточн\w+ европ|румын|польш|болгар|венгр|чехо|югослав|eastern europe|romania|poland|bulgaria|hungary', str(decided['era']), re.I):
+                    parts.append('No parked cars or trucks; a vehicle only when the event itself needs one')
+                else:
+                    parts.append('Any car or truck is an American or West European make of those years, or one made in that very country')
+        for name, look in (decided.get('things') or {}).items():
+            if look.startswith('знак: '):
+                parts.append(f"«{name}» here is only an emblem ({look[6:]}): a flat mark printed on a wall sign, door, box or uniform, never a real object")
+                continue
+            parts.append(f"{name}, the same in every frame: {look}")
+        absent = [n for n in scene.get('mentioned_characters') or [] if n not in (scene.get('characters') or [])]
+        if absent:
+            parts.append(f"Only talked about, not present: {', '.join(absent[:5])}. Never draw them, not even as a vision, portrait or reflection")
     if scene.get('object_mode_people_context'):
         parts.append(scene['object_mode_people_context'])
+
+    if project.get('mode') == 'objects' and channel_type != 'forgotten_cities' and project.get('profile_type') != 'forgotten_cities':
+        parts.append('The place, building, vehicle or thing named here is the main subject: sharp, complete and dominant in the frame; people only as the event needs them, smaller and secondary')
 
     # 3. Setting / Location
     loc_name = None
@@ -3110,8 +3195,11 @@ def compile_flow_prompt(project, scene, characters=(), locations=(), props=(), c
         loc_name = scene['location']
 
     if loc_name:
-        parts.append(f"Setting: {loc_name}")
-    if loc_description:
+        parts.append(f"Setting: {loc_name}" + (f", this very room: {scene['room']}" if scene.get('room') else ''))
+        if project.get('mode') == 'dynamic' and locations and isinstance(locations[0], dict) and locations[0].get('locked'):
+            parts.append("The attached picture of it IS this place: same layout, fixtures and colors from another camera position, light as the story says. Background and people share one perspective: nearer people mean a nearer camera and a larger, partly cropped background")
+    # In a told story the description of a place retells the events there; the picture shows the place itself.
+    if loc_description and project.get('mode') != 'dynamic':
         loc_desc_clean = ' '.join(loc_description.split())
         if len(loc_desc_clean) > 140:
             loc_desc_clean = loc_desc_clean[:137].rsplit(' ', 1)[0] + '...'
@@ -3152,6 +3240,9 @@ def compile_flow_prompt(project, scene, characters=(), locations=(), props=(), c
 
     episodic_roles = scene.get('episodic_people') or scene.get('background_roles') or extract_scene_episodic_roles(scene, human_char_names)
 
+    # A public place keeps its few visitors from frame to frame; a crowd comes only from the text.
+    around = ('Far behind, two or three small quiet visitors; no queue, nobody else near the camera'
+              if (scene.get('frame_cast') or {}).get('around') else '')
     if people_count_unresolved(scene):
         parts.append(SOURCE_PEOPLE_UNSPECIFIED)
     elif scene.get('population_policy') == 'source_group':
@@ -3163,7 +3254,8 @@ def compile_flow_prompt(project, scene, characters=(), locations=(), props=(), c
                      'Natural presence without an exact headcount. Keep the city as the main subject, no solo portrait.')
     elif visible_people == 1:
         if human_char_names:
-            parts.append(f"Solo shot featuring only {', '.join(human_char_names)}. Exactly 1 person in the scene, no other people, no co-pilot, no dispatcher, no bystanders")
+            parts.append(f"Solo shot featuring only {', '.join(human_char_names)}. Exactly 1 person in the scene, no other people, no co-pilot, no dispatcher, no bystanders" if not around else
+                         f"Main person: {', '.join(human_char_names)}, alone in the foreground. {around}")
         elif episodic_roles:
             parts.append(f"Solo shot featuring one {', '.join(episodic_roles)}. Exactly 1 person in the scene, no other people, no bystanders")
         else:
@@ -3202,11 +3294,18 @@ def compile_flow_prompt(project, scene, characters=(), locations=(), props=(), c
         elif human_char_names and episodic_roles:
             parts.append(f"Exactly {visible_people} people total: the attached recurring identity {', '.join(human_char_names)} and {', '.join(episodic_roles)}. No other people, crowds or background faces.")
         elif human_char_names:
-            parts.append(f"Exactly {visible_people} attached recurring people only: {', '.join(human_char_names)}. No anonymous bystanders, crowds or extra faces.")
+            parts.append(f"Exactly {visible_people} attached recurring people only: {', '.join(human_char_names)}. No anonymous bystanders, crowds or extra faces." if not around else
+                         f"Exactly {visible_people} main people: {', '.join(human_char_names)}. {around}")
         elif episodic_roles:
             parts.append(f"Exactly {visible_people} anonymous source-described participants: {', '.join(episodic_roles)}, no extra people, bystanders or background faces.")
         else:
             parts.append(f"Exactly {visible_people} people total, no extra people, bystanders or background faces.")
+    changed = {f"@{name.lstrip('@')}": look for name, look in ((scene.get('frame_cast') or {}).get('looks') or {}).items()}
+    everyone, human_char_names = human_char_names, [n for n in human_char_names if n not in changed]
+    for name in everyone:
+        if name in changed:
+            parts.append(f"In this moment {name} is: {changed[name]}. This age, body and clothes replace those of the attached portrait; "
+                         "keep from it only the recognizable hair color, eyes and features")
     if human_char_names:
         if channel_profile and profile_type in ('stickman', 'stickman_story'):
             parts.append(f"2D hand-drawn stickman vector style only for {', '.join(human_char_names)}. Strictly no photorealism, no 3D rendering, no realistic faces or skin pores. Preserve canonical stick figure proportions, dot eyes, and minimalist line artwork")
@@ -3220,6 +3319,16 @@ def compile_flow_prompt(project, scene, characters=(), locations=(), props=(), c
                                  else f"{name}: {look}")
         else:
             parts.append(f"Use only attached reference identity for {', '.join(human_char_names)}. Keep the distinct clothing palette and stick-figure silhouette; show simple reference facial marks only when the shot scale calls for them" if marker_style else f"Use only attached reference identity for {', '.join(human_char_names)}. Preserve exact face, hair, age, body type and skin tone in every frame; never substitute another person")
+    human_char_names = everyone
+    if scene.get('implied_cast'):
+        # The scene has these people, the frame's own words do not name them.
+        from .appearance_design import shorten_look
+        for person in scene['implied_cast']:
+            look = shorten_look(person.get('look'), 130)
+            look = f": {look}" if look else ''
+            parts.append(f"The person acting in this frame, if one is shown, is @{person['name']}, the same person as in the attached reference{look}. Never a stranger, although the text gives no name"
+                         if person['main'] else
+                         f"@{person['name']} (reference attached) belongs to this scene: show only if this text or that person's own place or task calls for them, and then exactly as in the reference{look}")
     if nonhuman_char_names:
         if preserve_creature:
             parts.append(f"Keep {', '.join(nonhuman_char_names)} recognizable in a coherent pose with an intact silhouette.")
@@ -3259,10 +3368,16 @@ def compile_flow_prompt(project, scene, characters=(), locations=(), props=(), c
         parts.append("A remote caller or speaker is heard only off-screen. Never show, cut to or invent the remote caller")
 
     # 4.5. Featured Props & State Continuity
-    visible_scene_props = [
+    # The described action names the things of this moment. The registry keeps a mug "held" for fifty
+    # frames after its shop, and calls it "from the reference image" where no such image is attached.
+    told = (scene.get('frame_cast') or {}).get('show') and not allows(project, 'prop')
+    visible_scene_props = [] if told else [
         sp for sp in scene.get('props', [])
         if sp.get('visible', True) and sp.get('state') != 'absent'
         and (visible_people > 0 or sp.get('state') not in ('worn', 'worn_on_head', 'held', 'carried'))
+        # A thing in the hands of somebody who is not in this frame is not in this frame either.
+        and not (sp.get('state') in ('worn', 'worn_on_head', 'held', 'carried') and sp.get('holder')
+                 and scene.get('characters') and sp['holder'] not in scene['characters'])
     ]
     if visible_scene_props:
         prop_map = {p['name']: p for p in props if prop_is_story(p)} if props else {}
@@ -3305,6 +3420,8 @@ def compile_flow_prompt(project, scene, characters=(), locations=(), props=(), c
         # Sanitize contradictory "Two-shot" when only 1 person is present
         shot = re.sub(r'\b(?:two[- ]?shot|2[- ]?shot)\b', 'Medium shot', shot, flags=re.I)
     emotion = (scene.get('emotion') or '').strip()
+    if (scene.get('frame_cast') or {}).get('show') and emotion.startswith('calm and attentive, appropriate'):
+        emotion = ''        # the stand-in for "unknown": the described action knows better than a calm face
     time_of_day = (scene.get('time') or '').strip()
     mood_parts = []
     if shot and not panorama_framing:
@@ -3351,7 +3468,7 @@ def compile_flow_prompt(project, scene, characters=(), locations=(), props=(), c
 
     # 6. Concise grounding instruction matching attached references
     if warm_style:
-        parts.append('Match attached identities and setting in this same drawing style: warm cream round heads, simple facial marks, stick limbs, warm light.')
+        parts.append('Match attached identities and setting in this same drawing style')
     elif marker_style:
         parts.append('Match the selected reference identities and setting in the same flat marker drawing language. Preserve white round heads, simple facial marks and stick limbs; no realistic skin or painted shading.')
     elif is_illustration:
@@ -3359,9 +3476,10 @@ def compile_flow_prompt(project, scene, characters=(), locations=(), props=(), c
         parts.append("Match character illustrative identity and location setting to attached reference images. Consistent digital art style, painterly rendering, original fictional characters, no celebrities, not a photograph." + headwear_guard)
     elif human_char_names:
         headwear_guard = " Keep referenced headwear exactly as specified." if has_visible_headwear else ""
-        parts.append("Match character facial identity and location setting to attached reference images. " + ("Real documented people keep their real likeness from the references. " if any_real(characters) else "Original fictional character, no celebrities. ") + (FILM_GROUNDING if film_style else "Photorealistic, clean crisp focus, cinematic film still.") + headwear_guard)
+        parts.append("Match character facial identity and location setting to attached reference images. " + ("Real documented people keep their real likeness from the references. " if any_real(characters) else
+                     "Keep each reference face and outfit exactly; no real celebrities. " if own_look and own_look[1] == SURVIVAL_GROUNDING else "Original fictional character, no celebrities. ") + (own_look[1] if own_look else "Photorealistic, clean crisp focus, cinematic film still.") + headwear_guard)
     else:
-        parts.append("Match subjects and location setting to attached reference images. " + (FILM_GROUNDING if film_style else "Photorealistic, clean crisp focus, cinematic film still."))
+        parts.append("Match subjects and location setting to attached reference images. " + (own_look[1] if own_look else "Photorealistic, clean crisp focus, cinematic film still."))
     parts.append("In-world text is allowed only when the source explicitly calls for it, such as period-appropriate writing on a sign, letter, map, document, label or date. Every permitted word must be physically printed, handwritten or engraved on that named object, follow its surface perspective, and use material ink or paint. Never render words as floating, glowing or superimposed typography. Never add subtitles, captions, narration overlays, speech bubbles, dialogue balloons, dialogue windows, UI elements, watermarks or logos. Do not invent extra written details.")
     parts.append("Represent voices, music and other sounds only through visible character reactions or physical effects in the environment. Never draw sound waves, voice trails, audio symbols or decorative graphic echoes")
     parts.append("One single full-frame image only: one continuous camera view and physically coherent space. Never make a split screen, diptych, triptych, comic panels, collage, contact sheet or building cross-section. Every subject and animal must be one intact continuous physically plausible form without broken geometry")
@@ -3382,6 +3500,12 @@ def compile_flow_prompt(project, scene, characters=(), locations=(), props=(), c
     parts.append(depth)
     prompt = '. '.join(p for p in parts if p)
     prompt = re.sub(r'\.+', '.', prompt).strip()
+    if not allows(project, 'prop') and not any(p.get('locked') for p in props):
+        prompt = re.sub(r'The exact (.{1,80}?) from the reference image', r'The \1', prompt)
+    if project.get('mode') == 'illustration':
+        prompt = _without_references(prompt, characters)
+        for c in project.get('characters') or []:
+            prompt = prompt.replace('@' + c['name'], c['name'])
     if depth and scene.get('manual_prompt'):
         prompt += '\nShot-specific layer staging: ' + scene['manual_prompt']
     priority = _forgotten_scene_priority(scene, locations)

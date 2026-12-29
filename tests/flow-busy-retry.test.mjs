@@ -109,6 +109,19 @@ test('saved busy acknowledgement does not require another user action', async ()
         assert.equal(calls[0][2].request_id,'declined');
 });
 
+test('both pictures of a frame are loaded into Flow side by side and keep their order',async()=>{
+    const bridge=loadBridge(),sent=[];let running=0,most=0;
+    const state={projectId:'p',flowProject:'flow_main',done:[],refs:{},refAssets:{},flowImageModel:'🍌 Nano Banana 2'};
+    const result=await bridge.processBridgeItem({scene_id:'s',position:1,revision:1,flow_prompt:'Scene',flow_prompt_version:'source-scene-wire/1',
+        references:[{type:'character',id:'c1',name:'Hero',asset_id:'slow'},{type:'location',id:'l1',name:'Home',asset_id:'fast'}]},'scenes',
+        {project_id:'p',state,save(){},tell(){},api:async()=>({project_id:'p'}),
+        ensureReferenceMediaIdFn:async ref=>{most=Math.max(most,++running);await new Promise(done=>setTimeout(done,ref.asset_id==='slow'?30:5));running--;return 'm-'+ref.asset_id;},
+        generateImageFn:async job=>{sent.push(job);return {base64:'cG5n',mediaId:'image',mimeType:'image/png'};},
+        uploadSavedFn:async local=>{local.done.push('scenes:'+local.job.id);local.job=null;local.result=null;}});
+    assert.equal(result.status,'succeeded');assert.equal(most,2);
+    assert.deepEqual(Array.from(sent[0].referenceImageMediaIds),['m-slow','m-fast']);
+});
+
 test('changing previous shots reuse a single sheet of pinned refs',async()=>{
     const bridge=loadBridge();
     const state={projectId:'p',flowProject:'flow_main',done:[],refs:{},refAssets:{},flowImageModel:'🍌 Nano Banana 2'};

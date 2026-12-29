@@ -30,6 +30,7 @@ class FlowReferencePixelsTests(unittest.TestCase):
                 root=root,
                 db=SimpleNamespace(one=lambda *_: None, all=lambda *_: [ref]),
                 scene=lambda _: {'project_id': 'p', 'current_revision': 1},
+                project=lambda _: {'visual_format': 'standard'},
             )
             service._process_image_bytes = lambda data, size: Service._process_image_bytes(service, data, size)
 

@@ -200,6 +200,8 @@ _NOT_PORTRAIT = re.compile(
     # Stems: any word form counts («плаката», «Plakate», «propaganda poster»).
     r'|(?:poster|plakat|плакат|propagand|пропаганд|агитац|agitat|banner|лозунг|slogan|postcard|открытк|'
     r'newspaper|газет|caricatur|карикатур|cartoon|collage|коллаж|drawing|рисун|engraving|гравюр|lithograph|литограф|'
+    # Papers about the person: a school certificate is not their face.
+    r'аттестат|диплом|документ|протокол|анкет|рукопис|письм|справк|приказ|автограф|certificate|diploma|document|manuscript|letter|autograph|passport|паспорт|'
     r'leaflet|листовк|flag|флаг|mosaic|мозаик|mural|fresco|фреск|statue|стату|sculpt|скульпт|relief|рельеф)', re.I)
 
 
@@ -214,6 +216,46 @@ def looks_like_photo(png_bytes):
     pixels = list(hsv.getdata())
     loud = sum(1 for _, s, v in pixels if s > 150 and v > 90)
     return loud / len(pixels) < 0.12
+
+_FACES = {}
+
+
+def has_face(png_bytes, root):
+    """Whether a face is seen in the picture; None when this computer cannot tell.
+
+    The same local model that compares faces, on the video card only.
+    """
+    if 'app' not in _FACES:
+        _FACES['app'] = None
+        try:
+            from pathlib import Path
+            from .gpu_runtime import prepare_dlls
+            here = Path(__file__).resolve().parent.parent
+            folder = next((f for base in (here, Path(root), Path(root) / 'data') if ((f := base / 'models' / 'insightface') / 'models' / 'buffalo_l').is_dir()), None)
+            if folder:
+                prepare_dlls()
+                import onnxruntime
+                onnxruntime.preload_dlls()
+                if 'CUDAExecutionProvider' in onnxruntime.get_available_providers():
+                    from insightface.app import FaceAnalysis
+                    app = FaceAnalysis(name='buffalo_l', root=str(folder), allowed_modules=['detection'], providers=['CUDAExecutionProvider'])
+                    app.prepare(ctx_id=0, det_size=(640, 640))
+                    if all(m.session.get_providers()[0] == 'CUDAExecutionProvider' for m in app.models.values()):
+                        _FACES['app'] = app
+        except Exception as error:
+            import logging
+            logging.getLogger(__name__).info('Face check of photos is off: %s', type(error).__name__)
+    if _FACES['app'] is None:
+        return None
+    import numpy as np
+    from PIL import Image
+    with Image.open(io.BytesIO(png_bytes)) as image:
+        pixels = np.asarray(image.convert('RGB'))[:, :, ::-1]
+    try:
+        return bool(_FACES['app'].get(pixels))
+    except Exception:
+        return None
+
 
 _HUNDREDS = {'восемьсот': 800, 'девятьсот': 900}
 # Order matters: longer stems first so «девятнадцат» is not read as «девят».
