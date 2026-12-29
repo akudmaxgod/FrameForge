@@ -10,7 +10,7 @@ const BACKUP = 'https://flow.google.com/u/1/project/backup/tool/t2';
 
 // One FrameForge server, one shared Tampermonkey storage and two Flow tabs.
 function world(count, flowReply) {
-    const w = { values: new Map(), owner: null, command: null, asked: [], opened: [], failover: () => ({ switched: false }), tabs: {},
+    const w = { imports: [], loading: 0, together: 0, values: new Map(), owner: null, command: null, asked: [], opened: [], failover: () => ({ switched: false }), tabs: {},
         scenes: Array.from({ length: count }, (_, i) => ({ scene_id: 's' + i, position: i + 1, ready_for_flow: true, flow_prompt: 'frame ' + i,
             flow_prompt_version: 'source-scene-wire/1', references: [], google_queue_enabled: true, current_revision: 1, has_image: false })) };
     w.missing = () => w.scenes.filter(scene => !scene.has_image).length;
@@ -18,8 +18,9 @@ function world(count, flowReply) {
         const nodes = [], events = {}, sent = [], ticks = [];
         const answer = (method, url, data) => {
             const route = url.split('?')[0];
+            if (route === '/api/projects') return [{ id: 'p', title: 'Now' }];
             if (route === '/api/projects/current') return { project_id: 'p' };
-            if (route === '/api/projects/p/prompts') return { scenes: w.scenes };
+            if (route === '/api/projects/p/prompts') return { scenes: w.scenes, characters: w.cast || [] };
             if (route === '/api/bridge/v1/heartbeat') {
                 if (data.claim_adapter || !w.owner) w.owner = data.adapter_instance_id;
                 const owns = w.owner === data.adapter_instance_id;
@@ -36,6 +37,11 @@ function world(count, flowReply) {
         const peer = { postMessage(message) {
             const reply = data => setImmediate(() => events.message({ source: peer, origin: ORIGIN, data: { channel: 'frameforge.bridge.v1', requestId: message.requestId, ...data } }));
             if (message.type === 'ping') return reply({ type: 'pong' });
+            if (message.type === 'import_source_image') {
+                w.imports.push(message.scene_id); w.loading++; w.together = Math.max(w.together, w.loading);
+                setImmediate(() => { w.loading--; }); reply({ type: 'source_image_imported', result: undefined, mediaId: 'm-' + message.scene_id, scene_id: message.scene_id, source_image_asset_id: message.source_image_asset_id });
+                return;
+            }
             if (message.type !== 'generate') return;
             sent.push(message.position);
             const error = flowReply(name, sent.length);
@@ -44,7 +50,7 @@ function world(count, flowReply) {
         const id = name + '-tab'; let first = true;
         const context = vm.createContext({
             console: { log() {}, warn() {}, error() {} }, URL, URLSearchParams, TextEncoder, AbortController, AbortSignal, atob, clearTimeout,
-            setTimeout: (fn, ms) => { setTimeout(fn, ms === 5000 || ms >= 200000 ? 20000 : Math.min(2, ms || 0)).unref(); return 0; },
+            setTimeout: (fn, ms) => { setTimeout(fn, ms === 5000 || ms === 90000 || ms >= 200000 ? 20000 : Math.min(2, ms || 0)).unref(); return 0; },
             setInterval: fn => { ticks.push(fn); return 0; },
             crypto: { randomUUID: () => { if (first) { first = false; return id; } return randomUUID(); }, subtle: webcrypto.subtle },
             location: { pathname: path, origin: 'https://flow.google.com' },
@@ -54,13 +60,14 @@ function world(count, flowReply) {
             GM_getValue: (key, fallback) => w.values.has(key) ? w.values.get(key) : fallback,
             GM_setValue: (key, value) => w.values.set(key, value == null ? value : JSON.parse(JSON.stringify(value))), GM_deleteValue: key => w.values.delete(key),
             GM_openInTab: url => { w.opened.push(url); w.onOpen?.(url); },
-            GM_xmlhttpRequest: request => setImmediate(() => request.onload({ status: 200, responseText: JSON.stringify(
+            GM_xmlhttpRequest: request => setImmediate(() => request.onload({ status: 200, response: new Uint8Array([1, 2, 3]).buffer, responseText: JSON.stringify(
                 answer(request.method, request.url.replace('http://127.0.0.1:8765', ''), request.data && JSON.parse(request.data))) })),
         });
         vm.runInContext(source, context);
         events.message({ source: peer, origin: ORIGIN, data: { channel: 'frameforge.bridge.v1', type: 'ready', imageConcurrency: 12 } });
         const beat = setInterval(() => ticks.forEach(fn => fn()), 5);
         return w.tabs[name] = { id, sent, beat, start: () => nodes.find(node => /старт/.test(node.textContent || '')).click(),
+            press: text => nodes.find(node => node.textContent === text).click(),
             screen: () => nodes.map(node => node.textContent).filter(Boolean).join(' | ') };
     };
     w.close = () => Object.values(w.tabs).forEach(tab => clearInterval(tab.beat));
@@ -138,6 +145,34 @@ test('a warning shown only on the page of Flow stops the queue at once', async t
     assert.ok(w.values.get('ff-flow-v1-provider-hold'), main.screen());
     assert.equal(w.values.get('ff-flow-v1-caution').level, 1);
     assert.equal(w.asked.length, 0, 'the warning does not move the work to another account');
+});
+
+test('a check that came in another Flow project does not lock this one', async t => {
+    const w = world(4, () => null); t.after(w.close);
+    const hold = 'ff-flow-v1-provider-hold';
+    w.values.set(hold, { recordedAt: 1, requestId: 'r', flowProject: 'gone', projectId: 'deleted' });
+    const main = w.open('main', '/project/main/tool/t1'); w.owner = main.id;
+    main.press('Проверка в Flow завершена');
+    assert.deepEqual(w.opened, ['https://flow.google.com/project/gone']);
+    assert.match(main.screen(), /ещё раз нажмите/);
+    await new Promise(resolve => setTimeout(resolve, 60));
+    assert.ok(w.values.get(hold), 'one press only opens that project');
+    main.press('Проверка в Flow завершена');
+    assert.ok(await w.until(() => !w.values.get(hold)), main.screen());
+    assert.equal(w.opened.length, 1);
+    assert.equal(main.sent.length, 0, 'nothing is sent until the user starts the queue');
+});
+
+test('ready portraits load side by side and only those the frames need', async t => {
+    const w = world(12, () => null); t.after(w.close);
+    const portrait = i => ({ id: 'c' + i, name: 'Hero ' + i, locked: true, portrait: 'a' + i, portrait_url: '/api/assets/a' + i });
+    w.cast = Array.from({ length: 20 }, (_, i) => portrait(i));
+    w.scenes.forEach((scene, i) => { scene.references = [{ type: 'character', id: 'c' + i % 6, name: 'Hero ' + i % 6, asset_id: 'a' + i % 6, url: '/api/assets/a' + i % 6 }]; });
+    const main = w.open('main', '/project/main/tool/t1'); w.owner = main.id;
+    await main.start();
+    assert.equal(w.missing(), 0, main.screen());
+    assert.deepEqual([...w.imports].sort(), ['c0', 'c1', 'c2', 'c3', 'c4', 'c5'], 'nobody twice, nobody without a frame');
+    assert.ok(w.together > 1 && w.together <= 4, 'at once: ' + w.together);
 });
 
 test('an old limit window alone never moves a queue that works', async t => {

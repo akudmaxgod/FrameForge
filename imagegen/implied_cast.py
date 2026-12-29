@@ -103,6 +103,10 @@ def implied_cast(project, scenes, scene):
     status = (draft.get('visual_source_context') or {}).get('status', 'event')
     if not people_count_unresolved(data) or data.get('manual_prompt'):
         return []
+    # The analyzer has decided this frame and written its line: who is not in it was left out on purpose.
+    decided = data.get('frame_cast') or {}
+    if decided.get('show'):
+        return []
     # "If the price were larger" still happens to the people of the scene. News,
     # comparisons and denials may be about others: attach, but claim nothing.
     claims = status in ('event', 'hypothetical') and not draft.get('reported_content') and not data.get('source_groups')
@@ -111,7 +115,7 @@ def implied_cast(project, scenes, scene):
               and c.get('identity_scope') not in ('group', 'collective')}
     here = set(data.get('characters') or [])
     elsewhere = {n for key in ('mentioned_characters', 'depicted_people', 'offscreen_characters', 'voice_only_characters')
-                 for n in data.get(key) or []}
+                 for n in data.get(key) or []} | set(decided.get('absent') or [])
     index = _episode(data)
     episodes = _episodes(project)
     present = [n for n in _scene_people(episodes, index, people) if n not in here | elsewhere]

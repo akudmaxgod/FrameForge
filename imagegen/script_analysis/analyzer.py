@@ -113,6 +113,8 @@ class Analyzer:
                             on_progress("DeepSeek Flash: извлечение глобального реестра (проход 1/2)", 25)
                         raw_registry = self._ask(client, base, Registry, stats, key, "A",
                                                  checkpoint, use_cache, approve_retry)
+                        from .repair import without_noise
+                        raw_registry = without_noise(raw_registry, script)
                         if use_cache:
                             checkpoint = {"registry": raw_registry.model_dump(), "pending": None}
                             self.cache.save_checkpoint(key, checkpoint)
@@ -199,6 +201,14 @@ class Analyzer:
 
     def _ask(self, client, messages, schema, stats, key, phase, checkpoint, use_cache, approve_retry):
         if checkpoint.get("pending") == phase:
+            from .repair import saved_answer
+            from .stats import PRICE
+            answer, size = saved_answer(self.cache.directory.parent / "failures", key, phase, schema)
+            if answer:
+                # Paid for in the run that refused it: about three characters to a token, so the ceiling still counts it.
+                stats.cost_usd += (sum(len(m["content"]) for m in messages) * PRICE["in_miss"] + size * PRICE["out"]) / 3
+                log.info("saved_answer_used phase=%s script_hash=%s", phase, key)
+                return answer
             context = request_context(messages, schema, phase, key)
             if not approve_retry or not approve_retry(phase, context):
                 raise AnalysisError(f"Проход {phase} ранее отправлен без сохранённого результата. "

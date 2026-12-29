@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name FrameForge Flow Bridge (new)
 // @namespace frameforge.local.bridge
-// @version 0.1.185
+// @version 0.1.187
 // @match https://flow.google.com/project/*
 // @match https://flow.google.com/u/*/project/*
 // @grant GM_xmlhttpRequest
@@ -18,7 +18,7 @@
  'use strict';
  const CHANNEL='frameforge.bridge.v1';
  const STORE='ff-flow-v1-state';
- const BUILD='frameforge-userscript/0.1.185';
+ const BUILD='frameforge-userscript/0.1.187';
  // Flow adds /u/N when a Google account is selected. Resolve the project by
  // its route, never by a fixed segment (which would bind every account to N).
  const getFlowProjectId=(pathname=location.pathname)=>
@@ -2883,6 +2883,9 @@
       for (const item of items) {
         if (isPaused()) return;
         if(missing(item))continue;
+        // A ready portrait or place is loaded by the first frame that shows it, several side by side.
+        // Loading the whole cast here one by one kept every frame waiting, even for people no frame needs.
+        if(item.locked)continue;
         if(kind==='locations'&&item.optional)await drawPlace(item);
         else await processRequired(item,kind);
       }
@@ -3842,7 +3845,8 @@
   if(differentProject){
    const projects=await api('GET','/api/projects');
    if(!Array.isArray(projects)||projects.some(project=>project.id===expectedProject)){
-    tell('Выберите в FrameForge проект, в котором приостановилась очередь.');
+    const title=Array.isArray(projects)?String(projects.find(project=>project.id===expectedProject)?.title||'').slice(0,60):'';
+    tell('Выберите в FrameForge проект, в котором приостановилась очередь'+(title?': «'+title+'».':'.'));
     return;
    }
    if(!projects.some(project=>project.id===projectId)||!hold.orphanResumeConfirmed){
@@ -4059,8 +4063,20 @@
  clearRestriction.addEventListener('click',()=>{
   const hold=currentRestriction(),flowProject=getFlowProjectId();
   if(!hold||!flowProject)return;
-  if(hold.flowProject&&hold.flowProject!==flowProject){tell('Откройте проект Flow, где появилась проверка.');return;}
-  GM_setValue(FLOW_RESTRICTION,{...hold,resumeRequested:true,resumeProject:flowProject,orphanResumeConfirmed:hold.orphanResumeOffered===true});
+  // The warning may have come in another Flow project, and that one may be deleted by now.
+  // The first press opens it; the second one here is the user's word that the check is over.
+  const elsewhere=hold.flowProject&&hold.flowProject!==flowProject;
+  if(elsewhere&&hold.elsewhereOffered!==flowProject){
+   GM_setValue(FLOW_RESTRICTION,{...hold,resumeRequested:false,elsewhereOffered:flowProject});
+   const url=location.origin+(flowAccountIndex==='0'?'':'/u/'+flowAccountIndex)+'/project/'+encodeURIComponent(hold.flowProject);
+   const opened=typeof GM_openInTab==='function'&&FLOW_PROJECT_URL.test(url);
+   if(opened)GM_openInTab(url,{active:true,insert:true});
+   tell((opened?'Проверка появилась в другом проекте Flow, он открыт в новой вкладке. ':'Проверка появилась в другом проекте Flow. ')+
+    'Если Flow больше ничего не просит или тот проект удалён, вернитесь сюда и ещё раз нажмите «Проверка в Flow завершена».');
+   return;
+  }
+  GM_setValue(FLOW_RESTRICTION,{...hold,resumeRequested:true,resumeProject:flowProject,
+   orphanResumeConfirmed:hold.orphanResumeOffered===true||Boolean(elsewhere)});
   tell(restrictionMessage);
   void heartbeat(true);
  });

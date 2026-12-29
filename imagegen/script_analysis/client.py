@@ -203,5 +203,11 @@ class JsonClient:
             raise self._failure(raw,phase,script_hash,'Невалидный JSON. Автоповтор отключён.') from None
         try:
             return schema.model_validate(data)
-        except ValidationError:
+        except ValidationError as error:
+            from .repair import repaired
+            # Only the places and the kinds of the slips: the text of the answer does not belong in the log.
+            slips = sorted({'.'.join('*' if isinstance(part, int) else str(part)[:40] for part in slip['loc']) + ':' + slip['type'] for slip in error.errors()})[:12]
+            log.warning('answer_out_of_schema phase=%s slips=%s', phase, slips)
+            if answer := repaired(data, schema):
+                return answer
             raise self._failure(raw,phase,script_hash,'Ответ не соответствует разрешённой схеме. Автоповтор отключён.') from None

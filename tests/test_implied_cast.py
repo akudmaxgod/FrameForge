@@ -45,6 +45,13 @@ class ImpliedCastTests(unittest.TestCase):
             self.assertEqual(self.check(project, scenes, 3), [('Покупатель', True), ('Кассир', False)])
             self.assertEqual(self.check(project, scenes, 6), [('Покупатель', True)])
 
+    def test_a_frame_the_analyzer_decided_gets_nobody_else(self):
+        project, scenes = self.shop()
+        scenes[2]['data']['frame_cast'] = {'show': 'Крысы бегут по полу', 'when': 'now'}
+        self.assertEqual(self.check(project, scenes, 3), [])
+        scenes[2]['data']['frame_cast'] = {'show': '', 'absent': ['Кассир']}
+        self.assertEqual(self.check(project, scenes, 3), [('Покупатель', True)])
+
     def test_a_named_frame_gets_only_the_other_person_of_the_moment(self):
         project, scenes = self.shop()
         self.assertEqual(self.check(project, scenes, 4), [('Кассир', False)])

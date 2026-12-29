@@ -311,6 +311,59 @@ class FrameCastTests(unittest.TestCase):
             value = {**analysis(), 'deepseek_usage': {'cost_usd': spent}}
             self.assertEqual(self.run_pass(Client(), value)['diagnostics']['frame_cast']['short'], short)
 
+    def test_a_long_story_gets_its_lines_before_the_editor(self):
+        """719 frames once took all the money for the editor and left every frame without a line for the artist."""
+        class Paid(Client):
+            def ask_json(self, messages, schema, stats, *, phase, script_hash, output_tokens):
+                prompt, text = messages[0]['content'], messages[1]['content']
+                self.asked.append(prompt)
+                numbers = [int(line.split()[0].strip('?!')) for line in text.split('Кадры:\n')[-1].splitlines() if line[:1].isdigit()]
+                stats.cost_usd += worst_price(prompt, text, min(output_tokens, 30 * len(numbers)), NIGHT)
+                return schema.model_validate({'f': [[numbers[0], [1]]], 'a': [[n, f'Тирион держит письмо номер {n}'] for n in numbers] if ACTIONS in prompt else []})
+        value = analysis([f'Тирион плыл по широкой реке и думал о том, что ждёт его в городе номер {n}.' for n in range(1, 721)])
+        value['deepseek_usage'] = {'cost_usd': .009}
+        with patch('imagegen.script_analysis.frame_cast.is_peak', return_value=False):
+            result = self.run_pass(Paid(), value)
+        report = result['diagnostics']['frame_cast']
+        self.assertGreater(report['actions'], 700)
+        self.assertLessEqual(result['deepseek_usage']['cost_usd'], .04)
+
+    def test_people_the_story_never_shows_are_not_paid_for(self):
+        value = analysis()
+        self.assertIn('Нед', _Story(value).registry)        # a short list stays whole
+        value['characters'] += [{'id': f'g{n}', 'name': f'Люди, знавшие гостя {n}', 'description': 'Свидетели'} for n in range(50)]
+        story = _Story(value)
+        self.assertNotIn('знавшие гостя', story.registry)
+        self.assertIn('Тирион', story.registry)
+        self.assertEqual(story.numbers['Люди, знавшие гостя 0'], 5)     # the numbers of the others do not move
+
+    def test_the_hero_of_a_long_scene_does_not_stay_when_the_story_leaves_him(self):
+        quotes = ['Нед вошёл в башню.', 'Он поднял меч.', 'Нед погиб в тот же вечер.'] + [f'Человек в городе ждал вестей {n}.' for n in range(20)]
+        value = analysis(quotes); value['scenes'][1]['characters'] = []
+        value['diagnostics']['storyboard']['semantic_episodes'] = [{'characters': ['Нед'], 'location': 'Судно', 'beat': ''}]
+        seen = [s['characters'] for s in self.run_pass(Client({'f': [[1, [3]], [2, []], [3, [3]], [4, []]]}), value)['scenes']]
+        self.assertEqual(seen[:3], [['Нед']] * 3)
+        self.assertEqual(seen[3:], [[]] * 20)
+        # He comes in only at the end: the frames long before are not his.
+        value = analysis([f'Человек в городе ждал вестей {n}.' for n in range(12)] + ['Нед вошёл в башню.'])
+        value['scenes'][1]['characters'] = []
+        value['diagnostics']['storyboard']['semantic_episodes'] = [{'characters': ['Нед'], 'location': 'Судно', 'beat': ''}]
+        seen = [s['characters'] for s in self.run_pass(Client({'f': [[1, []], [13, [3]]]}), value)['scenes']]
+        self.assertEqual(seen[0], [])
+        self.assertEqual(seen[11:], [['Нед']] * 2)
+
+    def test_a_story_without_years_is_decided_to_the_end(self):
+        value = analysis(['Тирион и Нед сидели за столом.', 'К ним подошла Лианна.', 'Тирион и Нед молчали.'] + ['Они ждали.'] * 30)
+        value['scenes'][1]['characters'] = []
+        result = self.run_pass(Client({'f': [[1, [1, 3]], [2, [1, 3, 4]], [3, [1, 3]]]}), value)
+        self.assertEqual(result['scenes'][0]['characters'], ['Тирион', 'Нед'])
+
+    def test_who_rides_beside_him_in_a_flashback_is_alive(self):
+        value = analysis(['Лианна вошла в башню.', 'Лианна умерла в башне.', 'Прошли годы.', 'Нед ехал рядом с Лианной по дороге.', 'Нед стоял рядом с Лианной у её могилы.'])
+        value['scenes'][1]['characters'] = []
+        seen = [s['characters'] for s in self.run_pass(Client({'f': [[1, [4]], [3, [3]], [4, [3, 4]]]}), value)['scenes']]
+        self.assertEqual(seen[3], ['Нед', 'Лианна'])
+
     def test_peak_hours_cost_double(self):
         (_, numbers, text), = _Story(analysis(['Он смотрел на экран и думал, почему всё так дорого стоит.'] * 58)).batches()
         price = lambda when: worst_price(PROMPT + ACTIONS, text, output_tokens(len(numbers), TOKENS_PER_FRAME), when)
@@ -570,7 +623,7 @@ class FrameCastTests(unittest.TestCase):
         def reply(kind, text, numbers):
             if kind == 'when': return {'f': [], 'e': [[1, 'Англия, 1968']]}
             if kind == 'main':
-                return {'f': [[n, [1, 3] if n < 10 else [1, 4]] for n in numbers], 'a': [[n, 'Тирион и Старк стоят рядом' if n in (4, 6) else f'Тирион поднимает кубок {n}'] for n in numbers]}
+                return {'f': [[n, [1, 3] if n < 10 else [1, 4]] for n in numbers], 'a': [[n, 'Тирион и Старк стоят рядом' if n in (4, 6) else f'Тирион и Старк поднимают кубок {n}' if n in (5, 9) else f'Они поднимают кубок {n}'] for n in numbers]}
             if kind == 'fill':
                 self.assertIn('уже нет в живых: Нед Старк', text)
                 return {'f': [], 'a': [[4, 'Старк машет рукой'], [6, 'Тирион смотрит в окно']]}
@@ -597,13 +650,113 @@ class FrameCastTests(unittest.TestCase):
         before = [dict(c) for c in value['characters']]
         def reply(kind, text, numbers):
             if kind == 'when': return {'f': [], 'e': [[1, 'Англия, 1968']]}
-            if kind == 'main': return {'f': [[n, [1, 3]] for n in numbers], 'a': [[n, f'Тирион смотрит в окно {n}'] for n in numbers]}
+            if kind == 'main': return {'f': [[n, [1, 3]] for n in numbers], 'a': [[n, f'Они смотрят в окно {n}'] for n in numbers]}
             return {'f': []}
         def with_ned():
             return [n for n, s in enumerate(self.run_pass(self.by_question(reply), value)['scenes'], 1) if 'Нед Старк' in s['characters']]
         self.assertIn(6, with_ned())
         value['characters'] = [{**c, 'description': 'Существо, бывший лорд Нед Старк'} if c['name'] == 'Лианна' else c for c in before]
         self.assertFalse({5, 6, 7} & set(with_ned()))
+
+    def drawn(self, people, rows, role=None):
+        """Who is left in every frame: rows are (people, text of the narrator, line for the artist)."""
+        from imagegen.script_analysis.frame_cast import _only_drawn
+        value = analysis([text for _, text, _ in rows])
+        value['characters'] = [{'id': str(i), 'name': name, 'aliases': aliases, 'description': about, 'role': 'supporting'}
+                               for i, (name, aliases, about) in enumerate(people)]
+        story = _Story(value)
+        state = {n: (tuple(seen), '@2') for n, (seen, _, _) in enumerate(rows, 1)}
+        _only_drawn(story, state, {n: line for n, (_, _, line) in enumerate(rows, 1)})
+        self.assertTrue(all(marks.endswith('@2') for _, marks in state.values()), state)
+        return [state[n][0] for n in sorted(state)]
+
+    def test_the_line_for_the_artist_decides_who_is_in_the_picture(self):
+        people = [('Иван Громов', ['шеф полиции'], 'Мужчина средних лет, начальник участка'), ('Пётр Лисин', ['Лисин'], 'Мужчина, учёный'),
+                  ('Анна Лисина', ['Анна'], 'Женщина, врач')]
+        cases = (
+            ((1,), 'Представьте обычного патрульного.', 'Патрульный держит пистолет, спиной к баррикаде', ()),     # somebody else's part
+            ((1,), 'Он держит оборону.', 'Патрульный стреляет из-за мешков', ()),
+            ((2,), 'А потом пришли крысы.', 'Крысы бегут по канализации', ()),
+            ((1, 2), 'Бумаги лежали на столе.', 'Стопка бумаг на столе, рядом лампа', ()),
+            ((1, 2), 'Письмо осталось без ответа.', 'Пётр Лисин читает письмо', (2,)),
+            ((1, 2), 'Письмо осталось без ответа.', 'Шеф полиции прячет письмо в ящик', (1,)),
+            ((1, 2), 'Наступил вечер.', 'Учёный склонился над столом', (2,)),
+            ((1, 2), 'Иван Громов вошёл.', 'Пётр Лисин поднимает голову', (1, 2)),       # the narrator tells that he acts here
+            ((2, 3), 'Анна знала всё.', 'Анна смотрит на мужа', (2, 3)),
+            ((2, 3), 'Наступил вечер.', 'Анна стоит рядом с Петром Лисиным', (2, 3)),
+            ((1, 2), 'Наступил вечер.', 'Мужчина смотрит в окно', (1, 2)),                # it may be either of them
+            ((1,), 'Наступил вечер.', 'Рука лежит на телефонной трубке', (1,)),
+            ((1,), 'Наступил вечер.', 'Смотрит на реку', (1,)),
+            ((1,), 'Наступил вечер.', 'Капитан сидит за столом', (1,)),                   # an unknown word for him is no proof
+            ((2,), 'Король устал.', 'Король сидит на троне', (2,)),                       # the registry does not say that he is the king
+            ((1, 2), 'Наступил вечер.', 'Шеф Громов читает письмо', (1,)),                # here the rank is his
+            ((1,), 'Наступил вечер.', '', (1,)))
+        for seen, text, line, left in cases:      # a filler keeps the neighbours apart
+            quiet = ((), 'Шёл дождь.', '')
+            rows = [quiet, quiet, ((1,), 'Представьте обычного патрульного.', '') if 'из-за' in line else quiet, (seen, text, line)]
+            self.assertEqual(self.drawn(people, rows)[-1], left, line)
+
+    def test_a_supporting_person_does_not_come_in_long_before_his_name(self):
+        from imagegen.script_analysis.frame_cast import _not_yet
+        texts = ['Город спал.', 'Мы откроем все папки.', 'Подпишитесь и поставьте лайк.'] + ['Шёл дождь.'] * 9 + ['Нед вошёл в башню.', 'Напишите в комментариях.', 'Он ушёл.']
+        value = analysis(texts)
+        for c in value['characters']: c['role'] = 'protagonist' if c['name'] == 'Тирион' else 'supporting'
+        story, state = _Story(value), {n: ((1, 3), '') for n in range(1, len(texts) + 1)}
+        out = _not_yet(story, state, set())
+        self.assertEqual(sorted(out), [1, 2, 3, 4, 5, 6, 14])
+        self.assertTrue(all(people == {3} for people in out.values()), out)
+        self.assertEqual(sorted(_not_yet(story, state, {1, 2})), [3, 4, 5, 6, 14])         # the prologue question has named him there
+
+    def test_a_leap_of_years_told_by_the_text_is_seen(self):
+        from imagegen.script_analysis.frame_cast import _years_on
+        texts = ['Город погиб.', 'Через пятнадцать лет он решит рассказать правду.', 'Его противник устроит бойню.', 'Правду скрывали снова.',
+                 'Папка пролежала закрытой почти тридцать лет.', 'Её открыли в развалинах.', 'Если бы через двадцать лет он вернулся.', 'Через год стемнело.']
+        value = analysis(texts)
+        for s in value['scenes'][6:]: s['storyboard_frame']['semantic_episode'] = 2
+        value['diagnostics']['storyboard']['semantic_episodes'] *= 2
+        story = _Story(value)
+        era = {n: 'США, 1998 год' for n in range(1, 9)}
+        _years_on(story, era)
+        self.assertEqual([era[n][5:9] for n in range(1, 9)], ['1998', '2013', '2013', '1998', '2028', '2028', '1998', '1998'])
+        given = {**{n: 'США, 1998 год' for n in range(1, 9)}, 2: 'США, 2013 год'}      # the answer has it already
+        _years_on(story, given)
+        self.assertEqual(given[2], 'США, 2013 год')
+        fantasy = {n: 'средневековое фэнтези' for n in range(1, 9)}
+        _years_on(story, fantasy)
+        self.assertEqual(set(fantasy.values()), {'средневековое фэнтези'})
+
+    def test_a_capital_letter_does_not_lose_the_place(self):
+        value = analysis(['Шёл дождь.'])
+        value['diagnostics']['storyboard']['semantic_episodes'][0]['location'] = 'судно'
+        self.assertEqual(_Story(value).episode(1)['location'], 'Судно')
+
+    def test_one_line_is_one_moment(self):
+        for line, kept in (('Симмонс держит ампулу, затем прячет её в сейф', 'Симмонс держит ампулу'), ('Он берёт меч и потом уходит', 'Он берёт меч'),
+                           ('Затем он уходит', 'Затем он уходит')):
+            self.assertEqual(_clean_actions({1: line}, None), {1: kept})
+
+    def test_requests_to_the_viewer_are_known(self):
+        from imagegen.script_analysis.frame_cast import _TO_VIEWER
+        for text in ('Поддержите наш молодой канал.', 'Нажмите на колокольчик.', 'Оставьте комментарий.', 'Поделитесь роликом с друзьями.'):
+            self.assertTrue(_TO_VIEWER.search(text), text)
+        for text in ('Он позвонил в колокольчик.', 'Канал замёрз.', 'Он написал письмо.', 'Поддержите короля!'):
+            self.assertFalse(_TO_VIEWER.search(text), text)
+
+    def test_whoever_was_ruled_out_does_not_return_with_a_line(self):
+        texts = ['Мы откроем все папки.'] + ['Шёл дождь.'] * 11 + ['Нед вошёл в башню.', 'Нед сел.']
+        value = analysis(texts)
+        for c in value['characters']: c['role'] = 'supporting'
+        def reply(kind, text, numbers):
+            if kind == 'main': return {'f': [[1, [3]]], 'a': [[n, f'Нед листает папку {n}'] for n in numbers]}
+            if kind == 'fill':
+                self.assertIn('здесь их нет: Нед', text)
+                return {'f': [], 'a': [[1, 'Нед стоит у стола'], [2, 'Стопка папок на столе']]}
+            return {'f': []}
+        frames = self.run_pass(self.by_question(reply), value)['scenes']
+        self.assertEqual([s['characters'] for s in frames[:2]], [[], []])
+        self.assertEqual([s['frame_cast']['show'] for s in frames[:2]], ['', 'Стопка папок на столе'])
+        self.assertEqual(frames[0]['frame_cast']['absent'], ['Нед'])
+        self.assertEqual(frames[12]['characters'], ['Нед'])
 
     def test_twins_are_children_together(self):
         from types import SimpleNamespace

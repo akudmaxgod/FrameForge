@@ -28,8 +28,8 @@ from .cache import DiskCache, atomic_json
 from .errors import AnalysisError, ProviderError
 from .stats import PRICE, Stats, is_peak
 
-VERSION = 'frame-cast/24'
-START_KNOWN = {'frame-cast/19', 'frame-cast/20', 'frame-cast/21', 'frame-cast/22', 'frame-cast/23', VERSION}       # these asked where the opening and the lines about signs happen
+VERSION = 'frame-cast/26'
+START_KNOWN = {'frame-cast/19', 'frame-cast/20', 'frame-cast/21', 'frame-cast/22', 'frame-cast/23', 'frame-cast/24', 'frame-cast/25', VERSION}       # these asked where the opening and the lines about signs happen
 PROLOGUE_KNOWN = {'frame-cast/17', 'frame-cast/18', *START_KNOWN}    # these asked who the unnamed people of the opening are
 TIME_KNOWN = {'frame-cast/16', *PROLOGUE_KNOWN}        # these asked the whole story about the country and the years
 READ_WELL = {'frame-cast/15', *TIME_KNOWN}     # these versions read the frames with the same questions: only what they lack is asked
@@ -48,14 +48,18 @@ TOKENS_PER_REVIEW = 10          # corrections only: a small part of the frames
 TOKENS_PER_REWRITE = 26         # corrections and new actions for the weak frames
 TOKENS_PER_RETRY = 90           # a broken answer is asked again in halves, with more room
 FILL_FRAMES = 40                # frames without a line for the artist in one repeated question
+FILL_LAST = 5                   # and the last ones a few at a time
 FILL_AGAIN = 12                 # what is still empty is asked in small parts: the same question gets the same answer
 SMALLEST_PART = 16              # a spoiled answer is asked again in halves down to this
 ONE_TIME_FRAMES = 30            # a story this short has one answer about its time, a longer one is asked separately
 OPENING = 30                    # a prologue speaks of people without their names
 FATES = 40                      # lines about deaths and escapes the prologue is compared with
+TOKENS_PER_LINE_AGAIN = 50      # the last question about a few empty frames has room for every line
 TOKENS_PER_LINE = 30            # one line for the artist and nothing else; a cut-off answer keeps its whole lines
 LONG_OUTLINE = 15000            # characters: above it only the lines that tell who, when and what became of them are sent
 TIME_CHARS = 80                 # of every frame in the question about country and time
+LONG_CAST = 40                  # so many people: those the story never shows or names are left out of the questions
+LATER_USD = .005                # in a long story: kept for the doubtful frames, the country, the years and the opening
 WEAK_FRAMES = 20                # new actions asked for in one part
 CHARS_PER_TOKEN = 2.4           # Russian text; low on purpose, the estimate must not be short
 GAP = 3                         # a person missing for so few frames has not left
@@ -172,16 +176,32 @@ class _Story:
         self.frames = result['scenes']
         self.characters = result['characters']
         self.places = result.get('locations') or []
-        self.episodes = ((result.get('diagnostics') or {}).get('storyboard') or {}).get('semantic_episodes') or []
+        # "The laboratory of umbrella" of a scene is "the laboratory of Umbrella" of the list: one capital letter lost the place.
+        same = lambda name: _line(name).casefold().replace('ё', 'е')
+        listed = {same(l['name']): l['name'] for l in self.places}
+        self.episodes = [{**e, 'location': listed.get(same(e.get('location')), e.get('location'))}
+                         for e in ((result.get('diagnostics') or {}).get('storyboard') or {}).get('semantic_episodes') or []]
         self.numbers = {c['name']: n for n, c in enumerate(self.characters, 1)}
         # The same in every request, so it goes first and is read from the prefix cache.
         # A bare name does not tell "Rhaegar's son" from the boy who only calls himself so.
         size = 90 if len(self.characters) <= 15 else 45
         about = lambda c: _line('; '.join([*[a for a in (c.get('aliases') if isinstance(c.get('aliases'), list) else []) if a != c['name']][:2], _line(c.get('description'))]))[:size].strip('; ')
         self.registry = 'Люди:\n' + '\n'.join(f'{n} {name}' + (f' — {text}' if (text := about(self.characters[n - 1])) else '')
-                                              for name, n in self.numbers.items())
+                                              for name, n in self.numbers.items() if n not in self.unseen())
         if self.places:
             self.registry += '\nМеста:\n' + '\n'.join(f"{n} {_line(l['name'])}" for n, l in enumerate(self.places, 1))
+
+    def unseen(self):
+        """In a long list: whoever no frame, scene or line knows. "People who knew Haldon" is paid for in every question."""
+        if len(self.characters) <= LONG_CAST:
+            return set()
+        if not hasattr(self, '_unseen'):
+            from ..entity_identity import mentions
+            known = {name for scene in (*self.frames, *self.episodes) for name in scene.get('characters') or []}
+            for frame in self.frames:
+                known |= {self.characters[i]['name'] for i, _, _ in mentions(_line(frame.get('source_quote')), self.characters, [])}
+            self._unseen = {n for name, n in self.numbers.items() if name not in known}
+        return self._unseen
 
     def group(self, i):
         from ..subject_policy import enrich, requires_portrait
@@ -311,7 +331,7 @@ class _Story:
             last = place or last
         return self.registry + '\nКадры:\n' + '\n'.join(lines)
 
-    def unwritten(self, part, state, actions, spots=None, late=None):
+    def unwritten(self, part, state, actions, spots=None, late=None, absent=None):
         """The frames that need a line, with the names of those seen and the lines beside them: no registry to pay for."""
         lines, last = [], None
         for n in sorted({i for n in part for i in (n - 1, n, n + 1) if i in state}):
@@ -321,7 +341,8 @@ class _Story:
             seen, marks = state[n]
             here = (', '.join(self.characters[i - 1]['name'] for i in seen) or 'никого из героев') + ('; и безымянные' if '+' in marks else '') \
                 + (f'; место: {_line(place)}' if (place := (spots or {}).get(n) or _place(self, n, marks)) else '') + ('; прошлое' if 'p' in marks else '') \
-                + (f"; уже нет в живых: {', '.join(self.characters[i - 1]['name'] for i in sorted(late[n]))}" if n in (late or {}) else '')
+                + (f"; уже нет в живых: {', '.join(self.characters[i - 1]['name'] for i in sorted(late[n]))}" if n in (late or {}) else '') \
+                + (f"; здесь их нет: {', '.join(self.characters[i - 1]['name'] for i in sorted(absent[n]))}" if n in (absent or {}) else '')
             if here != last or n - 1 not in part:
                 lines.append('= видны: ' + here)
                 last = here
@@ -387,7 +408,7 @@ _FACING = re.compile(r'(?<!\w)(?:(?:смотр|гляд|взгля|взирае�
 _WORD_BEFORE = re.compile(r'(\w+)\s+$')
 _KIN_WORD = re.compile(r'(?:сест[её]?р|брат|от[её]?ц|мат[ье]|доч|сын|муж|жен|друг|подруг|учител|ученик|учениц|девочк|мальчик|граф|доктор|профессор|sister|brother|father|mother|son|daughter|wife|husband)\w*$', re.I)
 # "Глаза Маркуса открываются", "тело Маркуса": a part of him is him, and only his portrait knows that face.
-_PART = re.compile(r'(?<!\w)(?:тел[оауе]|тел[оа]м|труп\w{0,2}|лиц(?:о|а|у|ом|е)|глаз(?:а|ах|ами)?)\s+$', re.I)
+_PART = re.compile(r'(?<!\w)(?:тел[оауе]|тел[оа]м|труп\w{0,2}|лиц(?:о|а|у|ом|е)|глаз(?:а|ах|ами)?|рук[аиу]|ладон[ьи]|пальцы|спина)\s+$', re.I)
 
 
 def _same_case(one, two):
@@ -619,13 +640,39 @@ def _judge(story, n, old, new, action):
     return tuple(seen), _marks('+' in old[1] or '+' in new[1], past, chosen)
 
 
+def _near_hero(story, state, run, hero):
+    """The frames of an empty run that are still about the hero of the scene.
+
+    A long scene passes from one person to another. The main hero of the story holds it as long as he was seen or named
+    not long ago. Anybody else is there only right after his own frame or just before he comes in.
+    """
+    from ..entity_identity import mentions
+    name = story.characters[hero - 1]['name']
+    scene = [n for n in state if story.scene(n) == story.scene(run[0])]
+    told = lambda n: hero in state[n][0] or name in (story.frames[n - 1].get('characters') or []) or any(i + 1 == hero for i, _, _ in mentions(story.text(n), story.characters, []))
+    his = [n for n in scene if told(n)]
+    if not his or story.characters[hero - 1].get('role') == 'protagonist':
+        return [n for n in run if n - max((h for h in his if h <= n), default=scene[0]) <= STALE]
+    before, after = run[0] - 1, run[-1] + 1
+    died = any(_FATE.search(story.text(n)) for n in his if run[0] - STALE <= n <= before)
+    follows = before in his and hero in state[before][0] and not died
+    last = before if follows else None
+    found = []
+    for n in run:
+        last = n if n in his else last
+        if last is not None and n - last <= STALE or after in his and after - n <= GAP:
+            found.append(n)
+    return found
+
+
 def _restore_heroes(story, state):
     """Nobody is seen, yet the scene tells about its hero: the hero is there."""
     run = []
     def close():
         hero = _hero(story, run[0]) if run else None
-        if hero and any(_PERSON.search(story.text(n)) or story.characters[hero - 1]['name'] in (story.frames[n - 1].get('characters') or []) for n in run):
-            for n in run:
+        near = _near_hero(story, state, run, hero) if hero else ()
+        if any(_PERSON.search(story.text(n)) or story.characters[hero - 1]['name'] in (story.frames[n - 1].get('characters') or []) for n in near):
+            for n in near:
                 state[n] = ((hero,), state[n][1])
     for n in sorted(state):
         if run and (n != run[-1] + 1 or story.starts(n) or state[n][0]):
@@ -710,6 +757,10 @@ def _became(story, person):
                and len(mine & lemmas(c.get('description') or '')) >= min(2, len(mine)) for i, c in enumerate(story.characters, 1))
 
 
+_BESIDE = re.compile(r'(?<!\w)(?:рядом|вместе|бок\s+о\s+бок|наедине)\s+со?\s+$|(?<!\w)(?:beside|next\s+to|together\s+with)\s+$', re.I)
+_BURIED = re.compile(r'(?<!\w)(?:похорон|хорон|могил|гроб|склеп|усыпальн|buried|grave|tomb)\w*', re.I)
+
+
 def _dead(story, state, era, lines):
     """{frame: the people who died earlier and are only left over there}. Whoever acts again in the story itself is alive again."""
     from ..entity_identity import mentions
@@ -729,7 +780,8 @@ def _dead(story, state, era, lines):
             elif subject and _TURNED.search(text[b:end]) and _became(story, index + 1):
                 died.add(index + 1)
                 creatures.add(index + 1)
-            elif subject and not _BODY.search(text):      # the story itself tells of him again
+            # The story itself tells of him again, or somebody rides beside him: a flashback in a world without years.
+            elif not _BODY.search(text) and (subject or _BESIDE.search(text[:a]) and not _BURIED.search(text)):
                 named.add(index + 1)
         for i in named - died - creatures:
             dead.pop(i, None)
@@ -851,12 +903,43 @@ def _same_years(story, state, era):
                 k += 1
                 continue
             for n in rows[k:back]:
-                era[n] = era[rows[k - 1]]
+                era[n] = era.get(rows[k - 1], '')
             k = back
     for n in state:         # one more person among them for a single frame
         near = [i for i in (n - 1, n + 1) if i in state and len(state[i][0]) > 1 and set(state[i][0]) < set(state[n][0])]
-        if len(near) == 2 and era.get(near[0]) == era.get(near[1]):
+        if len(near) == 2 and era.get(near[0]) and era.get(near[0]) == era.get(near[1]):
             era[n] = era[near[0]]
+
+
+_NUMBERS = {'один': 1, 'два': 2, 'три': 3, 'четыре': 4, 'пять': 5, 'шесть': 6, 'семь': 7, 'восемь': 8, 'девять': 9, 'десять': 10, 'одиннадцать': 11, 'двенадцать': 12, 'тринадцать': 13,
+            'четырнадцать': 14, 'пятнадцать': 15, 'шестнадцать': 16, 'семнадцать': 17, 'восемнадцать': 18, 'девятнадцать': 19, 'двадцать': 20, 'тридцать': 30, 'сорок': 40, 'пятьдесят': 50,
+            'шестьдесят': 60, 'семьдесят': 70, 'восемьдесят': 80, 'девяносто': 90, 'сто': 100}
+_SPAN = r'((?:\d+|(?:' + '|'.join(sorted(_NUMBERS, key=len, reverse=True)) + r'))(?:\s+(?:один|два|три|четыре|пять|шесть|семь|восемь|девять))?)\s+(?:лет|года|год)(?!\w)'
+_LATER = re.compile(rf'(?<!\w)(?:через|спустя)\s+(?:почти\s+|целых\s+|примерно\s+)?{_SPAN}|(?<!\w){_SPAN}\s+спустя|'
+                    rf'(?<!\w)(?:пролежал|простоял|прождал|пустовал|прошло|минуло|миновало)\w*\s+(?:\w+\s+){{0,2}}?(?:почти\s+|больше\s+|около\s+)?{_SPAN}', re.I)
+_NO_LEAP = re.compile(r'(?<!\w)(?:если|бы|каждые|назад|обещал\w*|мечтал\w*|думал\w*|надеял\w+)(?!\w)', re.I)
+
+
+def _years_on(story, era):
+    """"Fifteen years after the disaster": the text tells the leap itself, and one answer about the whole story misses it."""
+    from ..named_event_coverage import _morph
+    morph = _morph()
+    ahead = lambda n: bool(morph) and any('futr' in morph.parse(w)[0].tag for w in re.findall(r'\w+', story.text(n)))
+    year = lambda n: int(m[0]) if (m := re.search(r'(?<!\d)(?:1\d|20)\d\d(?!\d)', str(era.get(n) or ''))) else None
+    told = dict(era)
+    for n in sorted(told):
+        found, now = _LATER.search(story.text(n)), year(n)
+        if not found or not now or _NO_LEAP.search(story.text(n)) or re.search(r'(?<!\d)(?:1\d|20)\d\d(?!\d)|тысяч', story.text(n)):
+            continue
+        words = next(g for g in found.groups() if g).casefold().split()
+        years = sum(int(w) if w.isdigit() else _NUMBERS[w] for w in words)
+        if not 5 <= years <= 300 or n > 1 and told.get(n - 1) != told.get(n) and (year(n - 1) or now) < now:
+            continue            # a couple of years change nothing in the picture; or the answer has the leap already
+        # "He will tell the truth" is a glance ahead: it lasts while the narrator speaks in the future.
+        glance, i = ahead(n), n
+        while i in told and told[i] == told[n] and (i == n or not story.starts(i)) and (i == n or not glance or ahead(i)):
+            era[i] = re.sub(r'(?<!\d)(?:1\d|20)\d\d(?!\d)', str(now + years), told[i], count=1)
+            i += 1
 
 
 _THREE = re.compile(r'(?<!\w)(?:втро[её]м|трое|три\s+(?:основател|друг|друз|силуэт|товарищ|партн[её]р)\w*|three\s+(?:friends|founders|partners))(?!\w)', re.I)
@@ -1086,6 +1169,7 @@ def _settle_places(story, state, rows, answered, actions, unread):
 
 
 # "Видят тело Спенсера и Вескера" lays both of them down: one body is one person's.
+_THEN = re.compile(r'(?:,|\s+и|,\s*а|;)?\s+(?:затем|после\s+чего|а\s+потом|и\s+потом)(?!\w)|,\s+(?:and\s+)?then(?!\w)', re.I)
 _ONE_BODY = re.compile(r'(?<!\w)(тело)\s+([А-ЯЁ]\w+)\s+и\s+([А-ЯЁ]\w+)(?!\w)')
 
 
@@ -1094,6 +1178,9 @@ def _clean_actions(actions, story):
     kept, recent = {}, []
     for n in sorted(actions):
         action = _ONE_BODY.sub(r'\3 и \1 \2', actions[n])
+        # "Holds the case, then gives it away" is two pictures: the first one is drawn.
+        if (then := _THEN.search(action)) and len(action[:then.start()].split()) >= 3:
+            action = action[:then.start()]
         key = ' '.join(re.findall(r'\w+', action.casefold()))
         recent = [(i, k) for i, k in recent if n - i <= 8]
         if not _STUDIO.search(action) and key not in [k for _, k in recent]:
@@ -1130,7 +1217,7 @@ def _hold(story, state, rows, answered, actions):
             i += 1
 
 
-def _agree(story, state, first, actions, fresh, trusted=()):
+def _agree(story, state, first, actions, fresh, trusted=(), absent=None):
     """One picture, one meaning: the line for the artist, the people and the place must not contradict each other."""
     from ..entity_identity import mentions
     chosen, named = {}, []
@@ -1139,6 +1226,8 @@ def _agree(story, state, first, actions, fresh, trusted=()):
             seen, marks = state[n]
             here, was, new = _place(story, n, marks), _place(story, n, first[n][1]), action == fresh.get(n)
             drawn = [i for i in sorted(story.numbers[name] for name in visible(action, story.characters)) if not story.group(i)]
+            if set(drawn) & (absent or {}).get(n, set()):       # written from the neighbours: he is not in this frame
+                continue
             known = {*seen, *first[n][0], *(story.numbers[p] for p in story.episode(n).get('characters') or [] if p in story.numbers)}
             # The narrator has just named him, or it is his own face and body: no slip of the artist.
             known |= {i for i in drawn if i not in known and (_face_of(story, i, action) or any(
@@ -1179,6 +1268,136 @@ def _agree(story, state, first, actions, fresh, trusted=()):
     _close_unknown(story, state)
     _thin(story, state, {**actions, **chosen})
     return chosen
+
+
+# With these words the line speaks of more people than it names, so nobody of the cast may be taken out.
+_COMPANY = re.compile(r'(?<!\w)(?:коллег\w*|товарищ\w*|друз\w+|друг|подруг\w*|спутни\w+|отряд\w*|команд(?:а|ы|е|у|ой)|групп\w+|экипаж\w*|пар(?:а|ы|очка)|семь\w+|супруг\w*|муж\w{0,3}|жен(?:а|ы|е|у|ой)|'
+                      r'мать|матер\w+|от(?:ец|ц\w+)|сын\w*|доч\w+|брат\w*|сест\w+|родител\w+|дет(?:и|ей|ям|ьми)|реб[её]н\w+|все|всех|всем|оба|обе|обоих|обеим?|дво(?:е|их)|тро(?:е|их)|четверо|пятеро|шестеро|'
+                      r'два|две|три|четыре|пять|шесть|вместе|вдво[её]м|втро[её]м|он|она|они|ему|ей|им|ним|ней|ними|нему|него|не[её]|них)(?!\w)', re.I)
+# He may be called so in his own line.
+_ANYONE = re.compile(r'(?<!\w)(?:человек\w*|люд(?:и|ей|ям|ьми|ях)|мужчин\w*|женщин\w*|геро(?:й|я|ю|ем|ев|и|иня|ини)|фигур\w*|силуэт\w*|старик\w*|старух\w*|девочк\w*|мальчи\w+|пар(?:ень|н\w+)|девушк\w*|юнош\w*|'
+                     r'незнаком\w+|собеседни\w+|существ\w*|чудовищ\w*|монстр\w*|создани\w+|'
+                     # A rank belongs to one man, and the registry does not always tell whose it is.
+                     r'корол(?:ь|я|ю|ем|ева|еву|евы|евой)|цар(?:ь|я|ю|[её]м|ица|ицу|ицы)|император\w{0,2}|императриц\w*|фараон\w{0,2}|султан\w{0,2}|хан|принц\w{0,4}|наследни\w+|княз(?:ь|я|ю|ем)|княгин\w+|княжн\w+|'
+                     r'лорд\w{0,2}|леди|граф(?:а|у|ом|ин\w+)?|герцог\w*|барон\w*|бастард\w{0,2}|карлик\w{0,2}|вожд(?:ь|я|ю|[её]м)|десниц\w+|мейстер\w{0,2}|президент\w{0,2}|мэр\w{0,2}|директор\w{0,2}|шеф\w{0,2}|'
+                     r'king|queen|prince|princess|emperor|lord|lady)(?!\w)', re.I)
+_BODY_PART = re.compile(r'(?<!\w)(?:рук[аиуе]?|рук(?:ой|ами|ах)|ладон\w+|пал(?:ец|ьц\w+)|лиц(?:о|а|у|ом|е)|глаз\w{0,3}|взгляд\w*|плеч\w+|спин\w+|ног\w{0,3}|голов\w+|кулак\w*|губ\w+|тел(?:о|а|ом)|тень|тени|улыбк\w+|сл[её]з\w+)(?!\w)', re.I)
+# Never one of the heroes.
+_CROWD = re.compile(r'(?<!\w)(?:горожан\w*|жител\w+|толп\w+|прохож\w+|зараж[её]нн\w+|крестьян\w*|журналист\w*|зевак\w*|беженц\w+|пассажир\w*|посетител\w+|покупател\w+)(?!\w)', re.I)
+# "A monument to the mayor", "a letter for him": his name, not himself.
+_DEPICTED = re.compile(r'(?<!\w)(?:памятник\w*|стату\w+|бюст\w*|портрет\w*|фото\w*|снимок|снимк\w+|плакат\w*|им(?:я|ени|енем)|фамили\w+|письм\w+|подпис\w+|могил\w*)\s+(?:\w+\s+){0,2}$', re.I)
+# The narrator speaks to the viewer about the video itself.
+_TO_VIEWER = re.compile(r'(?<!\w)(?:подпи(?:саться|шитесь|шись|сывайтесь)|лайк\w*|спойлер\w*|в\s+комментари(?:ях|и)|комментари(?:й|и)\s+(?:под|ниже)|(?:остав(?:ьте|ляйте|ить)|пиш(?:ите|и)|напишите)\s+(?:\w+\s+){0,3}(?:комментари\w+|мнение|ниже)|'
+                        r'останов(?:ите|и)\s+(?:ролик|видео)|(?:поддерж(?:ите|ать|и)|помо(?:гите|чь))\s+(?:\w+\s+){0,3}канал\w*|палец\s+вверх|наж(?:мите|ать|ми)\s+на\s+колокольчик|'
+                        r'подели(?:тесь|ться|сь)\s+(?:\w+\s+){0,2}(?:ролик\w*|видео|выпуск\w*|ссылк\w+)|(?:в|до)\s+следующе(?:м|го)\s+(?:выпуск|ролик|видео)\w*|смотрите\s+до\s+конца|'
+                        r'subscribe|spoilers?|in\s+the\s+comments|like\s+button|leave\s+a\s+(?:like|comment)|support\s+(?:the|this|our|my)\s+channel)(?!\w)', re.I)
+_THIRD = re.compile(r'(?<!\w)(?:он|она|его|её|ему|ей|им|нём|нем|ней|he|she|his|her|him)(?!\w)', re.I)
+
+
+def _titles(story, person):
+    """What else this person may be called: the words for people in his aliases, in his description and right before his name."""
+    known = story.__dict__.setdefault('_called', {})
+    if person not in known:
+        known[person] = _find_titles(story, person)
+    return known[person]
+
+
+def _find_titles(story, person):
+    from ..entity_identity import mentions
+    from ..named_event_coverage import _morph
+    morph, about = _morph(), story.characters[person - 1]
+    aliases = ' '.join(str(a) for a in about.get('aliases') or []) if isinstance(about.get('aliases'), list) else ''
+    words = re.findall(r'\w{3,}', f"{aliases} {about.get('description') or ''}".casefold())
+    if morph:       # "капитан Эйрис вышел": the narrator himself has told who the captain is
+        for n in range(1, len(story.frames) + 1):
+            for index, a, b in mentions(story.text(n), [about], []):
+                before, name = _WORD_BEFORE.search(story.text(n)[:a]), re.match(r'\w+', story.text(n)[a:b])
+                if before and name and _same_case(before[1], name[0]):
+                    words.append(before[1].casefold())
+    return {p.normal_form for w in words for p in morph.parse(w)[:1] if p.tag.POS == 'NOUN' and 'anim' in p.tag and not {'Name', 'Surn', 'Patr'} & p.tag.grammemes} if morph else set()
+
+
+def _not_yet(story, state, named):
+    """{frame: the people who are not there}: one record of a scene puts its people into all of its frames.
+
+    A supporting person whom the narrator first names much later has not come in, and nobody but the main hero
+    stands for the narrator who asks to subscribe.
+    """
+    from ..entity_identity import mentions
+    told = {n: [i + 1 for i, _, _ in mentions(story.text(n), story.characters, [])] for n in state}
+    first = {}
+    for n in sorted(told):
+        for i in told[n]:
+            first.setdefault(i, n)
+    result = {}
+    for n in sorted(state):
+        text = story.text(n)
+        for i in state[n][0]:
+            if i in told[n] or story.group(i) or story.characters[i - 1].get('role') == 'protagonist':
+                continue
+            pitch = _TO_VIEWER.search(text) and not told[n] and not _THIRD.search(text)
+            ahead = n not in named and first.get(i, 0) - n > 2 * NEAR and not _titles(story, i) & lemmas(text)
+            # "He walked through the snow", and nobody was named before him: a story may open so.
+            if ahead and _THIRD.search(text) and not any(k != i for m in range(n - 3 * NEAR, n) for k in told.get(m, ())):
+                ahead = False
+            if pitch or ahead:
+                result.setdefault(n, set()).add(i)
+    return result
+
+
+def _only_drawn(story, state, lines, skip=()):
+    """The artist's line is the picture. Whoever only stayed in the list from the scene would take the part of somebody else:
+    "the patrolman holds a pistol" beside the chief of police draws the chief with that pistol."""
+    from ..entity_identity import mentions, presence_kind
+    from ..named_event_coverage import _morph
+    if not (morph := _morph()):
+        return
+    changed = []
+    for n in sorted(state):
+        seen, marks = state[n]
+        line, text = lines.get(n) or '', story.text(n)
+        mine = [i for i in seen if not story.group(i)]
+        if not mine or n in skip or not re.search('[а-яё]', line, re.I) or _COMPANY.search(line):
+            continue
+        # "Шеф Айронс": the rank beside a name is his own and hides nobody else.
+        bare = line
+        for _, a, b in sorted(mentions(line, story.characters, []), key=lambda m: -m[1]):
+            bare = re.sub(r'\w+\s+$', '', bare[:a]) + '.' + bare[b:]
+        names = frozenset().union(*(lemmas(story.characters[i - 1]['name']) for i in mine))
+        bare = re.sub(r'\w+\s+(\w{3,})', lambda m: '.' if lemmas(m[1]) & names else m[0], bare)
+        if _ANYONE.search(bare):
+            continue
+        words = lemmas(line)
+        # A surname alone counts too, unless the full name in the line is somebody else's.
+        rest = words.difference(*(lemmas(story.characters[k]['name']) for k, _, _ in mentions(line, story.characters, [])))
+        called = {i for i in mine if _titles(story, i) & words or lemmas(story.characters[i - 1]['name']) & rest}
+        shown = {story.numbers[name] for name in visible(line, story.characters)}
+        shown |= {k + 1 for k, a, _ in mentions(line, story.characters, []) if _BESIDE.search(line[:a]) or not _DEPICTED.search(line[:a]) and not _UNSEEN.search(line[:a])}
+        acts = {story.numbers[name] for name in acting(text, story.characters)}
+        others = False
+        if shown & set(seen) or called:
+            told = {k + 1 for k, a, b in mentions(text, story.characters, []) if presence_kind(text, a, b) == 'physical'}
+            keep = shown | called | acts | told
+        else:
+            parsed = [(w, morph.parse(w)[0]) for w in re.findall(r'\w{3,}', line)]
+            who = [p for w, _ in parsed for p in morph.parse(w) if p.tag.POS == 'NOUN' and 'anim' in p.tag and 'nomn' in p.tag and p.score >= .1]
+            # "Патрульный держит пистолет": an adjective to the dictionary, but no noun follows it, so it is a man.
+            row = [morph.parse(w)[0] for w in re.findall(r'\w+', line)]
+            who += [p for k, p in enumerate(row) if p.tag.POS in ('ADJF', 'PRTF') and 'nomn' in p.tag and (not k or row[k - 1].tag.POS != 'NOUN')
+                    and (k + 1 == len(row) or row[k + 1].tag.POS in ('VERB', 'PREP'))]
+            people = {p.normal_form for p in who}
+            near = frozenset().union(*(lemmas(story.text(k)) for k in range(n - 2, n + 3) if k in state))
+            # "The soldiers" beside three of the cast may be these three; "the patrolman" beside the chief is not the chief.
+            others = bool(_CROWD.search(line) or people & near and (len(mine) < 2 or not any(p.tag.number == 'plur' for p in who)))
+            if not others and (people or shown or _BODY_PART.search(line) or not parsed or parsed[0][1].tag.POS in ('VERB', 'GRND', 'PRTS')
+                               or not any(p.tag.POS == 'NOUN' for _, p in parsed)):
+                continue
+            keep = acts
+        kept = tuple(i for i in seen if i in keep or story.group(i))
+        if len(kept) < len(seen):
+            state[n] = kept, '+' + marks if others and _OTHERS.search(line) and '+' not in marks else marks
+            changed.append(n)
+    return changed
 
 
 # They may be anybody of the cast: whoever is left out here would be lost.
@@ -1295,7 +1514,7 @@ def _turns(era):
     return sum(a != b for a, b in zip(told, told[1:]))
 
 
-def _apply(story, n, decided, action, check, things=None, busy=(), looks=None, era='', hour=''):
+def _apply(story, n, decided, action, check, things=None, busy=(), looks=None, era='', hour='', absent=()):
     seen, marks = decided
     scene = story.frames[n - 1]
     others = '+' in marks or _strangers(story.text(n) + ' ' + action, seen)
@@ -1323,6 +1542,8 @@ def _apply(story, n, decided, action, check, things=None, busy=(), looks=None, e
                     # A child, a wound, other clothes: the portrait keeps the face, not this moment.
                     'looks': {story.characters[i - 1]['name']: look for i, look in (looks or {}).items() if i in seen and look},
                     'era': era})
+    if absent:      # nobody may put them back on the way to the artist
+        scene['frame_cast']['absent'] = sorted(story.characters[i - 1]['name'] for i in absent if i not in seen)
     scene['time'] = hour or scene.get('time') or ''
     # The code guesses a place by words too. The model has just decided it.
     # A queue or an army is a group to draw, not one person with a portrait.
@@ -1407,7 +1628,7 @@ def assign(analysis, story_text, *, allowed=True, api_key=None, client=None, cac
             return found
 
     state, rows, actions, doubtful, unsure, things, busy, looks, eras = {}, {}, {}, [], [], {}, set(), [], []
-    named, refused, borrowed, opened, signs, faceless, spots, late = set(), 0, {}, {}, [], {}, {}, {}
+    named, refused, borrowed, opened, signs, faceless, spots, late, absent = set(), 0, {}, {}, [], {}, {}, {}, {}
     ready = bool(previous) and previous.get('version') in READ_WELL and not previous.get('left') and all(s.get('frame_cast') for s in story.frames)
     try:
         short, wanted, fresh = 0, set(), {}
@@ -1419,6 +1640,10 @@ def assign(analysis, story_text, *, allowed=True, api_key=None, client=None, cac
             # Who is seen matters most, then the editor, then the actions: those get the money that is left.
             changes = [worst_price(PROMPT + NO_ACTIONS, text, output_tokens(len(numbers), TOKENS_PER_SHORT_FRAME)) for _, numbers, text in batches]
             editor = sum(worst_price(REVIEW, text, output_tokens(len(numbers), TOKENS_PER_REVIEW)) for _, numbers, text in batches)
+            # A frame nobody described falls back to the bare narration, so in a long story the lines come before the editor.
+            tight = planned + editor + sum(worst_price(PROMPT + ACTIONS, text, output_tokens(len(numbers), TOKENS_PER_FRAME) + TOKENS_FOR_THINGS) for _, numbers, text in batches) > limit
+            if tight:
+                editor = min(editor, LATER_USD)
             if planned + sum(changes) + editor < limit:      # enough for every frame: read the story in its own order
                 batches.sort(key=lambda b: b[1][0])
             queue = [(numbers, text, TOKENS_PER_FRAME, price) for (_, numbers, text), price in zip(batches, changes)]
@@ -1461,9 +1686,13 @@ def assign(analysis, story_text, *, allowed=True, api_key=None, client=None, cac
             tidy = _clean_actions(actions, story)
             weak = {n for numbers in parts if any(n in actions for n in numbers) for n in _weak(tidy, numbers)}
             # With the lines for the artist when the money allows, without them otherwise.
+            owed = 0
+            if tight:
+                owed = LATER_USD + sum(worst_price(FILL, story.registry + 'x' * 200 * FILL_FRAMES, output_tokens(FILL_FRAMES, TOKENS_PER_LINE)) for _ in range(0, sum(n not in tidy for n in state), FILL_FRAMES))
+                wanted = set(state)     # what was read without lines gets them from what is left
             for shown, per_frame in ((tidy, TOKENS_PER_REWRITE), ({}, TOKENS_PER_REVIEW)):
                 texts = [story.review(numbers, state, set(doubtful), shown, weak if shown else ()) for numbers in parts]
-                whole = before + stats.cost_usd + sum(worst_price(REVIEW, text, output_tokens(len(numbers), per_frame))
+                whole = before + stats.cost_usd + owed + sum(worst_price(REVIEW, text, output_tokens(len(numbers), per_frame))
                                                       for numbers, text in zip(parts, texts)) <= limit
                 if whole:
                     break
@@ -1510,7 +1739,9 @@ def assign(analysis, story_text, *, allowed=True, api_key=None, client=None, cac
             if not found and nameless and not known and (answer := ask(WHO, story.fates(state, nameless), sorted(nameless), 120 + 14 * len(nameless), WholeStory)):
                 found = answer[0], answer[4]
             if found:
+                before_names = {n: set(state[n][0]) | {story.numbers[p] for p in story.episode(n).get('characters') or [] if p in story.numbers} for n in state}
                 named = _named_later(story, state, found[0])
+                absent = {n: out for n in named if (out := {i for i in before_names[n] - set(state[n][0]) if not story.group(i)})}
                 for n in named:         # a line about the person who was wrong there would bring him back
                     for lines in (tidy, fresh):
                         if any(story.numbers[name] not in state[n][0] for name in visible(lines.get(n, ''), story.characters) if not story.group(story.numbers[name])):
@@ -1550,6 +1781,16 @@ def assign(analysis, story_text, *, allowed=True, api_key=None, client=None, cac
             for lines in (tidy, fresh):
                 if n in lines and _tells_of(story, lines[n], people, state[n][0]):
                     del lines[n]
+        for n in state if ready else ():
+            if out := {story.numbers[p] for p in (story.frames[n - 1].get('frame_cast') or {}).get('absent') or [] if p in story.numbers}:
+                absent[n] = absent.get(n, set()) | out
+        for n, people in _not_yet(story, state, named).items():
+            absent[n] = absent.get(n, set()) | people
+        for n, people in absent.items():
+            state[n] = tuple(i for i in state[n][0] if i not in people), state[n][1]
+            for lines in (tidy, fresh):
+                if n in lines and _tells_of(story, lines[n], people, state[n][0]):
+                    del lines[n]
         twins = _twins(story)
         for n in sorted(state) if twins else ():
             words = f"{story.text(n)} {fresh.get(n) or tidy.get(n) or ''}"
@@ -1570,28 +1811,29 @@ def assign(analysis, story_text, *, allowed=True, api_key=None, client=None, cac
         borrowed = {n: line for n, line in (offered or {}).items() if n in state and n not in tidy and n not in fresh and fits(n, line)}
         _surnamed(story, state, {**tidy, **fresh})
         fresh = _clean_actions({**fresh, **borrowed}, story)
-        actions = _clean_actions(_agree(story, state, first, tidy, fresh), story)
+        actions = _clean_actions(_agree(story, state, first, tidy, fresh, absent=absent), story)
         # The model skips lines now and then. A frame without one falls back to the bare narration, so ask again.
-        for size in (FILL_FRAMES, FILL_AGAIN):
+        for size in (FILL_FRAMES, FILL_AGAIN, FILL_LAST):
             empty = [n for n in sorted(state) if n in wanted and n not in actions]
             for start in range(0, len(empty), size):
                 part = empty[start:start + size]
                 if progress:
                     progress(f'Дописываю кадры без описания: {len(part)}', 73)
-                found = ask(FILL, story.unwritten(part, state, actions, opened, late) + ('\nНапиши строки для кадров: ' if size == FILL_FRAMES else '\nБез строки остались, напиши для каждого: ') + ', '.join(map(str, part)), part, output_tokens(len(part), TOKENS_PER_LINE))
-                fresh |= {n: line for n, line in _clean_actions(found[1], story).items() if n not in late or not _tells_of(story, line, late[n], state[n][0])} if found else {}
+                found = ask(FILL, story.unwritten(part, state, actions, opened, late, absent) + ('\nНапиши строки для кадров: ' if size == FILL_FRAMES else '\nБез строки остались, напиши для каждого: ') + ', '.join(map(str, part)), part, output_tokens(len(part), TOKENS_PER_LINE if size == FILL_FRAMES else TOKENS_PER_LINE_AGAIN))
+                fresh |= {n: line for n, line in _clean_actions(found[1], story).items() if not (out := late.get(n, set()) | absent.get(n, set())) or not _tells_of(story, line, out, state[n][0])} if found else {}
             if not empty:
                 break
-            actions = _clean_actions(_agree(story, state, first, {**tidy, **actions}, fresh, empty if size == FILL_AGAIN else ()), story)
+            actions = _clean_actions(_agree(story, state, first, {**tidy, **actions}, fresh, empty if size != FILL_FRAMES else (), absent), story)
             refused = sum(n in fresh and n not in actions for n in empty)
         actions = {**{n: line for n, line in faceless.items() if n not in actions}, **actions}
         # Still nothing: the other project's line with everybody of this frame and somebody else beside them is better than the bare text.
         spare = {n: line for n, line in (offered or {}).items() if n in state and n not in actions and n not in named and not _drawn_place(story, n, state[n][1], line)
                  and set(state[n][0]) <= {story.numbers[p] for p in visible(line, story.characters)}}
         if spare:
-            actions = _clean_actions(_agree(story, state, first, actions, spare, spare), story)
+            actions = _clean_actions(_agree(story, state, first, actions, spare, spare, absent), story)
         for n in opened:        # a neighbour's line must not bring it back
             state[n] = state[n][0], re.sub(r'@\d+', '', state[n][1]) + f'@{spots.get(n, 0)}'
+        _only_drawn(story, state, actions, {*named, *faceless})
         _trio(story, state, actions, named)
         _surnamed(story, state, actions)
         corrected = sum(state[n] != first[n] for n in state)
@@ -1604,6 +1846,7 @@ def assign(analysis, story_text, *, allowed=True, api_key=None, client=None, cac
             client.close()
     looks, era = _hold_looks(story, looks), {**_eras(story, eras), **opened}
     _same_years(story, state, era)
+    _years_on(story, era)
     _same_age(story, state, looks, _twins(story), era)
     _grown_up(story, state, looks, era)
     _grown_old(story, state, looks, era)
@@ -1611,7 +1854,7 @@ def assign(analysis, story_text, *, allowed=True, api_key=None, client=None, cac
     hours = _hours(story)
     for n, decided in state.items():
         before = story.frames[n - 1].get('frame_cast') or {}
-        _apply(story, n, decided, actions.get(n, ''), n in unsure, things, busy, looks.get(n), era.get(n, ''), hours[n])
+        _apply(story, n, decided, actions.get(n, ''), n in unsure, things, busy, looks.get(n), era.get(n, ''), hours[n], absent.get(n, ()))
         for mark, frames in (('named', named), ('opened', opened), ('late', late)):
             if n in frames or ready and before.get(mark):
                 story.frames[n - 1]['frame_cast'][mark] = True
