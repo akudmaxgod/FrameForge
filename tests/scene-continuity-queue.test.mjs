@@ -260,8 +260,8 @@ test('newly unlocked sibling scenes fill idle slots immediately',async()=>{
   assert.equal(peak,12);
 });
 
-test('a new tab loads the pictures of the cast four at a time and each only once',async()=>{
-  let running=0,most=0,loads=0;
+test('a new tab loads every picture of the cast only once',async()=>{
+  let loads=0;
   const ctx=vm.createContext({referenceImports:new Map(),sceneTaskState:state=>({task:{},local:state}),
     async processBridgeItem(item,kind,options){
       await Promise.all(item.references.map(ref=>options.ensureReferenceMediaIdFn(ref,item.position)));
@@ -274,7 +274,7 @@ test('a new tab loads the pictures of the cast four at a time and each only once
   await ctx.processScenePool(frames,{state:{done:[],projectId:'p',flowProject:'f'},save(){},tell(){},imageConcurrency:12,
     ensureReferenceMediaIdFn:async ref=>{
       if(done.has(ref.asset_id))return ref.asset_id;
-      loads++;most=Math.max(most,++running);await new Promise(r=>setTimeout(r,10));running--;done.add(ref.asset_id);return ref.asset_id;
+      loads++;await new Promise(r=>setTimeout(r,10));done.add(ref.asset_id);return ref.asset_id;
     }});
-  assert.equal(most,4);assert.equal(loads,13);
+  assert.equal(loads,13);
 });

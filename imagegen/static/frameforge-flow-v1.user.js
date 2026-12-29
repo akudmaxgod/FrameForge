@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name FrameForge Flow Bridge (new)
 // @namespace frameforge.local.bridge
-// @version 0.1.187
+// @version 0.1.189
 // @match https://flow.google.com/project/*
 // @match https://flow.google.com/u/*/project/*
 // @grant GM_xmlhttpRequest
@@ -18,7 +18,7 @@
  'use strict';
  const CHANNEL='frameforge.bridge.v1';
  const STORE='ff-flow-v1-state';
- const BUILD='frameforge-userscript/0.1.187';
+ const BUILD='frameforge-userscript/0.1.189';
  // Flow adds /u/N when a Google account is selected. Resolve the project by
  // its route, never by a fixed segment (which would bind every account to N).
  const getFlowProjectId=(pathname=location.pathname)=>
@@ -672,6 +672,22 @@
     ontimeout:()=>reject(Error('Таймаут чтения исходного кадра из FrameForge'))
    }));
  }
+ // References go to Flow one after another, five seconds apart, and in threes: portraits, places and sheets together.
+ // The next three start only when all of these three are loaded.
+ const REFERENCES_IN_ROW=3,REFERENCE_GAP_MS=5000;
+ let referencesSent=0,referencesRunning=0,referenceSentAt=0;
+ async function withReferenceTurn(work){
+  const full=()=>referencesSent>=REFERENCES_IN_ROW&&referencesRunning>0;
+  const gap=()=>referenceSentAt+REFERENCE_GAP_MS-Date.now();
+  while(full()||gap()>0){
+   if(pauseRequested||pauseController?.signal?.aborted)throw Error('Очередь на паузе. Запрос не отправлен.');
+   await queueDelay(full()?250:Math.min(500,Math.max(1,gap())));
+  }
+  if(referencesSent>=REFERENCES_IN_ROW)referencesSent=0;
+  referencesSent++;referencesRunning++;referenceSentAt=Date.now();
+  try{return await work();}
+  finally{referencesRunning--;}
+ }
  async function ensureReferenceMediaId(ref, position, options = {}) {
    if(!ref) return null;
    const currentState = options.state || state;
@@ -727,7 +743,7 @@
 
    let importRes = null;
    try {
-    importRes = await currentGenerate({
+    importRes = await withReferenceTurn(()=>currentGenerate({
      requestId: crypto.randomUUID(),
      channel: currentChannel,
      type: 'import_source_image',
@@ -736,7 +752,7 @@
      imageDataUrl: dataUrl,
      sourceImageDataUrl: dataUrl,
      base64: dataUrl.split(',')[1]
-    }, 'import_source_image');
+    }, 'import_source_image'));
    } catch(e) {
     console.warn('[FF Bridge] Flow tool import_source_image failed for reference:', ref.name, e);
     throw e;
@@ -1067,7 +1083,10 @@
    duration_seconds:job.duration_seconds||(omni?6:5),
    aspectRatio:job.aspectRatio||job.aspect_ratio||'16:9'};
  }
- async function generate(job,type='generate',owner=state) {
+ // Pictures leave for Flow a second apart, not all free slots in the same moment.
+ const IMAGE_GAP_MS=1000;
+ let imageGap=null;
+ async function generate(job,type='generate',owner=state,counted=false) {
   const ownerRoot=rootOf(owner),root=ownerRoot?.projectId?ownerRoot:state;
   const shared=type==='import_source_image'||type==='generate'&&job.kind!=='scene_video';
   const exclusive=type==='scene_video'||type==='generate'&&job.kind==='scene_video';
@@ -1077,7 +1096,7 @@
    if(!root?.projectId||!root.flowProject)throw Error('Ожидаю привязку проекта Flow.');
    await waitForScope(root);
   }
-  if(type==='generate'&&shared&&job.kind!=='foreground_layer'&&longPauseEvery>0&&longPauseMs>0){
+  if(!counted&&type==='generate'&&shared&&job.kind!=='foreground_layer'&&longPauseEvery>0&&longPauseMs>0){
    // One long rest after every N frames sent, e.g. 3 minutes after 100 frames.
    if(Date.now()>=longRestUntil&&longCount>=longPauseEvery){longRestUntil=Date.now()+longPauseMs;longCount=0;}
    if(Date.now()<longRestUntil)tell(`Длинная пауза после ${longPauseEvery} кадров: ${Math.ceil((longRestUntil-Date.now())/1000)} сек.`);
@@ -1087,7 +1106,7 @@
    }
    longCount++;
   }
-  if(type==='generate'&&shared&&job.kind!=='foreground_layer'&&batchPause()>0){
+  if(!counted&&type==='generate'&&shared&&job.kind!=='foreground_layer'&&batchPause()>0){
    // After every batch of N images wait the chosen number of seconds. All
    // parallel senders share one rest window so a batch really pauses.
    if(Date.now()>=batchRestUntil&&batchStarted>=effectiveImageConcurrency()){
@@ -1113,8 +1132,13 @@
    }
    if(pauseRequested&&running)throw Error('Очередь на паузе. Запрос не отправлен.');
   }
+  if(type==='generate'&&shared&&imageGap){
+   await imageGap;
+   // Somebody else may have taken the slot or the turn in the meantime.
+   return generate(job,type,owner,true);
+  }
   if(needsScope&&(!binding?.confirmed||binding.projectId!==root.projectId||binding.flowProject!==root.flowProject))
-   return generate(job,type,owner);
+   return generate(job,type,owner,true);
   if(type==='scene_video'||job.kind==='scene_video')job=videoBridgeJob(job);
   return new Promise((resolve,reject)=>{
    if(type!=='ping'&&currentRestriction()){reject(Error(restrictionMessage));return;}
@@ -1127,6 +1151,10 @@
     reject(Error('Промпт превышает предел Flow 4000 символов. Запрос не отправлен; условия сохранены.'));return;
    }
    if(pending.has(job.requestId)){reject(Error('Этот запрос уже ожидает ответ Flow.'));return;}
+   if(type==='generate'&&shared){
+    const gap=queueDelay(IMAGE_GAP_MS).then(()=>{if(imageGap===gap)imageGap=null;});
+    imageGap=gap;
+   }
    const scope=needsScope?binding:null, sender=peer, origin=peerOrigin;
    const wireScope=scope?scopeFields(scope):(root?.projectId&&root.flowProject
     ? {project_id:root.projectId,flow_project_id:root.flowProject} : {});
@@ -1626,7 +1654,7 @@
                 if (isPaused()) throw Error('Очередь на паузе. Запрос не отправлен.');
                 tell(`Кадр ${item.position}: импорт составного холста в Flow${attempt > 1 ? ` · попытка ${attempt} из 3` : ''}...`);
                 try {
-                  importRes = await generate({
+                  importRes = await withReferenceTurn(()=>generate({
                     requestId: crypto.randomUUID(),
                     channel: CHANNEL,
                     type: 'import_source_image',
@@ -1638,7 +1666,7 @@
                     imageDataUrl: comp.data_url,
                     sourceImageDataUrl: comp.data_url,
                     base64: comp.data_url.split(',')[1]
-                  }, 'import_source_image');
+                  }, 'import_source_image'));
                 } catch (importError) {
                   lastImportError = importError;
                   if (attempt < 3) await sleepFn(5000 * attempt);
@@ -2243,20 +2271,10 @@
     }
     let cursor=0,firstError=null,active=0;
     const waitingForImage=[];
-    // References of a new Flow tab load side by side, a few at a time: one by one a big cast took minutes.
-    const IMPORTS_AT_ONCE=4;
-    let importsRunning=0;
-    const importsWaiting=[];
-    async function withImportSlot(work){
-     if(importsRunning>=IMPORTS_AT_ONCE)await new Promise(resolve=>importsWaiting.push(resolve));
-     else importsRunning++;
-     try{return await work();}
-     finally{const next=importsWaiting.shift();if(next)next();else importsRunning--;}
-    }
     const singleReference=(ref,position)=>{
       const key=[state.projectId,state.flowProject,ref.type,ref.asset_id||ref.portrait||ref.environment||ref.prop||ref.id].join(':');
       if(!referenceImports.has(key)){
-        const promise=withImportSlot(()=>options.ensureReferenceMediaIdFn(ref,position));
+        const promise=options.ensureReferenceMediaIdFn(ref,position);
         referenceImports.set(key,promise);
         promise.finally(()=>referenceImports.delete(key)).catch(()=>{});
       }

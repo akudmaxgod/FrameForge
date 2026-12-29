@@ -10,7 +10,7 @@ const BACKUP = 'https://flow.google.com/u/1/project/backup/tool/t2';
 
 // One FrameForge server, one shared Tampermonkey storage and two Flow tabs.
 function world(count, flowReply) {
-    const w = { imports: [], loading: 0, together: 0, values: new Map(), owner: null, command: null, asked: [], opened: [], failover: () => ({ switched: false }), tabs: {},
+    const w = { sentAt: [], imports: [], importedAt: [], values: new Map(), owner: null, command: null, asked: [], opened: [], failover: () => ({ switched: false }), tabs: {},
         scenes: Array.from({ length: count }, (_, i) => ({ scene_id: 's' + i, position: i + 1, ready_for_flow: true, flow_prompt: 'frame ' + i,
             flow_prompt_version: 'source-scene-wire/1', references: [], google_queue_enabled: true, current_revision: 1, has_image: false })) };
     w.missing = () => w.scenes.filter(scene => !scene.has_image).length;
@@ -38,19 +38,20 @@ function world(count, flowReply) {
             const reply = data => setImmediate(() => events.message({ source: peer, origin: ORIGIN, data: { channel: 'frameforge.bridge.v1', requestId: message.requestId, ...data } }));
             if (message.type === 'ping') return reply({ type: 'pong' });
             if (message.type === 'import_source_image') {
-                w.imports.push(message.scene_id); w.loading++; w.together = Math.max(w.together, w.loading);
-                setImmediate(() => { w.loading--; }); reply({ type: 'source_image_imported', result: undefined, mediaId: 'm-' + message.scene_id, scene_id: message.scene_id, source_image_asset_id: message.source_image_asset_id });
+                w.imports.push(message.scene_id); w.importedAt.push(Date.now());
+                const done = () => { reply({ type: 'source_image_imported', result: undefined, mediaId: 'm-' + message.scene_id, scene_id: message.scene_id, source_image_asset_id: message.source_image_asset_id }); };
+                const wait = w.slowImport?.[message.scene_id]; if (wait) setTimeout(done, wait); else done();
                 return;
             }
             if (message.type !== 'generate') return;
-            sent.push(message.position);
+            sent.push(message.position); w.sentAt.push(Date.now());
             const error = flowReply(name, sent.length);
             reply(error ? { type: 'error', error } : { type: 'result', result: { mediaId: 'm', mimeType: 'image/png', base64: 'iVBORw0KGgo=' } });
         } };
         const id = name + '-tab'; let first = true;
         const context = vm.createContext({
             console: { log() {}, warn() {}, error() {} }, URL, URLSearchParams, TextEncoder, AbortController, AbortSignal, atob, clearTimeout,
-            setTimeout: (fn, ms) => { setTimeout(fn, ms === 5000 || ms === 90000 || ms >= 200000 ? 20000 : Math.min(2, ms || 0)).unref(); return 0; },
+            setTimeout: (fn, ms) => { setTimeout(fn, w.realGap && ms === 1000 ? ms : ms === 5000 || ms === 90000 || ms >= 200000 ? 20000 : Math.min(2, ms || 0)).unref(); return 0; },
             setInterval: fn => { ticks.push(fn); return 0; },
             crypto: { randomUUID: () => { if (first) { first = false; return id; } return randomUUID(); }, subtle: webcrypto.subtle },
             location: { pathname: path, origin: 'https://flow.google.com' },
@@ -163,16 +164,29 @@ test('a check that came in another Flow project does not lock this one', async t
     assert.equal(main.sent.length, 0, 'nothing is sent until the user starts the queue');
 });
 
-test('ready portraits load side by side and only those the frames need', async t => {
+test('ready portraits load five seconds apart, in threes, and only those the frames need', async t => {
     const w = world(12, () => null); t.after(w.close);
-    const portrait = i => ({ id: 'c' + i, name: 'Hero ' + i, locked: true, portrait: 'a' + i, portrait_url: '/api/assets/a' + i });
-    w.cast = Array.from({ length: 20 }, (_, i) => portrait(i));
-    w.scenes.forEach((scene, i) => { scene.references = [{ type: 'character', id: 'c' + i % 6, name: 'Hero ' + i % 6, asset_id: 'a' + i % 6, url: '/api/assets/a' + i % 6 }]; });
+    w.cast = Array.from({ length: 20 }, (_, i) => ({ id: 'c' + i, name: 'Hero ' + i, locked: true, portrait: 'a' + i, portrait_url: '/api/assets/a' + i }));
+    w.scenes.forEach((scene, i) => { const n = i % 4; scene.references = [{ type: 'character', id: 'c' + n, name: 'Hero ' + n, asset_id: 'a' + n, url: '/api/assets/a' + n }]; });
+    w.slowImport = { c0: 17000 };      // the first one is still loading when the turn of the fourth comes
     const main = w.open('main', '/project/main/tool/t1'); w.owner = main.id;
     await main.start();
     assert.equal(w.missing(), 0, main.screen());
-    assert.deepEqual([...w.imports].sort(), ['c0', 'c1', 'c2', 'c3', 'c4', 'c5'], 'nobody twice, nobody without a frame');
-    assert.ok(w.together > 1 && w.together <= 4, 'at once: ' + w.together);
+    assert.deepEqual([...w.imports].sort(), ['c0', 'c1', 'c2', 'c3'], 'nobody twice, nobody without a frame');
+    const at = w.importedAt.map(time => time - w.importedAt[0]);
+    assert.ok(at[1] >= 4900 && at[1] < 8000 && at[2] - at[1] >= 4900 && at[2] < 14000, 'five seconds apart: ' + at);
+    assert.ok(at[3] >= 16900, 'the fourth waits until all three are loaded: ' + at);
+});
+
+test('pictures leave a second apart although many slots are free', async t => {
+    const w = world(5, () => null); t.after(w.close);
+    w.realGap = true;
+    const main = w.open('main', '/project/main/tool/t1'); w.owner = main.id;
+    await main.start();
+    assert.equal(w.missing(), 0, main.screen());
+    assert.equal(main.sent.length, 5, 'no frame is sent twice');
+    const gaps = w.sentAt.slice(1).map((time, i) => time - w.sentAt[i]);
+    assert.ok(gaps.every(gap => gap >= 950 && gap < 2500), 'gaps: ' + gaps);
 });
 
 test('an old limit window alone never moves a queue that works', async t => {
