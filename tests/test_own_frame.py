@@ -4,6 +4,7 @@ import json
 import shutil
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -73,6 +74,34 @@ class OwnFrameTests(unittest.TestCase):
                     if size == (600, 1200):
                         self.assertGreater(image.getpixel((512, 288))[0], 240)
                         self.assertLess(image.getpixel((20, 288))[0], 200)
+
+    def archive(self):
+        self.assertTrue(self.service.export_check(self.pid)['ok'])
+        return zipfile.ZipFile(io.BytesIO(self.service.export(self.pid)))
+
+    def test_project_with_own_frames_is_downloaded(self):
+        result = self.service.upload_own_frame(self.ids[0], picture())
+        with patch.object(self.service, 'scene_snapshot', side_effect=DomainError('no prompt')):
+            self.service.upload_own_frame(self.ids[1], picture())
+        with self.archive() as archive:
+            names = archive.namelist()
+            self.assertEqual(len([name for name in names if name.endswith('.png') and '/' not in name]), 3)
+            note = json.loads(archive.read(f"metadata/{result['generation_id']}.json"))
+        self.assertEqual(note['source'], 'own_frame')
+        self.assertNotIn('profile', note['snapshot'])
+
+    def test_lost_service_note_does_not_stop_the_download(self):
+        for path in (self.service.root / 'metadata').glob('*.json'):
+            path.unlink()
+        with self.archive() as archive:
+            self.assertIn('manifest.json', archive.namelist())
+
+    def test_lost_picture_is_told_before_the_download(self):
+        asset = self.service.db.one('SELECT a.path FROM assets a JOIN generations g ON g.asset_id=a.id WHERE g.id=?',
+                                    (self.active(self.ids[1]),))
+        (self.service.root / asset['path']).unlink()
+        with self.assertRaisesRegex(DomainError, 'Сцена 2'):
+            self.service.export_check(self.pid)
 
     def test_only_an_unreadable_file_is_refused(self):
         before = self.active(self.ids[0])

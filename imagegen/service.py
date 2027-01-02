@@ -3711,7 +3711,20 @@ class Service:
         for scene in project['scenes']:
             if not scene['active_generation_id'] or scene['stale']:
                 raise DomainError(f"Сцена {scene['position']}: нет выбранного актуального результата.", 409)
+            try:
+                self.asset(self.db.one('SELECT asset_id FROM generations WHERE id=?',
+                                       (scene['active_generation_id'],))['asset_id'])
+            except DomainError as error:
+                raise DomainError(f"Сцена {scene['position']}: {error}", 409) from error
         return {'ok': True, 'scenes': len(project['scenes'])}
+
+    @staticmethod
+    def _frame_note(generation, asset):
+        snapshot = {key: value for key, value in (generation.get('snapshot') or {}).items() if key != 'profile'}
+        return {'id': generation['id'], 'project_id': generation['project_id'], 'purpose': 'scene',
+                'snapshot': snapshot, 'sha256': asset['sha256'], 'output_size': (asset['width'], asset['height']),
+                'saved_at': generation.get('finished_at'), 'state': 'succeeded',
+                'source': 'own_frame' if snapshot.get('own_frame') else 'restored', 'error': None}
 
     def export(self, project_id, target=None):
         """Write the frames archive. With target, the archive goes to that file
@@ -3759,11 +3772,16 @@ class Service:
                 for reference in generation['snapshot'].get('references', []):
                     reference_ids.add(reference['asset_id'])
                 metadata = self.root / 'metadata' / (generation['id'] + '.json')
-                if not metadata.is_file():
-                    raise DomainError('Отсутствует metadata генерации; экспорт остановлен.', 409)
-                archive.write(metadata, 'metadata/' + metadata.name)
+                if metadata.is_file():
+                    archive.write(metadata, 'metadata/' + metadata.name)
+                else:
+                    # A service note must never keep the user from the pictures.
+                    archive.writestr('metadata/' + metadata.name, dump(self._frame_note(generation, asset)))
             for asset_id in sorted(reference_ids):
-                asset = self.asset(asset_id)
+                try:
+                    asset = self.asset(asset_id)
+                except DomainError:
+                    continue        # an old reference is gone; the frames are all here
                 archive.write(self.root / asset['path'], f'references/{asset_id}.png')
             columns, cell_width, cell_height = 4, 320, 210
             rows = (len(contact_items) + columns - 1) // columns
