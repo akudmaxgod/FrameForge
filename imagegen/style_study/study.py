@@ -148,7 +148,7 @@ class Studies:
             item['take'] = old.get((item['kind'], item['name']), item['take'])
         known = sum(bool(f) for v in videos for f in v['frames'])
         study = {'videos': videos, 'techniques': found, 'pace': count.pace(videos), 'sizes': count.usual(videos, 'size'),
-                 'backgrounds': count.usual(videos, 'background'), 'agreement': count.agreement(*second),
+                 'backgrounds': count.usual(videos, 'background'), 'ai_share': count.ai_share(videos), 'agreement': count.agreement(*second),
                  'known': round(100 * known / sum(len(v['frames']) for v in videos)), 'cost': round(spent[0], 4), **deep, 'profile_id': self._link(options['channel'])}
         with self.db.transaction() as conn:
             conn.execute('INSERT OR REPLACE INTO style_studies(channel_id,study_json,made_at) VALUES(?,?,?)',

@@ -170,15 +170,52 @@ SURVIVAL_THING = (
     'damp plaster, peeling paint, rust and old wood, light fog. No game interface')
 
 
+# Stories about religions, prophecies, demons and lost cults. Watched channels mix old canvases, frescoes and engravings;
+# one story needs one hand, so it is a single painter here. The darkness comes from the light, not from a border.
+SACRED_PREFIX = 'Dark sacred oil painting'
+SACRED_FLOW_STYLE = (
+    'Dark sacred oil painting, an old-master canvas with baroque tenebrism and the uneasy mood of late 19th-century symbolism. '
+    'Visible brushwork and impasto, aged varnish, fine craquelure, touches of worn gold leaf. '
+    'Most of the frame sinks into umber-black; one motivated light, such as a candle, brazier, moon, eclipse or a shaft from a high window, models faces, hands and the main subject so they read at a glance. '
+    'Palette: near-black, burnt umber, bone and tarnished gold with one accent of blood red or ember orange. '
+    'Solemn monumental composition: one dominant figure, creature or symbol, often frontal like an altar image or seen from below; small people give scale. '
+    'Sacred symbols, clothing and architecture belong only to the faith and age the story names, never mixed. '
+    'Angels, demons and gods appear only when the story calls for them and look as their own tradition describes them, painted with the same brush, not like game or comic creatures. '
+    'Dread through stillness, awe and shadow before gore. Keep the story era, cast, action and setting. '
+    'The painting fills the image edge to edge: no picture frame, museum wall, vignette, film border or torn paper. Not a photograph, 3D render, glossy digital art or cartoon.')
+SACRED_GROUNDING = 'The whole image is one dark old-master oil painting on canvas: visible brushwork, aged varnish, one motivated light.'
+# The face is what every later frame copies, so the portrait is lit better than the frames.
+SACRED_PORTRAIT = (
+    'Dark sacred oil painting, old-master portrait on canvas with visible brushwork, aged varnish and fine craquelure. '
+    'Plain umber-dark background, soft warm light from one side; the whole face, both eyes, hair and clothes stay clearly readable. '
+    'Palette of burnt umber, bone and tarnished gold. No halo, wings or sacred signs unless the description names them. '
+    'No picture frame, no text, not a photograph, 3D render or cartoon')
+# Pictures of places and things: words about faces and people would bring people in.
+SACRED_THING = (
+    'Dark sacred oil painting, old-master canvas with visible brushwork, aged varnish and fine craquelure: umber-black shadows, one motivated candle, moon or window light, '
+    'burnt umber, bone and tarnished gold with a rare blood-red accent, worn stone, old wood, wax and smoke. No picture frame, not a photograph or 3D render')
+
+
+def is_sacred_style(style):
+    return str(style or '').strip().casefold().startswith(SACRED_PREFIX.casefold())
+
+
+def portrait_look(style):
+    """The style for a portrait: its face must stay readable also in a dark look."""
+    return SURVIVAL_PORTRAIT if is_survival_style(style) else SACRED_PORTRAIT if is_sacred_style(style) else style
+
+
 def fresh_look(style):
     """The style for a place or a thing; an older project has the former words saved."""
-    return SURVIVAL_THING if is_survival_style(style) else style
+    return SURVIVAL_THING if is_survival_style(style) else SACRED_THING if is_sacred_style(style) else style
 
 
 def photo_look(style):
-    """Wire text and closing line of a photographic style with a look of its own, or None."""
+    """Wire text and closing line of a style with a look of its own, or None."""
     if is_film_style(style):
         return FILM_FLOW_STYLE, FILM_GROUNDING
     if is_survival_style(style):
         return SURVIVAL_FLOW_STYLE, SURVIVAL_GROUNDING
+    if is_sacred_style(style):
+        return SACRED_FLOW_STYLE, SACRED_GROUNDING
     return None

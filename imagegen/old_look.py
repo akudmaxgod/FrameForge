@@ -17,7 +17,10 @@ def drawn_before(connection, scene_id):
     """Is the chosen picture of this frame from the time when the style was a film still?"""
     row = connection.execute('''SELECT g.snapshot FROM scenes s JOIN projects p ON p.id=s.project_id
         JOIN generations g ON g.id=s.active_generation_id WHERE s.id=?''', (scene_id,)).fetchone()
-    prompt = str(json.loads(row['snapshot'] or '{}').get('prompt') or '') if row else ''
+    snapshot = json.loads(row['snapshot'] or '{}') if row else {}
+    if snapshot.get('own_frame'):
+        return False       # the user's own picture is never redrawn by itself
+    prompt = str(snapshot.get('prompt') or '')
     return SURVIVAL_FORMER in prompt and SURVIVAL_PREFIX not in prompt
 
 

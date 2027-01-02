@@ -30,7 +30,7 @@ async function buildFullScienceFromStudio(){
 const main=document.querySelector('#main'), controls=document.querySelector('#controls');
 mountModeShell(document.querySelector('#mode-rail'),main.parentElement,document.querySelector('#mode-content'),api,{
   stories:{title:'Истории',icon:'cinema'},
-  niches:{title:'Поиск ниш',icon:'search',load:()=>import('./niche-finder.mjs?v=30')},
+  niches:{title:'Поиск ниш',icon:'search',load:()=>import('./niche-finder.mjs?v=31')},
   channels:{title:'Мои каналы',icon:'people',load:()=>import('./my-channels.mjs?v=7')},
 });
 startBell(api);
@@ -843,17 +843,18 @@ function readFileAsBase64(file){
   });
 }
 
-function makeUploadButton(label, uploadEndpoint, successMessage='Изображение успешно загружено!'){
+function makeUploadButton(label, uploadEndpoint, successMessage='Изображение успешно загружено!', extra={}, className='small-button'){
   const fileInput = el('input', undefined, 'card-upload-input');
   fileInput.type = 'file';
   fileInput.accept = 'image/*';
-  const btn = button(label, () => fileInput.click(), 'small-button');
+  const btn = button(label, () => fileInput.click(), className);
   fileInput.addEventListener('change', async () => {
     if (!fileInput.files || !fileInput.files[0]) return;
     try {
       showNotice('⏳ Загрузка изображения...');
       const base64 = await readFileAsBase64(fileInput.files[0]);
-      await action(uploadEndpoint, { image: base64 }, successMessage);
+      fileInput.value = '';
+      await action(uploadEndpoint, { image: base64, ...extra }, successMessage);
     } catch (e) {
       showNotice(e.message, true);
     }
@@ -863,7 +864,7 @@ function makeUploadButton(label, uploadEndpoint, successMessage='Изображ�
   return wrap;
 }
 
-function attachDragAndDrop(element, uploadEndpoint, successMessage='Изображение успешно загружено!'){
+function attachDragAndDrop(element, uploadEndpoint, successMessage='Изображение успешно загружено!', extra={}){
   element.addEventListener('dragover', (e) => {
     e.preventDefault();
     element.classList.add('drag-over');
@@ -879,7 +880,7 @@ function attachDragAndDrop(element, uploadEndpoint, successMessage='Изобра
       try {
         showNotice('⏳ Загрузка перетащенного изображения...');
         const base64 = await readFileAsBase64(files[0]);
-        await action(uploadEndpoint, { image: base64 }, successMessage);
+        await action(uploadEndpoint, { image: base64, ...extra }, successMessage);
       } catch (err) {
         showNotice(err.message, true);
       }
@@ -2965,7 +2966,16 @@ function renderSceneCard(scene){
       regenerateBtn.disabled=false;
     }
   });
-  topActions.append(regenerateBtn,animBtn);
+  topActions.append(regenerateBtn);
+  // Science frames are assembled locally from their plan, so a picture cannot replace them.
+  if(!scene.data?.science_atlas){
+    const own=makeUploadButton('Свой кадр',`/scenes/${scene.id}/upload`,`Кадр ${scene.position}: ваш кадр загружен и выбран.`,{own:true},'scene-regenerate-btn');
+    own.querySelector('button').dataset.testid=`own-frame-${scene.position}`;
+    own.querySelector('button').title='Загрузить свою картинку для этого кадра. Она принимается без проверок.';
+    own.addEventListener('click',e=>e.stopPropagation());
+    topActions.append(own);
+  }
+  topActions.append(animBtn);
   visual.append(topActions);
 
   const body=el('div',undefined,'scene-body');
@@ -3085,7 +3095,7 @@ function renderSceneCard(scene){
     body.append(progressMeter(display,true));
   }
   card.append(visual,body);
-  attachDragAndDrop(card, `/scenes/${scene.id}/upload`, `Кадр ${scene.position} успешно сохранён!`);
+  if(!scene.data?.science_atlas)attachDragAndDrop(card, `/scenes/${scene.id}/upload`, `Кадр ${scene.position}: ваш кадр загружен и выбран.`, {own:true});
   return card;
 }
 

@@ -1268,6 +1268,26 @@ class Worker:
                 has_divider(neutral_divider.mean(axis=1), image.height, 'horizontal'))
 
     @staticmethod
+    def _ink_is_lettering(ink, dark):
+        """Tell words in a balloon from a picture in it.
+
+        A thought balloon that shows a coat, a house or a face is ordinary
+        drawing. Words are several marks of one height standing in a row.
+        """
+        import cv2
+        _, _, stats, _ = cv2.connectedComponentsWithStats(ink)
+        marks = [tuple(int(v) for v in row) for row in stats[1:]
+                 if row[cv2.CC_STAT_AREA] >= 6 and row[cv2.CC_STAT_HEIGHT] >= 5]
+        if not marks:
+            return False
+        longest = max(
+            sum(abs((top + height / 2) - (other[1] + other[3] / 2)) <= height * 0.45 and
+                0.55 <= other[3] / height <= 1.8 for other in marks)
+            for _, top, _, height, _ in marks)
+        drawing = max(mark[4] for mark in marks) > dark * 0.45
+        return longest >= (6 if drawing else 3)
+
+    @staticmethod
     def _has_embedded_text(image):
         """Reject subtitle overlays and speech bubbles, not ordinary in-world text.
 
@@ -1435,10 +1455,15 @@ class Worker:
                 fill_ratio = area / float(max(1, bw * bh))
                 if fill_ratio < 0.55 or fill_ratio > 0.92:
                     continue
-                inner = gray[y:y + bh, x:x + bw]
-                dark = np.count_nonzero(inner < 110)
+                # Look strictly inside the balloon: its own outline is not ink.
+                inside = np.zeros((bh, bw), np.uint8)
+                cv2.drawContours(inside, [contour], -1, 255, -1, offset=(-x, -y))
+                inside = cv2.erode(inside, np.ones((7, 7), np.uint8))
+                ink = ((gray[y:y + bh, x:x + bw] < 110) & (inside > 0)).astype(np.uint8)
+                dark = int(ink.sum())
                 # Text must occupy a meaningful but not dominant part of bubble.
-                if dark >= max(35, int(area * 0.008)) and dark <= int(area * 0.28):
+                if (max(35, int(area * 0.008)) <= dark <= int(area * 0.28) and
+                        Worker._ink_is_lettering(ink, dark)):
                     return True
             return False
         except Exception as err:

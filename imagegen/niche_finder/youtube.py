@@ -274,10 +274,13 @@ def web_about(ch: Channel):
 
 def web_uploads(ch: Channel, n=50):
     import yt_dlp
-    with yt_dlp.YoutubeDL({**YDL_OPTS, "playlistend": n}) as y:
+    # Дата со страницы примерная («3 дня назад»): хранится отдельно и годится только для недельной сводки.
+    rough = {"extractor_args": {"youtubetab": {"approximate_date": [""]}}}
+    with yt_dlp.YoutubeDL({**YDL_OPTS, **rough, "playlistend": n}) as y:
         info = y.extract_info(f"https://www.youtube.com/channel/{ch.id}/videos", download=False) or {}
     ch.uploads = [{"id": e["id"], "title": e.get("title") or "", "views": e.get("view_count") or 0,
-                   "duration": e.get("duration") or 0, "published": None}
+                   "duration": e.get("duration") or 0, "published": None,
+                   "about": date.fromtimestamp(e["timestamp"]).isoformat() if e.get("timestamp") else None}
                   for e in (info.get("entries") or []) if e and e.get("id")]
     names = restore_titles({u["id"]: u["title"] for u in upload_hits(ch)}, LANGUAGES.get(ch.language))
     for upload in ch.uploads:

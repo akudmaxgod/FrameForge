@@ -457,6 +457,22 @@ class FrameCastTests(unittest.TestCase):
         self.assertEqual((eras[0], eras[38], eras[39], eras[59]), ('Африка, 1960-е', 'Африка, 1960-е', 'США, 1998 год', 'США, 1998 год'))
         self.assertEqual([k for k, _ in model.asked].count('when'), 1)
 
+    def test_money_for_the_country_and_the_years_is_kept(self):
+        """Lines for the artist took everything, and every part told a genre instead of its country."""
+        from unittest import mock
+        from imagegen.script_analysis import frame_cast as step
+        price = lambda prompt, *_: {step.WHEN: .004, step.PROMPT + step.NO_ACTIONS: .001}.get(prompt, .02)
+        def reply(kind, text, numbers):
+            return {'f': [], 'e': [[1, 'Англия, 1968']]} if kind == 'when' else {'f': [[numbers[0], [1]]] if numbers else [], 'e': 'историческая драма'}
+        for spent, asked, count in ((.033, 1, 60), (.0375, 0, 59)):       # without money for both, who is seen comes first
+            value = self.long_story(count); value["deepseek_usage"] = {'cost_usd': spent}
+            model = self.by_question(reply)
+            with mock.patch.object(step, 'worst_price', price):
+                frames = self.run_pass(model, value)['scenes']
+            self.assertEqual([k for k, _ in model.asked].count('when'), asked)
+            self.assertTrue([k for k, _ in model.asked].count('main'))
+            self.assertEqual({f['frame_cast']['era'] for f in frames}, {'Англия, 1968' if asked else ''})
+
     def test_a_prologue_shows_the_person_named_only_later(self):
         value = self.long_story()
         def quote(n, text):

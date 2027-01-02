@@ -92,7 +92,7 @@ def compare(service, study):
             row['data'] = json.loads(row['data'])
             name = row['data'].get('technique') or ''
             frames.setdefault(name, []).append({'position': row['position'], 'asset': row['asset_id']})
-        result.append({**project, 'frames': len(rows), 'ready': sum(bool(row['asset_id']) for row in rows),
+        result.append({**project, 'ai_share': ai_time(document), 'frames': len(rows), 'ready': sum(bool(row['asset_id']) for row in rows),
                        'ours': {**_montage(document, {row['id']: row['data'] for row in rows}), **{'base:' + name: found[:6] for name, found in frames.items() if name},
                                 'usual': [f for f in frames.get('', []) if f['asset']][:6]}})
     return {'projects': result}
@@ -102,6 +102,19 @@ PANELS = {'number': ('over:число',), 'share': ('over:число', 'base:г�
           'timeline': ('over:число',), 'arrow': ('over:стрелка или обводка',), 'outline': ('over:стрелка или обводка',),
           'route': ('base:карта',), 'collage': ('base:коллаж',)}
 ACCENTS = {'punch': 'наезд', 'pull': 'отъезд', 'shake': 'тряска'}
+
+
+def ai_time(document):
+    """Per cent of the video taken by our generated frames: found and imported materials are the rest. None without a montage."""
+    made = total = 0
+    for clip in document.get('clips') or ():
+        if clip.get('excluded'):
+            continue
+        length = max((clip.get('trim_out_ms') or 0) - (clip.get('trim_in_ms') or 0), 0) / (clip.get('playback_rate') or 1) + (clip.get('hold_last_ms') or 0)
+        total += length
+        if clip.get('source_kind') != 'footage' and not clip.get('footage_overlay'):
+            made += length
+    return round(100 * made / total) if total else None
 
 
 def _move(clip, scene):

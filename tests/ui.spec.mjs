@@ -113,6 +113,13 @@ test('основные кнопки и центральная сетка раб�
   assert.equal(await page.locator('.scene-card .scene-props-tags').count(), 0);
   assert.equal(await page.locator('[data-testid^="regenerate-scene-"]').count(), 4);
   assert.equal(await page.locator('[data-testid^="animate-scene-"]').count(), 4);
+  // The user's own picture goes straight into the frame, even the same one in two frames.
+  const ownPicture=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64');
+  for(const position of [3,4]){
+    const [chooser]=await Promise.all([page.waitForEvent('filechooser'),page.getByTestId(`own-frame-${position}`).click()]);
+    await chooser.setFiles({name:'own.png',mimeType:'image/png',buffer:ownPicture});
+    await page.waitForFunction(n=>document.querySelector('#notice')?.textContent.includes(`Кадр ${n}: ваш кадр загружен`),position);
+  }
   // The per-card control is compact until its native disclosure is opened.
   const choice = page.getByTestId('omni-select-1');
   assert.equal(await choice.count(), 1);

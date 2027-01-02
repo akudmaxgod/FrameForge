@@ -430,3 +430,15 @@
 .made-ours { display:grid; grid-template-columns:repeat(3,minmax(0,200px)); gap:8px; align-items:center; }
 .made-ours p { grid-column:1/-1; margin:0; font-size:14px; color:#c6c3bd; }
 @media(max-width:760px){.made-pair{grid-template-columns:minmax(0,1fr)}}
+.niche-week { display:grid; gap:12px; min-width:0; margin:4px 0 20px; padding:18px 20px; border:1px solid #3a3a3c; border-radius:12px; background:#1e1e20; overflow-wrap:anywhere; }
+.niche-week h2 { font-size:19px; }
+.niche-week h3 { font-size:15px; }
+.niche-week summary, .niche-insight summary { cursor:pointer; }
+.week-list { display:grid; gap:10px; margin:0; padding:0; list-style:none; }
+details > .week-list { margin-top:10px; }
+.week-list small { display:block; margin-top:2px; color:#adaaa4; }
+.week-similar li { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.week-times { color:#a7dfb6; }
+.week-compare { margin:10px 0; border-collapse:collapse; font-size:13px; }
+.week-compare :is(th,td) { padding:6px 14px 6px 0; text-align:left; font-weight:400; border-bottom:1px solid #3a3a3c; }
+.week-compare th { color:#adaaa4; }

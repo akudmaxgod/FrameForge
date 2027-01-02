@@ -45,12 +45,13 @@ function world(count, flowReply) {
             }
             if (message.type !== 'generate') return;
             sent.push(message.position); w.sentAt.push(Date.now());
+            if (w.mute?.(message.position)) { w.muted = [...(w.muted || []), message.position]; return; }
             const error = flowReply(name, sent.length);
             reply(error ? { type: 'error', error } : { type: 'result', result: { mediaId: 'm', mimeType: 'image/png', base64: 'iVBORw0KGgo=' } });
         } };
         const id = name + '-tab'; let first = true;
         const context = vm.createContext({
-            console: { log() {}, warn() {}, error() {} }, URL, URLSearchParams, TextEncoder, AbortController, AbortSignal, atob, clearTimeout,
+            console: { log() {}, warn() {}, error() {} }, URL, URLSearchParams, TextEncoder, AbortController, AbortSignal, atob, clearTimeout, navigator: w.navigator,
             setTimeout: (fn, ms) => { setTimeout(fn, w.realGap && ms === 1000 ? ms : ms === 5000 || ms === 90000 || ms >= 200000 ? 20000 : Math.min(2, ms || 0)).unref(); return 0; },
             setInterval: fn => { ticks.push(fn); return 0; },
             crypto: { randomUUID: () => { if (first) { first = false; return id; } return randomUUID(); }, subtle: webcrypto.subtle },
@@ -162,6 +163,46 @@ test('a check that came in another Flow project does not lock this one', async t
     assert.ok(await w.until(() => !w.values.get(hold)), main.screen());
     assert.equal(w.opened.length, 1);
     assert.equal(main.sent.length, 0, 'nothing is sent until the user starts the queue');
+});
+
+test('a check that stopped one story does not hold another one', async t => {
+    const w = world(4, () => null); t.after(w.close);
+    const hold = 'ff-flow-v1-provider-hold';
+    w.values.set(hold, { recordedAt: 1, requestId: 'r', flowProject: 'main', projectId: 'old' });
+    const main = w.open('main', '/project/main/tool/t1'); w.owner = main.id;
+    const key = vm.runInNewContext(source.match(/const RECOVERY_STORE=[^;]+;/)[0] + 'RECOVERY_STORE') + ':main';
+    const old = { enabled: false, pausedByProvider: true, projectId: 'old', args: [['s1'], null, true] };
+    w.values.set(key, old);
+    main.press('Проверка в Flow завершена');
+    assert.ok(await w.until(() => !w.values.get(hold)), main.screen());
+    assert.match(main.screen(), /Очередь прежнего проекта сохранена/);
+    assert.equal(main.sent.length, 0, 'nothing is sent until the user starts the queue');
+    assert.deepEqual(w.values.get(key + ':old'), old, 'the old queue keeps its place');
+    await main.press('ФФ: старт / продолжить');
+    assert.ok(await w.until(() => w.missing() === 0), main.screen());
+    assert.deepEqual(w.values.get(key + ':old'), old);
+});
+
+test('a few slow gaps do not hold the frames after them', async t => {
+    const w = world(12, () => null); t.after(w.close);
+    for (const scene of w.scenes) if (scene.position > 2 && scene.position < 6) scene.has_image = true;
+    w.mute = position => position <= 2;
+    const main = w.open('main', '/project/main/tool/t1'); w.owner = main.id;
+    void main.start();
+    assert.ok(await w.until(() => w.missing() === 2), main.screen());
+    assert.deepEqual([...new Set(w.muted)].sort(), [1, 2]);
+    assert.deepEqual(main.sent.slice(0, 2), [1, 2], 'the gaps still leave first');
+});
+
+test('the tab holds a lock only while the queue works', async t => {
+    const w = world(4, () => null); t.after(w.close);
+    let held = 0, taken = 0;
+    w.navigator = { locks: { request: async (name, work) => { held++; taken++; try { return await work(); } finally { held--; } } } };
+    const main = w.open('main', '/project/main/tool/t1'); w.owner = main.id;
+    assert.equal(taken, 0);
+    await main.start();
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(w.missing(), 0); assert.equal(taken, 1); assert.equal(held, 0);
 });
 
 test('ready portraits load five seconds apart, in threes, and only those the frames need', async t => {

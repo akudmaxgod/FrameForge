@@ -2,7 +2,8 @@ import {node,button,field,link,youtube} from './niche-ui.mjs';
 import {channelsView} from './channels-view.mjs?v=3';
 import {findView} from './find-view.mjs';
 import {marketsView} from './markets-view.mjs?v=3';
-import {styleView} from './style-view.mjs?v=6';
+import {styleView} from './style-view.mjs?v=7';
+import {weekBlock,outlookParts} from './week-view.mjs?v=1';
 
 const active=new Set(['queued','running','cancelling']);
 const labels={niches:'Ниши',fresh:'Взлетевшие каналы',hits:'Выстрелившие видео',young:'Все новички',log:'Журнал',
@@ -12,7 +13,7 @@ const sheets={niches:'Ниши',fresh:'Свежие растущие',hits:'Вы
 const columns={
   niches:['Вердикт','Ниша (запрос)','Почему','Рядом растёт','Риски',['Новички с хитом','Новичков с хитом'],
     ['Новички с регулярным успехом','Успех повторили'],['Обычный новичок, просмотров','Обычный новичок'],'На кого смотреть',['1. Нет суперконкуренции','Конкуренция'],['2. Новые набирают','Новые'],
-    ['3. Старые набирают','Старые'],['Свежих растущих','Взлетели'],'Каналов','Медиана просмотров',
+    ['3. Старые набирают','Старые'],['Свежих растущих','Взлетели'],'Каналов','Медиана просмотров','Срок жизни','Запас тем',
     'Роликов по теме','Макс. просмотров','Видео/нед. у конкурентов',
     'Частые слова (выстрелившие)','Шаблоны заголовков'],
   fresh:['Канал','Тип',['Просм./день с запуска','Просм. в день'],'Сейчас',['Роликов-хитов','Хитов'],'Хитов по теме','Подписчики',
@@ -65,6 +66,7 @@ function addDialog(screen,title){
 
 export function mount(root,api){
   let disposed=false,timer,version=0,job=null,running=null,tab='niches',searchTab='niches',topicTab='niches',filter='',history=[],busy=false;
+  let week=null,similar=[],clickedNiche='';
   let watched=[],watchStale=false,watchBusy=false,watchNote='',cardLimit=6;
   // The limits the shown search was made with; the numbers of the form change them, but only when they are edited.
   const limits=['max_age','young_days','hit_max_age'],view={};
@@ -595,6 +597,8 @@ export function mount(root,api){
       const facts=factLine(focus),proof=evidence(focus);
       if(facts)details.append(node('p',facts));
       if(focus['На кого смотреть'])details.append(node('p','На кого смотреть — '+focus['На кого смотреть']));
+      details.append(...outlookParts(focus,proofs));
+      if(!focus['Срок жизни']&&microSkipped())details.append(node('p','Срок жизни и запас тем не определены: '+microSkipped()+'.'));
       if(proof)details.append(node('h3','Ролики новичков, на которых основан вывод'),proof);
       details.append(node('p','Слова хитов — '+(focus['Частые слова (выстрелившие)']||'—')),
         node('p','Шаблоны заголовков — '+(focus['Шаблоны заголовков']||'—')));
@@ -686,6 +690,7 @@ export function mount(root,api){
     ].filter(Boolean).join(' · ');
   }
 
+  const proofs=items=>evidence({'_Доказательства':items});
   function evidence(entry){
     const items=(entry['_Доказательства']??[]).map(item=>[item,youtube(item['Ссылка на видео'])]).filter(([,target])=>target?.id);
     if(!items.length)return null;
@@ -698,6 +703,7 @@ export function mount(root,api){
       withRussian(card,item['Название']).append(
         node('span',item['Канал']+(typeof age==='number'?' · каналу '+age+' дн.':'')+(typeof subs==='number'?' · '+format(subs)+' подп.':''),'niche-hit-channel'),
         node('small',format(item['Просмотры'])+' просмотров'+(item['Дата']?' · '+new Date(item['Дата']).toLocaleDateString('ru-RU'):'')));
+      if(item['Пометка'])card.append(node('small',item['Пометка'],'week-times'));
       holder.append(card);
     }
     return holder;
@@ -728,6 +734,7 @@ export function mount(root,api){
       card.append(node('p',factLine(entry),'niche-facts'));
       line('На кого смотреть',entry['На кого смотреть']);
       line('Риски',entry['Риски']);
+      card.append(...outlookParts(entry,proofs));
       const proof=evidence(entry);if(proof)card.append(proof);
       if(entry['Идеи роликов']){
         const ideas=node('details'),list=node('ul');
@@ -796,6 +803,7 @@ export function mount(root,api){
     if(block.childElementCount)content.prepend(block);
   }
 
+  function takeWatch(data){watched=data.channels;watchStale=Boolean(data.stale);week=data.week??null;similar=data.similar??[];}
   async function changeWatch(action,payload){
     if(watchBusy)return;
     watchBusy=true;watchNote=action==='remove'?'':'Загружаю данные канала…';
@@ -805,7 +813,8 @@ export function mount(root,api){
     try{
       const data=await api('/niches/watch/'+action,payload);
       if(disposed)return;
-      watched=data.channels;watchStale=false;
+      // A channel starred in the catalogue is asked about when the section is opened.
+      takeWatch(data);if(action==='refresh'||tab==='watch')watchStale=false;
       watchNote=data.message||(action==='add'?'Канал добавлен в раздел «Слежу».':'');
     }catch(error){watchNote=error.status===404?'Перезапустите программу, чтобы следить за каналами.':error.message;watchStale=false;}
     finally{watchBusy=false;if(!disposed)redraw();}
@@ -815,7 +824,7 @@ export function mount(root,api){
     try{
       const data=await api('/niches/watch');
       if(disposed)return;
-      watched=data.channels;watchStale=data.stale;updateTabs();channels.stars();
+      takeWatch(data);updateTabs();channels.stars();
     }catch{}   // an older server without the list: the rest of the screen must work
   }
 
@@ -837,9 +846,10 @@ export function mount(root,api){
     if(!watched.length)content.replaceChildren(node('p','Пока пусто. Нажмите «Следить» у канала в разделе «Каналы» или добавьте его по ссылке.'));
     const focused=document.activeElement===watchInput;
     watchSave.disabled=watchBusy;watchRefresh.disabled=watchBusy||!watched.length;
-    const note=node('p',watchNote||'Каналы, за которыми вы следите: растут ли подписчики и просмотры, что вышло за 14 дней. Числа обновляются раз в день, когда вы открываете этот раздел. Прирост появится со второго дня.','niche-micro-note');
+    const note=node('p',watchNote||'Каналы, за которыми вы следите: растут ли подписчики и просмотры, что вышло за неделю. Числа обновляются раз в день, когда вы открываете этот раздел. Прирост появится со второго дня.','niche-micro-note');
     note.setAttribute('role','status');
     content.prepend(watchForm,note);
+    if(week&&watched.length)note.after(weekBlock({data:week,similar,cards:proofs,busy:watchBusy,follow:id=>void changeWatch('add',{channel:id})}));
     if(focused)watchInput.focus();
   }
 
@@ -906,14 +916,15 @@ export function mount(root,api){
       if(tab==='niches'){
         row.dataset.niche=entry['Ниша (запрос)'];
         row.dataset.verdict=entry['Вердикт'];
-        row.onclick=()=>setFilter(row.dataset.niche);
-        row.ondblclick=()=>setFilter(row.dataset.niche,true);
+        // The page moves after the first click, so the second one may land on a neighbour: the first decides.
+        row.onclick=event=>{if(event.detail<2){clickedNiche=row.dataset.niche;setFilter(clickedNiche);}};
+        row.ondblclick=()=>setFilter(clickedNiche||row.dataset.niche,true);
       }else if(target){
         row.ondblclick=event=>{if(!event.target.closest('a'))window.open(target.href,'_blank','noopener,noreferrer');};
       }
       for(const [key] of fields){
         const cell=row.insertCell();cell.dataset.label=names.get(key);
-        if(tab==='niches'&&key==='Ниша (запрос)')cell.append(button(entry[key],()=>setFilter(entry[key])));
+        if(tab==='niches'&&key==='Ниша (запрос)')cell.append(button(entry[key],()=>{}));   // the row answers the click
         else if(target&&key===(tab==='hits'?'Название':'Канал')){
           cell.append(link(entry[key],target.href,true));
           if(tab==='hits')withRussian(cell,entry[key]);

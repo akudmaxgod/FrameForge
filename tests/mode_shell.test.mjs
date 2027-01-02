@@ -44,7 +44,9 @@ test('Mirage keeps the story workspace, lazily loads niches and supports URL nav
   assert.equal(loads,1);
   const stamp=new Date().toISOString();
   const row={'Ниша (запрос)':'Русская история','Каналов':3,'Вердикт':'БРАТЬ',
-    'Частые слова (выстрелившие)':'летопись','Шаблоны заголовков':'Кто основал …'};
+    'Частые слова (выстрелившие)':'летопись','Шаблоны заголовков':'Кто основал …','Срок жизни':'вечная','_Почему срок':'Интерес не проходит.','Запас тем':'18 — примерно на 4 мес.',
+    '_Темы':[{name:'Основание Москвы',videos:2,views:90000}],'_Сравнение':{strong:{'Роликов':12,'Длина, мин':25},weak:{'Роликов':7,'Длина, мин':11},points:['В удачных есть имя'],
+      examples:[{'Название':'Слабый ролик','Канал':'Тишина','Просмотры':120,'Ссылка на видео':'https://www.youtube.com/watch?v=abcdefghijk'}]}};
   const second={'Ниша (запрос)':'Космос','Каналов':1,'Вердикт':'нет'};
   const channels=[{'Канал':'История','Ниши':'Русская история','Возраст, дн.':50},
     {'Канал':'Звёзды','Ниши':'Космос','Возраст, дн.':60}];
@@ -68,7 +70,10 @@ test('Mirage keeps the story workspace, lazily loads niches and supports URL nav
     if(action)watchCalls.push([action,route.request().postDataJSON()]);
     if(action==='add')watched=[{'Канал':'История','_id':'UC'+'a'.repeat(22),'Подписчиков в день':12,'Ссылка на канал':channelUrl('a'),'Сейчас':'растёт'}];
     if(action==='remove')watched=[];
-    return route.fulfill({json:{channels:watched,stale:false}});
+    const videos=[['Летопись Рима','выстрелил',7.4],['Быт писцов','не пошёл',.3],['Новый ролик','рано судить',null]].map(([title,verdict,times])=>({'Название':title,'Канал':'История',
+      'Итог':verdict,'Раз к обычному':times,'Просмотры':9000,'Дата':'2026-12-29','Ссылка на видео':'https://www.youtube.com/watch?v=abcdefghijk'}));
+    return route.fulfill({json:{channels:watched,stale:false,week:watched.length?{videos,shared:[videos.slice(0,2)],quiet:['Тихий'],unknown:[]}:null,
+      similar:watched.length?[{'_id':'UC'+'d'.repeat(22),'Канал':'Сосед','Почему':'найден по запросу «Рим»','Подписчики':900,'Ссылка на канал':channelUrl('d')}]:[]}});
   });
   const completed={id:'fixture',state:'done',progress:100,created_at:stamp,keywords:['Русская история','Космос'],
     options:{period:'week',per_query:120},results:{'Ниши':[row,second],'Микрониши':micro,'Все каналы':channels,
@@ -123,6 +128,13 @@ test('Mirage keeps the story workspace, lazily loads niches and supports URL nav
   await page.getByRole('button',{name:'Слежу (1)',exact:true}).click();
   await page.getByLabel('Ссылка на канал или на его ролик').waitFor();
   await page.getByRole('link',{name:'История',exact:true}).waitFor();
+  const digest=page.getByRole('region',{name:'Сводка за неделю'});
+  await digest.getByText('Роликов: 3 · выстрелило: 1 · не пошло: 1').waitFor();
+  await digest.getByText('×7,4 к обычному').waitFor();
+  await digest.getByText('Без новых роликов: Тихий').waitFor();
+  assert.equal(await digest.getByRole('link',{name:'Новый ролик'}).isVisible(),false);
+  await digest.getByText('Остальные ролики: 1').click();await digest.getByRole('link',{name:'Новый ролик'}).waitFor();
+  await digest.getByRole('button',{name:'Следить: Сосед'}).waitFor();
   if(process.env.NICHE_SHOT)await page.screenshot({path:process.env.NICHE_SHOT.replace('.png','-watch.png'),fullPage:true});
   await page.getByRole('button',{name:'Не следить: История'}).click();
   await page.getByRole('button',{name:'Слежу (0)',exact:true}).waitFor();
@@ -132,6 +144,11 @@ test('Mirage keeps the story workspace, lazily loads niches and supports URL nav
   await page.getByRole('button',{name:'Ниши',exact:true}).click();
   await page.getByRole('button',{name:'Русская история',exact:true}).click();
   await page.getByText('Слова хитов — летопись').waitFor();
+  await page.getByText('вечная. Интерес не проходит.').waitFor();
+  await page.getByText('18 — примерно на 4 мес. при ролике в неделю').waitFor();
+  await page.getByText('Чем удачные ролики отличаются от неудачных').click();
+  await page.getByRole('link',{name:/Слабый ролик/}).waitFor();await page.getByText('В удачных есть имя').waitFor();
+  if(process.env.NICHE_SHOT)await page.screenshot({path:process.env.NICHE_SHOT.replace('.png','-outlook.png'),fullPage:true});
   assert.deepEqual(await page.locator('.niche-micro-card h3').allInnerTexts(),['Быт писцов']);
   await page.getByRole('button',{name:'Взлетевшие каналы (1)',exact:true}).waitFor();
   await page.getByRole('button',{name:'Галерея этой ниши',exact:true}).click();

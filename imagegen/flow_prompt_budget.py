@@ -4,7 +4,7 @@ Flow SDK rejected >4000 JS characters synchronously in controlled requests.
 The full audit contract remains in snapshots. Nothing user-authored is sliced.
 """
 import json,re
-from .visual_style import GRITTY_FLOW_STYLE, MARKER_WIRE, MEDICAL_STORY, SURVIVAL_FLOW_STYLE, WARM_PREFIX, WARM_WIRE, marker_contract
+from .visual_style import GRITTY_FLOW_STYLE, MARKER_WIRE, MEDICAL_STORY, SACRED_FLOW_STYLE, SURVIVAL_FLOW_STYLE, WARM_PREFIX, WARM_WIRE, marker_contract
 from .domain import SOURCE_PEOPLE_UNSPECIFIED
 
 PROVIDER_LIMIT=4000
@@ -19,6 +19,12 @@ GRITTY_COMPACT = (
     'Muted ochre, brown, olive, slate, dusty blue; sparse deep red. Soft form/hard cast shadows. '
     'Age-correct anatomy, natural hands/drapery. Match reference face, hairline, age, build, scars. '
     'Only story cast/action/setting. No photographic skin, live-action still, 3D, brushwork, cel shading, gloss, captions or speech balloons.'
+)
+SACRED_COMPACT = (
+    'Dark sacred oil painting, old-master canvas with baroque tenebrism: visible brushwork, aged varnish, craquelure, worn gold leaf. '
+    'Umber-black frame, one motivated light on faces and the main subject; near-black, burnt umber, bone, tarnished gold, one blood-red accent. '
+    'Solemn monumental composition. Symbols and clothing only of the faith and age the story names. Dread through stillness, not gore. '
+    'Edge to edge: no picture frame, vignette or border. Not a photograph, 3D render or cartoon.'
 )
 SURVIVAL_COMPACT = (
     'Survival horror video game cutscene, in-engine 3D render, visibly CG, not a photograph: sculpted game character models, smooth skin shader, crisp assets; portrait references become such models too. Low-key: deep shadow, one small motivated light fitting the place (cold flashlight, fluorescent tube, lamp, candles) keeps the subject readable. '
@@ -76,7 +82,7 @@ def _compact(prompt, budget):
     body,packed_sep,packed_contract=body.partition(packed_marker)
     body=body.replace(marker_contract(True),MARKER_WIRE).replace(marker_contract(True,WARM_PREFIX),WARM_WIRE).replace(MEDICAL_STORY,MEDICAL_COMPACT)
     body=body.replace(SOURCE_PEOPLE_UNSPECIFIED,PEOPLE_COMPACT)
-    body=body.replace(SURVIVAL_FLOW_STYLE,SURVIVAL_COMPACT)
+    body=body.replace(SURVIVAL_FLOW_STYLE,SURVIVAL_COMPACT).replace(SACRED_FLOW_STYLE,SACRED_COMPACT)
     if GRITTY_FLOW_STYLE in body:
         body = body.replace(GRITTY_FLOW_STYLE, GRITTY_COMPACT, 1)
         body = body.replace(

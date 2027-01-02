@@ -72,9 +72,10 @@ RULES = """Видимый — тот, чьё тело находится в эт
 Пример или сравнение из другой ситуации («так бывает в разговоре», «однажды в детстве») показывай как ту ситуацию: её место ("@N" или "@0") и её участники, а не люди текущей сцены.
 Если видны лишь предметы или место, список людей пуст."""
 PROMPT = """Ты режиссёр раскадровки. Отметь, с каких кадров МЕНЯЕТСЯ то, кого и где видит зритель.
-Верни JSON {"f":[[1,[1]],[8,[1,5],"+"],[12,[3],"p@4"],[13,[1,5],"+"]],"a":[[1,"Путник сидит у борта, на коленях кожаная сумка"]],"o":[["кожаная сумка","тёмно-коричневая, с медной пряжкой"]],"b":[2],"l":[[40,3,"девочка пяти лет, ночная рубашка"]],"e":"средневековое фэнтези"}.
+Верни JSON {"f":[[1,[1]],[8,[1,5],"+"],[12,[3],"p@4"],[13,[1,5],"+"]],"a":[[1,"Путник сидит у борта, на коленях кожаная сумка"]],"o":[["кожаная сумка","тёмно-коричневая, с медной пряжкой"]],"b":[2],"l":[[40,3,"девочка пяти лет, ночная рубашка"]],"e":"страна, годы"}.
 f — перемены: номер кадра, номера видимых людей, метки. Запись действует на все следующие кадры до новой записи, поэтому кадры без перемен не пиши. Обязательно дай запись для первого кадра и для первого кадра после каждой строки #. Если перемена на один кадр, следующей записью верни прежний состав.
 """ + RULES
+COUNTRY = """e — страна и годы этих кадров до 6 слов («Англия, 1890-е»), не жанр и не вид рассказа, без имён и событий. Страну бери из текста, мест и имён героев, а не из языка рассказа: Джон Миллер и шериф — «США, …», Вера Климова — «Россия, …». У известных героев книг, игр и фильмов — страна их мира. Вымышленный мир назови его именем. Не ясна — не пиши."""
 ACTIONS = """
 a — для КАЖДОГО кадра: что видно глазами, 6–12 слов, один застывший миг, а не цепочка действий. Художник не читал историю и увидит только эту строку, поэтому:
 — пиши, кто что делает и с чем; людей зови как в списке, безымянных — по роли («двое взрослых»); упомянуты могут быть только видимые в этом кадре;
@@ -85,8 +86,8 @@ a — для КАЖДОГО кадра: что видно глазами, 6–12
 o — до 5 предметов, которые в этих кадрах видны не раз: название ровно как в a и постоянный вид до 7 слов (цвет, форма, материал), без противоречий с текстом. Людей и мебель не пиши.
 b — номера мест, где вокруг обычно есть посторонние люди: магазин, вокзал, площадь, трактир.
 l — человек из списка выглядит не как обычно: он здесь ребёнок, младенец или старик, ранен, переодет. Номер кадра, номер человека, вид до 8 слов, начиная с возраста. Действует до конца сцены (до следующей строки #); в новой сцене повтори. Обычный вид не пиши.
-e — страна, эпоха и мир всей истории до 6 слов, без имён и событий. Страну бери из текста, мест и имён героев, а не из языка рассказа: Джон Миллер и шериф — «США, …», Вера Климова — «Россия, …». У известных героев книг, игр и фильмов — страна их мира. Не ясна — не пиши."""
-NO_ACTIONS = '\nПоля a, o, b и l верни пустыми.'
+""" + COUNTRY
+NO_ACTIONS = '\n' + COUNTRY + '\nПоля a, o, b и l верни пустыми.'
 CHECK = """Ты проверяешь раскадровку. В кадрах с пометкой ? состав людей или место спорит с текстом. Реши каждый такой кадр заново по тексту и соседям.
 Верни JSON {"f":[[8,[1,5],"+"]],"a":[]}: только кадры с пометкой ?, каждый ровно один раз: номер, номера видимых людей, метки. В скобках указан нынешний состав; если он верен, повтори его.
 """ + RULES
@@ -143,6 +144,9 @@ def _line(value):
     return ' '.join(str(value or '').split())
 
 
+from ..story_era import told as told_era
+
+
 def _accept(answer, numbers, people, places):
     """({frame: (seen, marks)}, {frame: action}, things, busy places, looks, era); a doubtful row is dropped, not guessed."""
     found, repeated = {}, set()
@@ -165,7 +169,7 @@ def _accept(answer, numbers, people, places):
     # One line for all these frames, or the frames where the country and the time change.
     told = [[min(numbers), answer.e]] if isinstance(answer.e, str) and numbers else answer.e if isinstance(answer.e, list) else []
     era = [[row[0], _line(row[1])[:60]] for row in told if isinstance(row, list) and len(row) == 2 and type(row[0]) is int
-           and row[0] in numbers and isinstance(row[1], str) and row[1].strip()]
+           and row[0] in numbers and isinstance(row[1], str) and told_era(row[1])]
     return {n: row for n, row in found.items() if n not in repeated}, actions, things, busy, looks, era
 
 
@@ -1584,6 +1588,7 @@ def assign(analysis, story_text, *, allowed=True, api_key=None, client=None, cac
     planned = before if known is None else min(before, (result.get('diagnostics') or {}).get('cost_usd') or before)
     stats, owned, errors, counts = Stats(), client is None, [], {'cached': 0, 'unpaid': 0, 'sent': 0}
     stopped = False
+    time_price = 0      # kept for the one question about the country and the years of a long story
     whole, corrected, retried = False, 0, []
 
     def stored(prompt, text):
@@ -1606,7 +1611,7 @@ def assign(analysis, story_text, *, allowed=True, api_key=None, client=None, cac
                     pass
             if stopped:
                 return None
-            if counts['sent'] >= MAX_REQUESTS or before + stats.cost_usd + worst_price(prompt, text, tokens_out) > limit:
+            if counts['sent'] >= MAX_REQUESTS or before + stats.cost_usd + worst_price(prompt, text, tokens_out) > limit - (0 if prompt == WHEN else time_price):
                 counts['unpaid'] += 0 if prompt in (WHEN, WHO, START) else len(numbers)       # its frames keep the time told by their own part
                 return None
             try:
@@ -1644,6 +1649,11 @@ def assign(analysis, story_text, *, allowed=True, api_key=None, client=None, cac
             tight = planned + editor + sum(worst_price(PROMPT + ACTIONS, text, output_tokens(len(numbers), TOKENS_PER_FRAME) + TOKENS_FOR_THINGS) for _, numbers, text in batches) > limit
             if tight:
                 editor = min(editor, LATER_USD)
+            if len(story.frames) > ONE_TIME_FRAMES:
+                time_price = worst_price(WHEN, story.outline({}), 300 + 18 * sum(map(story.starts, range(1, len(story.frames) + 1))))
+                # Who is seen comes first: without money for both, every part tells its own country.
+                time_price = time_price if planned + sum(changes) + time_price < limit else 0
+                editor += time_price
             if planned + sum(changes) + editor < limit:      # enough for every frame: read the story in its own order
                 batches.sort(key=lambda b: b[1][0])
             queue = [(numbers, text, TOKENS_PER_FRAME, price) for (_, numbers, text), price in zip(batches, changes)]
@@ -1727,6 +1737,7 @@ def assign(analysis, story_text, *, allowed=True, api_key=None, client=None, cac
             starts = sum(map(story.starts, numbers))
             if not (ready and previous['version'] in TIME_KNOWN) and (found := ask(WHEN, story.outline(state), numbers, 300 + 18 * starts, WholeStory)):
                 eras = found[5] or eras
+            time_price = 0
             # The same story told more finely elsewhere, already paid for.
             theirs = (shared or {}).get('eras') or {}
             if len(theirs) > .8 * len(numbers) and _turns(theirs) > _turns(_eras(story, eras)):

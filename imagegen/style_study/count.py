@@ -61,6 +61,13 @@ def usual(videos, field):
     return [{'name': name, 'share': round(100 * n / total)} for name, n in values.most_common(3)]
 
 
+def ai_share(videos):
+    """Per cent of frames that look made by a neural network; None when Google was unsure about most of them."""
+    seen = [f.get('ai') for video in videos for f in video['frames'] if f and f['base'] != EMPTY]
+    sure = [value for value in seen if value is not None]
+    return round(100 * sum(sure) / len(sure)) if sure and len(sure) * 2 >= len(seen) else None
+
+
 def agreement(first, second):
     """Per cent of frames named alike when the same sheet is asked about twice; None when there is nothing to compare."""
     both = [n for n in first if n in second]

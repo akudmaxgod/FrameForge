@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name FrameForge Flow Bridge (new)
 // @namespace frameforge.local.bridge
-// @version 0.1.189
+// @version 0.1.192
 // @match https://flow.google.com/project/*
 // @match https://flow.google.com/u/*/project/*
 // @grant GM_xmlhttpRequest
@@ -18,7 +18,7 @@
  'use strict';
  const CHANNEL='frameforge.bridge.v1';
  const STORE='ff-flow-v1-state';
- const BUILD='frameforge-userscript/0.1.189';
+ const BUILD='frameforge-userscript/0.1.192';
  // Flow adds /u/N when a Google account is selected. Resolve the project by
  // its route, never by a fixed segment (which would bind every account to N).
  const getFlowProjectId=(pathname=location.pathname)=>
@@ -126,7 +126,44 @@
  let serverImageConcurrency=8;
  // Optional rest after each batch of frames (FrameForge settings); 0 = no pause.
  let serverBatchPauseMs=0,batchStarted=0,batchRestUntil=0,longPauseEvery=0,longPauseMs=0,longCount=0,longRestUntil=0;
- const effectiveImageConcurrency=()=>Math.min(adapterImageConcurrency,serverImageConcurrency,caution()?.images||12);
+ const allowedImageConcurrency=()=>Math.min(adapterImageConcurrency,serverImageConcurrency,caution()?.images||12);
+ // The chosen number of frames at once is a ceiling. The bridge measures how long Flow
+ // draws with a full queue and keeps fewer frames in work while the speed stays the same.
+ function createPaceTuner(){
+  const SAMPLES=30,KEEP=0.95,DROP=0.85,HOLD=240,STEP=2;
+  let max=0,level=0,phase='base',base=0,skip=0,left=0,times=[];
+  const start=(next,nextPhase)=>{level=next;phase=nextPhase;times=[];skip=next;};
+  const floor=()=>Math.max(4,Math.ceil(max/2));
+  const reset=ceiling=>{max=ceiling;base=0;left=0;start(ceiling,'base');};
+  return {
+   // Batch rests come after every full set of frames, so fewer frames would mean more rests.
+   level(ceiling,resting=false){
+    if(ceiling!==max)reset(ceiling);
+    return resting||ceiling<=4?ceiling:level;
+   },
+   done(sentLevel,full,ms){
+    // Minutes of silence are a sleeping tab or a lost answer, not the pace of Flow.
+    if(max<=4||sentLevel!==level||!full||!(ms>0&&ms<=180000))return null;
+    if(skip>0){skip--;return null;}
+    times.push(ms);
+    if(phase==='hold'&&--left<=0){start(max,'base');return null;}
+    if(times.length<SAMPLES)return null;
+    const speed=level/(times.reduce((sum,value)=>sum+value,0)/times.length);
+    times=[];
+    if(phase==='hold'){
+     if(speed<base*DROP)start(max,'base');
+     return null;
+    }
+    if(phase==='base')base=speed;
+    else if(speed<base*KEEP){left=HOLD;start(Math.min(max,level+STEP),'hold');return level;}
+    if(level-STEP>=floor())start(level-STEP,'try');
+    else {left=HOLD;start(level,'hold');}
+    return level;
+   }
+  };
+ }
+ const paceTuner=createPaceTuner();
+ const effectiveImageConcurrency=()=>paceTuner.level(allowedImageConcurrency(),batchPause()>0);
  const batchPause=()=>Math.max(serverBatchPauseMs,caution()?.rest||0);
  const imageRequest=request=>request.type==='generate'&&request.jobKind!=='scene_video';
  const liveRequests=()=>[...pending.values()].filter(request=>!request.timedOut);
@@ -398,6 +435,21 @@
    clearTimeout(id);
    try{entry.run();}catch(error){console.warn('[FF Bridge] Timer failed:',error);}
   }
+ }
+ // Chrome may freeze a tab nobody looks at: then neither timers nor answers run.
+ // A held lock is a documented reason to leave the page working; it is kept only during a queue.
+ let releaseAwake=null;
+ function keepAwake(){
+  if(releaseAwake||typeof navigator==='undefined'||!navigator.locks?.request)return;
+  const held=new Promise(resolve=>{releaseAwake=resolve;});
+  navigator.locks.request('frameforge-bridge-'+adapterInstanceId,()=>held).catch(()=>{});
+ }
+ function allowSleep(){releaseAwake?.();releaseAwake=null;}
+ const SLEEP_MS=75000;
+ function noteSleep(silent){
+  if(!running||!(silent>=SLEEP_MS))return;
+  showLateNotice(`Браузер усыплял эту вкладку на ${Math.round(silent/60000)||1} мин, и очередь стояла. `+
+   'Добавьте flow.google.com в Chrome: Настройки → Производительность → «Всегда оставлять эти сайты активными».');
  }
  let hiddenBeat=false,lastHeartbeat=0;
  async function beatWhileHidden(){
@@ -1155,6 +1207,14 @@
     const gap=queueDelay(IMAGE_GAP_MS).then(()=>{if(imageGap===gap)imageGap=null;});
     imageGap=gap;
    }
+   if(type==='generate'&&shared&&job.kind==='scenes'){
+    const level=effectiveImageConcurrency(),full=sharedSlots()+1>=level,sentAt=Date.now(),deliver=resolve;
+    resolve=value=>{
+     const before=level,now=paceTuner.done(level,full,Date.now()-sentAt);
+     if(now&&now!==before)tell(`Подбираю темп: кадров одновременно ${now} вместо ${before}.`);
+     deliver(value);
+    };
+   }
    const scope=needsScope?binding:null, sender=peer, origin=peerOrigin;
    const wireScope=scope?scopeFields(scope):(root?.projectId&&root.flowProject
     ? {project_id:root.projectId,flow_project_id:root.flowProject} : {});
@@ -1467,6 +1527,25 @@
   }
   const COMPOSITE_REFERENCE_GUIDANCE='Ignore the composite grid and labels. Use each individual reference for its stated role. Render one continuous camera view.\n';
 
+  // The hosted tool takes up to five pictures. A sheet is a new upload for every set of
+  // people, so the separate pictures go instead when at most one of them is still to be loaded.
+  const SEPARATE_LIMIT=5;
+  function sentSeparately(refs,{state,expectedReferences}){
+    if(refs.length>SEPARATE_LIMIT||state.separateRefused||!/^frameforge-hosted\/(?:3\.[1-9]|[4-9]|\d\d)/.test(hostedBuild))return false;
+    const missing=refs.filter(ref=>{
+      const asset=ref.asset_id||ref.portrait||ref.environment||ref.prop;
+      return !(asset&&state.refs?.[`ref:${state.projectId}:${state.flowProject}:${asset}`])&&!expectedReferences?.has(referenceKey(ref));
+    });
+    return missing.length<=1;
+  }
+  // A sheet carries the names on itself; separate pictures need them in words.
+  function separateGuidance(refs){
+    const kinds={character:'character',location:'place',prop:'object'};
+    return 'Attached pictures in order: '+refs.map((ref,index)=>
+      `${index+1} = ${kinds[ref.type]||'reference'} ${String(ref.name||'').replace(/\s+/g,' ').trim().slice(0,40)}`).join('; ')+
+      '. Use each only for its stated role, never mix faces.\n';
+  }
+
   async function includePreviousShot(item,{api,project_id}){
     const previous=item.continuity_previous;
     if(!previous)return item;
@@ -1591,8 +1670,16 @@
       .map((ref, index) => ({ ref, index, priority: refPriority[ref.type] ?? 3 }))
       .sort((a, b) => a.priority - b.priority || a.index - b.index);
 
-    const requiresComposite=kind==='scenes'&&allRefs.length>2;
-    const selectedRefs = requiresComposite
+    const manyRefs=kind==='scenes'&&allRefs.length>2;
+    const plainRefs=allRefs.map(({ref})=>ref);
+    const sheetSignature=(refs,contract)=>JSON.stringify([project_id, getFlowProjectId(), Boolean(contract),
+      refs.map(ref => [ref.type, ref.id, ref.name, ref.asset_id || ref.portrait || ref.environment || ref.prop])]);
+    const separate=manyRefs&&!item.continuity_contract&&!plainRefs.some(ref=>ref.automatic_previous_shot)&&
+      !compositeImports.has(sheetSignature(plainRefs,false))&&
+      separateGuidance(plainRefs).length+String(item.flow_prompt||item.prompt||'').length<=4000&&
+      sentSeparately(plainRefs,{state,expectedReferences:options.expectedReferences});
+    const requiresComposite=manyRefs&&!separate;
+    const selectedRefs = manyRefs
       ? allRefs
       : allRefs.slice(0,2);
     // Keep the changing previous shot out of the reusable sheet of locked
@@ -1627,8 +1714,7 @@
     let compositeCount = 0;
 
     if (requiresComposite) {
-      const signature = JSON.stringify([project_id, getFlowProjectId(), Boolean(continuity),
-        sheetRefs.map(({ref}) => [ref.type, ref.id, ref.name, ref.asset_id || ref.portrait || ref.environment || ref.prop])]);
+      const signature = sheetSignature(sheetRefs.map(({ref})=>ref),continuity);
       let preparation = compositeImports.get(signature);
       if (!preparation) {
         preparation = (async () => {
@@ -1750,6 +1836,7 @@
 
     let prompt = item.flow_prompt || item.prompt;
     if (isCompositeReference) prompt = COMPOSITE_REFERENCE_GUIDANCE + prompt;
+    else if (separate) prompt = separateGuidance(plainRefs) + prompt;
     if (kind === 'scenes' && item.flow_prompt_version !== 'source-scene-wire/1') {
       prompt = String(prompt || '')
         .replace(/ABSOLUTE NO-TEXT RULE[^.]*\./gi, '')
@@ -1793,7 +1880,12 @@
       if(isPaused()) {save(); return {status: 'paused'};}
       if(kind==='characters') {
         if(!state.job.casting_generation_id) {
-          const cast=await api('POST',`/api/characters/${id}/cast`,{count:1});
+          const cast=await api('POST',`/api/characters/${id}/cast`,{count:1,...(item.redraw?{}:{only_missing:true})});
+          if(cast.ready){
+            state.job=null;state.result=null;state.error=null;save();
+            tell(`Портрет «${item.name||id}» уже готов, второй раз не заказываю.`);
+            return {status:'already_done'};
+          }
           if(cast.generation_ids?.length!==1)throw Error('Не удалось получить одно задание портрета. Генерация не отправлена.');
           state.job.casting_generation_id=cast.generation_ids[0];save();
         }
@@ -1909,6 +2001,15 @@
           tell(`Кадр ${item.position}: Flow занят. Повторная отправка через ${Math.ceil(delay/1000)} сек.`);
           await (options.waitForCapacityFn||sleepFn)(delay+Math.floor(Math.random()*500));
           continue;
+        }
+        if(separate&&/ERR_TOO_MANY_REFS/.test(String(error?.flow?.code||'')+' '+String(error?.message||''))){
+          // This tool takes fewer pictures: from now on such frames go with a sheet.
+          state.separateRefused=true;
+          const failed=recordFailedScene(state,state.job,error);
+          await releaseSceneAdmission({api,save},state.job,failed,'ERR_TOO_MANY_REFS');
+          delete state.failedScenes['scenes:'+id];
+          state.job=null;state.result=null;state.error=null;save();
+          return processBridgeItem(item,kind,options);
         }
         const promptFailure=kind==='scenes'&&promptRejection(error);
         if(promptFailure) {
@@ -2260,6 +2361,9 @@
     // Read anew for every frame: the user may change the pace while the queue runs.
     const sendLimit=()=>Math.max(1,Math.min(12,options.imageConcurrencyFn?.()||options.imageConcurrency||1));
     const byId=new Map(selected.map(item=>[item.scene_id,item]));
+    // Pictures that frames with one or two of them bring into Flow anyway.
+    const expectedReferences=new Set(selected.filter(item=>!item.has_image&&(item.references||[]).length<=2)
+      .flatMap(item=>(item.references||[]).map(referenceKey)));
     const waiting=new Map(), ready=[];
     for(const item of selected){
       const predecessor=byId.get(item.continuity_previous?.scene_id);
@@ -2286,7 +2390,7 @@
         active++;tell(`ФФ: изображения в работе ${active} / ${sendLimit()}; сохранено ${state.done.length}`);
         try {
           task.error=null;save();
-          const result=await processItem(item,'scenes',{...options,state:local,
+          const result=await processItem(item,'scenes',{...options,state:local,expectedReferences,
             ensureReferenceMediaIdFn:singleReference});
           if(['succeeded','already_has_image'].includes(result?.status)){
             // Give the newly unlocked continuation the next free slot.
@@ -2324,6 +2428,7 @@
     return waitingForImage.concat([...waiting.values()].flat());
   }
 
+  function referenceKey(ref){return [ref.type,ref.asset_id||ref.portrait||ref.environment||ref.prop||ref.id].join(':');}
   function referenceTaskState(root,item,kind='props') {
     root.referenceTasks=root.referenceTasks||{};
     let key=`${kind}:${item.id}:${item.revision||1}`;
@@ -2444,7 +2549,7 @@
               else if(portraitLost(task.job)){
                 await releasePortrait(task.job,api);
                 task.job=null;task.error=null;save();
-                item={...item,casting_generation_id:null};
+                item={...item,redraw:Boolean(item.casting_generation_id),casting_generation_id:null};
               }
               else {summary.unconfirmed.push(item.name||key);continue;}
             }
@@ -2455,7 +2560,7 @@
             }
             tell(`Эталоны Flow · сохранено ${summary.saved} из ${summary.total} · ${item.name||key}`);
             const result=await processRequired(item,kind,local);
-            if(result?.status==='succeeded'){summary.saved++;streak=0;}
+            if(['succeeded','already_done'].includes(result?.status)){summary.saved++;streak=0;}
             else summary.unconfirmed.push(item.name||key);
           } catch(error){
             if(kind!=='characters'||flowRestriction(error)){firstError=firstError||error;continue;}
@@ -2466,7 +2571,7 @@
               task.job=null;task.error=null;save();
               // A single lost file is usually an accident: order it once more after the others.
               if(!again&&++streak<3){
-                entries.push({item:{...item,casting_generation_id:null},kind,key,again:true});
+                entries.push({item:{...item,redraw:item.redraw||Boolean(item.casting_generation_id),casting_generation_id:null},kind,key,again:true});
                 tell(`Портрет «${item.name||key}» пришёл без файла, закажу его ещё раз.`);continue;
               }
             }
@@ -2681,6 +2786,12 @@
       tell([redraw.size?`Сначала перерисовываю отмеченные кадры · ${redraw.size}.`:'',
         gaps?`${redraw.size?'Затем':'Сначала'} заполняю пропуски внутри готового участка · ${gaps}.`:''].filter(Boolean).join(' '));
       const chosen=items.filter(item=>first.has(item.scene_id));
+      // The gaps leave first, but the later frames take the free places at once:
+      // a few slow answers must not keep the other places empty.
+      if(options.fillMissing){
+        const rest=items.filter(item=>!first.has(item.scene_id)).sort((a,b)=>a.position-b.position);
+        return processScenes([...chosen.filter(item=>redraw.has(item.scene_id)),...chosen.filter(item=>!redraw.has(item.scene_id)),...rest]);
+      }
       await processScenes([...chosen.filter(item=>redraw.has(item.scene_id)),...chosen.filter(item=>!redraw.has(item.scene_id))],[...first]);
       if(isPaused()||currentRestriction())return;
       const after=await readScenes();
@@ -3330,7 +3441,7 @@
   if(!peer){tell('Откройте инструмент с адаптером v1');return;}
   const cooldown=GM_getValue(recoveryKey(getFlowProjectId()),null);
   if(cooldown?.rateLimitCount&&Date.now()<cooldown.nextAt){tell(cooldownMessage(cooldown));return;}
-  running=true;pauseRequested=false;progressAt=Date.now();runFlowProject=getFlowProjectId();
+  running=true;pauseRequested=false;progressAt=Date.now();runFlowProject=getFlowProjectId();keepAwake();
   lateNotice=null;queueProgress=null;
   pauseController=new AbortController();
   const signal=pauseController.signal;
@@ -3461,7 +3572,7 @@
      state.job=null;state.result=null;save();
     }
    save();
-   compositeImports.clear();
+   compositeImports.clear();state.separateRefused=false;
    const capabilities=!animationsOnly&&batchStage!=='portraits'&&!generationIds&&!directLayers
      ?await queueApi('GET','/api/editorial-capabilities'):{};
    const parkUnconfirmed=capabilities.flow_unknown_frame_recovery===true;
@@ -3844,7 +3955,7 @@
     e.message);
   }finally{
    if(!recoveryFailed&&!currentRestriction()&&!pauseRequested)stopRecovery();
-   running=false;pauseController=null;runOptions=null;runFlowProject=null;
+   running=false;pauseController=null;runOptions=null;runFlowProject=null;allowSleep();
    if(pauseRequested&&!currentRestriction())tell(pausedMessage);
    else updateQueueButtons();
    void heartbeat();
@@ -3858,21 +3969,6 @@
   if(ownsAdapter===undefined){tell('Сервер FrameForge ещё работает на старой версии. Перезапустите FrameForge, чтобы продолжить.');return;}
   if(!ownsAdapter){tell('Другая вкладка подключена к FrameForge. Нажмите «Проверить связь» в этой вкладке.');return;}
   const intent=GM_getValue(recoveryKey(flowProject),null);
-  const expectedProject=hold.projectId||(intent?.pausedByProvider?intent.projectId:null);
-  const differentProject=expectedProject&&expectedProject!==projectId;
-  if(differentProject){
-   const projects=await api('GET','/api/projects');
-   if(!Array.isArray(projects)||projects.some(project=>project.id===expectedProject)){
-    const title=Array.isArray(projects)?String(projects.find(project=>project.id===expectedProject)?.title||'').slice(0,60):'';
-    tell('Выберите в FrameForge проект, в котором приостановилась очередь'+(title?': «'+title+'».':'.'));
-    return;
-   }
-   if(!projects.some(project=>project.id===projectId)||!hold.orphanResumeConfirmed){
-    tell('Прежний проект отсутствует. Чтобы снять паузу для нового проекта, ещё раз нажмите «Проверка в Flow завершена». Старая очередь сохранена отдельно.');
-    if(!hold.orphanResumeOffered)GM_setValue(FLOW_RESTRICTION,{...hold,orphanResumeOffered:true});
-    return;
-   }
-  }
   const remaining=[...pending.values()].filter(request=>!request.timedOut).length;
   if(running||remaining){
    tell(remaining?`Жду ответы на отправленные запросы Flow · осталось ${remaining}.`:
@@ -3881,11 +3977,14 @@
   }
   // User confirmation unlocks the controls. It does not establish that a
   // previous provider request failed, so its durable record stays intact.
-  if(differentProject&&intent?.projectId===expectedProject)
-   GM_setValue(recoveryKey(flowProject),{...intent,enabled:false,pausedByProvider:false});
+  // The check belongs to the Google account, not to one story: the queue of
+  // another project waits in its own record and never holds the open one.
+  const waiting=intent?.pausedByProvider&&intent.projectId&&intent.projectId!==projectId;
+  if(waiting)GM_setValue(recoveryKey(flowProject)+':'+intent.projectId,intent);
   GM_setValue(FLOW_RESTRICTION,false);
   pauseRequested=false;
-  tell('Пауза снята. Нажмите «ФФ: старт / продолжить».');
+  tell(waiting?'Пауза снята. Можно запускать открытый проект: нажмите «ФФ: старт / продолжить». Очередь прежнего проекта сохранена, к ней можно вернуться в любой момент.':
+   'Пауза снята. Нажмите «ФФ: старт / продолжить».');
  }
  let forceClaim=false;
  async function claimFlowBridge(isCancelled=()=>false) {
@@ -3938,6 +4037,7 @@
  async function heartbeat(claimAdapter=false,isCancelled=()=>false) {
   while(claimAdapter&&heartbeatBusy&&!isCancelled())await new Promise(resolve=>later(resolve,100));
   if(heartbeatBusy||isCancelled())return;
+  if(lastHeartbeat)noteSleep(Date.now()-lastHeartbeat);
   heartbeatBusy=true;lastHeartbeat=Date.now();
   updateProgressDetails();
   try {
@@ -4093,8 +4193,7 @@
     'Если Flow больше ничего не просит или тот проект удалён, вернитесь сюда и ещё раз нажмите «Проверка в Flow завершена».');
    return;
   }
-  GM_setValue(FLOW_RESTRICTION,{...hold,resumeRequested:true,resumeProject:flowProject,
-   orphanResumeConfirmed:hold.orphanResumeOffered===true||Boolean(elsewhere)});
+  GM_setValue(FLOW_RESTRICTION,{...hold,resumeRequested:true,resumeProject:flowProject});
   tell(restrictionMessage);
   void heartbeat(true);
  });

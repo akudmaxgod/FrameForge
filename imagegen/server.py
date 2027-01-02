@@ -1624,7 +1624,8 @@ class Application:
             character_id, action = parts[2:]
             if action == 'cast':
                 return service.cast(character_id, data.get('count', 1), data.get('reference_asset'),
-                                    data.get('wardrobe_key'), prompt_addendum=data.get('prompt_addendum', ''))
+                                    data.get('wardrobe_key'), prompt_addendum=data.get('prompt_addendum', ''),
+                                    only_missing=data.get('only_missing') is True)
             if action == 'cast-failed':
                 return service.fail_character_cast(character_id,data.get('generation_id'),data.get('request_id'),data.get('reason'))
             if action == 'cast-start':
@@ -1716,6 +1717,9 @@ class Application:
                 sender=data.get('project_id')
                 if sender is not None and service.scene(parts[2])['project_id']!=sender:
                     raise DomainError('Кадр принадлежит другому проекту. Результат не записан.',409)
+                if data.get('own') is True and not data.get('admission_request_id'):
+                    # Chosen by the user on the page: no automatic check may refuse it.
+                    return service.upload_own_frame(parts[2],extract_image_bytes(data))
                 expected=data.get('expected_scene_revision')
                 if expected is not None and (type(expected) is not int or service.scene(parts[2])['current_revision']!=expected):
                     raise DomainError('Кадр изменился после запуска Flow. Результат сохранён в мосте.',409)

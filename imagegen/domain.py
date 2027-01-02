@@ -3127,6 +3127,8 @@ def compile_flow_prompt(project, scene, characters=(), locations=(), props=(), c
 
     # 2. Scene beat / narrative action
     from .entity_identity import visual_reporting_action
+    from .story_era import line as era_line, of_story
+    era = of_story((scene.get('frame_cast') or {}).get('era'), project)
     beat = visual_reporting_action((scene.get('beat') or '').strip())
     beat = re.sub(r'[\x00-\x1f\x7f-\x9f\ufffd]', '', beat).strip()
     beat = literal_animal_wording(beat)
@@ -3141,6 +3143,7 @@ def compile_flow_prompt(project, scene, characters=(), locations=(), props=(), c
                 beat = re.sub(rf'(?<!@)\b{re.escape(c_name)}\b', f'@{c_name}', beat)
         if show := (scene.get('frame_cast') or {}).get('show'):
             # Drawn from the narration alone, "he stumbles over a thought" becomes a man falling down.
+            show = era_line(show, scene['frame_cast'].get('era'), era)
             for c in characters:
                 show = re.sub(rf'(?<![@\w]){re.escape(c["name"])}(?!\w)', f"@{c['name']}", show)
             parts.append(f"Draw exactly this: {show}")
@@ -3156,14 +3159,14 @@ def compile_flow_prompt(project, scene, characters=(), locations=(), props=(), c
         # The narration above may mention people who are elsewhere or long dead.
         if decided.get('when') == 'past':
             parts.append('This is a past event, shown as its own real scene at that time')
-        if decided.get('era'):
-            parts.append(f"World and time: {decided['era']}")
+        if era:
+            parts.append(f"World and time: {era}")
         # The narration is Russian, so Flow wrote Russian signs all over the world. In Russia itself they are right.
-        if not re.search(r'росси|ссср|советск|russia|ussr|soviet', str(decided.get('era') or ''), re.I):
+        if not re.search(r'росси|ссср|советск|russia|ussr|soviet', era, re.I):
             parts.append('Any sign, label or document in the picture is in English, never in Cyrillic; translate its words from the narration')
             # "Eastern Europe, the fifties" alone brought Soviet lorries into every street.
-            if re.search(r'(?<!\d)(?:19|20)\d\d(?!\d)', str(decided.get('era') or '')):
-                if re.search(r'восточн\w+ европ|румын|польш|болгар|венгр|чехо|югослав|eastern europe|romania|poland|bulgaria|hungary', str(decided['era']), re.I):
+            if re.search(r'(?<!\d)(?:19|20)\d\d(?!\d)', era):
+                if re.search(r'восточн\w+ европ|румын|польш|болгар|венгр|чехо|югослав|eastern europe|romania|poland|bulgaria|hungary', era, re.I):
                     parts.append('No parked cars or trucks; a vehicle only when the event itself needs one')
                 else:
                     parts.append('Any car or truck is an American or West European make of those years, or one made in that very country')
@@ -3473,7 +3476,8 @@ def compile_flow_prompt(project, scene, characters=(), locations=(), props=(), c
         parts.append('Match the selected reference identities and setting in the same flat marker drawing language. Preserve white round heads, simple facial marks and stick limbs; no realistic skin or painted shading.')
     elif is_illustration:
         headwear_guard = " Keep referenced headwear exactly as specified." if has_visible_headwear else ""
-        parts.append("Match character illustrative identity and location setting to attached reference images. Consistent digital art style, painterly rendering, original fictional characters, no celebrities, not a photograph." + headwear_guard)
+        parts.append("Match character illustrative identity and location setting to attached reference images. " + (("Real documented people keep their real likeness. " if any_real(characters) else "No celebrities. ") + own_look[1] if own_look
+                     else "Consistent digital art style, painterly rendering, original fictional characters, no celebrities, not a photograph.") + headwear_guard)
     elif human_char_names:
         headwear_guard = " Keep referenced headwear exactly as specified." if has_visible_headwear else ""
         parts.append("Match character facial identity and location setting to attached reference images. " + ("Real documented people keep their real likeness from the references. " if any_real(characters) else

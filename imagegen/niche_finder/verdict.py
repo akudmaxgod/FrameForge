@@ -113,6 +113,9 @@ class Topic:
         self.cost += cost
         return answer
 
+    def by_name(self, niche, title):
+        return self._words(niche, title)
+
     def _words(self, niche, title):
         return self.about(self.aliases.get(niche, niche), title)
 

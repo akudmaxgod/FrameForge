@@ -1943,9 +1943,9 @@ class Service:
         real_likeness = likeness(character)
         from .portrait_contract import portrait_description
         about = portrait_description(character['description']) if character['entity_type'] == 'human' else character['description'] + '.'
-        from .visual_style import SURVIVAL_HERO, SURVIVAL_PORTRAIT, is_survival_style
+        from .visual_style import SURVIVAL_HERO, is_survival_style, portrait_look
         survival = is_survival_style(project['style'])
-        look = SURVIVAL_PORTRAIT if survival else project['style']
+        look = portrait_look(project['style'])
         game_hero = survival and not real_likeness and character['entity_type'] == 'human' and project['mode'] != 'objects'
         if game_hero:
             from .domain import age_constraint
@@ -2035,7 +2035,7 @@ class Service:
         return self._append_reference_prompt(self.casting_snapshot(project, character), prompt_addendum,
                                              'Keep the character identity, period and single-person composition.')
 
-    def cast(self, character_id, count=1, reference_asset=None, wardrobe_key=None, *, prompt_addendum=''):
+    def cast(self, character_id, count=1, reference_asset=None, wardrobe_key=None, *, prompt_addendum='', only_missing=False):
         if type(count) is not int or not 1 <= count <= 4:
             raise DomainError('Можно заказать один новый портрет.')
         if reference_asset or wardrobe_key:
@@ -2062,6 +2062,11 @@ class Service:
                 if chosen['state'] == 'queued':
                     connection.execute("UPDATE generations SET snapshot=? WHERE id=? AND state='queued'",(dump(snapshot),chosen['id']))
                 return {'generation_ids':[chosen['id']], 'reused':True, 'state':chosen['state']}
+            # The bridge fills gaps by a list it read earlier: a portrait that came meanwhile is not drawn twice.
+            if only_missing and connection.execute("""SELECT 1 FROM generations WHERE character_id=? AND character_revision=?
+                AND purpose='casting' AND state='succeeded' AND asset_id IS NOT NULL LIMIT 1""",
+                    (character_id,character['revision'])).fetchone():
+                return {'generation_ids':[], 'reused':True, 'state':'succeeded', 'ready':True}
             generation_id = self.insert_generation(connection, project['id'], 'casting', snapshot,
                 character_id=character_id,character_revision=character['revision'])
         return {'generation_ids':[generation_id], 'reused':False, 'state':'queued'}
@@ -4448,6 +4453,81 @@ class Service:
                     raise
                 last_reason = str(error)
         return {'recovered': False, 'reason': last_reason}
+
+    def _own_frame_pixels(self, image_bytes):
+        """Fit the user's picture into 16:9 without stretching it."""
+        from PIL import Image, ImageEnhance, ImageFilter, ImageOps
+        size = (1024, 576)
+        if not image_bytes:
+            raise DomainError('Файл изображения пустой.')
+        try:
+            with Image.open(io.BytesIO(image_bytes)) as source:
+                source.load()
+                picture = ImageOps.exif_transpose(source)
+                if picture.mode != 'RGB':
+                    picture = picture.convert('RGBA')
+                    picture = Image.alpha_composite(Image.new('RGBA', picture.size, 'white'), picture).convert('RGB')
+            ratio = picture.width / picture.height / (size[0] / size[1])
+            fitted = ImageOps.fit(picture, size, method=Image.Resampling.LANCZOS)
+            if not 0.85 <= ratio <= 1.18:
+                # A tall or very wide picture stays whole over its own blurred copy.
+                whole = ImageOps.contain(picture, size, method=Image.Resampling.LANCZOS)
+                fitted = ImageEnhance.Brightness(fitted.filter(ImageFilter.GaussianBlur(28))).enhance(0.55)
+                fitted.paste(whole, ((size[0] - whole.width) // 2, (size[1] - whole.height) // 2))
+            buffer = io.BytesIO()
+            fitted.save(buffer, format='PNG', optimize=True)
+            return buffer.getvalue()
+        except Exception as error:
+            raise DomainError(f'Не удалось прочитать изображение: {error}') from error
+
+    def upload_own_frame(self, scene_id, image_bytes):
+        """Save the picture the user chose for a frame and make it the active one.
+
+        The user has already decided, so no check of content, likeness or
+        duplicates runs here. Only an unreadable file is refused.
+        """
+        scene = self.scene(scene_id)
+        project_id = scene['project_id']
+        pixels = self._own_frame_pixels(image_bytes)
+        digest = hashlib.sha256(pixels).hexdigest()
+        try:
+            snapshot = self.scene_snapshot(scene, allow_unlocked=True)
+        except DomainError:
+            # A frame whose prompt cannot be built is exactly where an own picture helps.
+            snapshot = {'profile': self.profile(), 'project_id': project_id, 'scene_id': scene_id,
+                        'scene_revision': scene['current_revision'], 'scene': scene['data'],
+                        'prompt': '', 'references': []}
+        snapshot['own_frame'] = True
+        progress = dump({'stage': 'Загружен свой кадр', 'percent': 100})
+        generation_id, asset_id, stamp = uid(), uid(), now()
+        relative = f'projects/{project_id}/{generation_id}.png'
+        path = self.root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            path.write_bytes(pixels)
+            with self.db.transaction() as connection:
+                revision = connection.execute(
+                    'SELECT current_revision FROM scenes WHERE id=?', (scene_id,)).fetchone()['current_revision']
+                connection.execute('''INSERT INTO generations(id,project_id,purpose,snapshot,seed,state,
+                    scene_id,scene_revision,asset_id,created_at,started_at,finished_at,progress)
+                    VALUES(?,?,?,?,?,'succeeded',?,?,?,?,?,?,?)''',
+                    (generation_id, project_id, 'scene', dump(snapshot), 0,
+                     scene_id, revision, asset_id, stamp, stamp, stamp, progress))
+                connection.execute('INSERT INTO assets VALUES(?,?,?,?,?,?,?,?)',
+                    (asset_id, project_id, generation_id, relative, digest, 1024, 576, len(pixels)))
+                # The frame no longer waits for Flow.
+                connection.execute("""UPDATE generations SET state='succeeded', asset_id=?, snapshot=?,
+                    started_at=coalesce(started_at,?), finished_at=?, error=NULL, progress=?
+                    WHERE scene_id=? AND purpose='scene' AND state='queued' AND cancel_requested=0""",
+                    (asset_id, dump(snapshot), stamp, stamp, progress, scene_id))
+                self.db.event(connection, project_id, 'generation_completed',
+                              {'id': generation_id, 'state': 'succeeded'})
+        except BaseException:
+            path.unlink(missing_ok=True)
+            raise
+        self.select_generation(generation_id, 'Свой кадр')
+        self.refresh_batches()
+        return {'scene_id': scene_id, 'generation_id': generation_id, 'asset_id': asset_id}
 
     def upload_scene_image(self, scene_id, image_bytes, image_validator=None, fidelity_candidate_id=None, *,
                            expected_revision=None, publish_layers=None, flow_recovery_of=None, flow_episode_hash=None,

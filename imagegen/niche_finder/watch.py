@@ -8,7 +8,8 @@ from urllib.parse import quote, urlsplit
 from ..db import dump, now
 from ..domain import DomainError
 from .niche_finder import Rules, breakout_row
-from .youtube import WEB_LIMIT, YDL_OPTS, load_channels
+from .digest import similar, week, week_videos
+from .youtube import WEB_LIMIT, YDL_OPTS, load_channels, restore_titles
 from .breakout import find_breakout, long_uploads, top_hits, video_age
 
 MAX_WATCHED = 100
@@ -97,7 +98,15 @@ def describe(channel, rules):
             'Роликов за 14 дней': len(fresh) if any(u.get('published') for u in channel.uploads) else None,
             'Лучший за 14 дней': best and best['title'], 'Его просмотры': best and best['views'],
             'Ссылка на видео': 'https://www.youtube.com/watch?v=' + best['id'] if best else '',
-            'Ссылка на канал': channel.url, '_Хиты': top_hits(channel)}
+            'Ссылка на канал': channel.url, '_Хиты': top_hits(channel), '_Неделя': week_videos(channel)}
+
+
+def own_titles(channels):
+    """Pages of YouTube show some titles translated: videos of the week get the words of their authors."""
+    rows = [video for channel, row in channels if channel.data_source == 'web' for video in row['_Неделя'] or ()]
+    ids = {video['Ссылка на видео'].rsplit('=', 1)[-1]: video for video in rows}
+    for identity, title in restore_titles({i: video['Название'] for i, video in ids.items()}).items():
+        ids[identity]['Название'] = title
 
 
 class WatchList:
@@ -107,14 +116,16 @@ class WatchList:
     def list(self):
         rows = self.db.all('SELECT * FROM niche_watch ORDER BY added_at DESC, rowid DESC')
         today = date.today()
-        return {'channels': [{**json.loads(row['row_json']), '_id': row['channel_id'],
-                              '_Обновлено': row['updated_at']} for row in rows],
-                'stale': any(local_day(row['updated_at']) < today for row in rows)}
+        channels = [{**json.loads(row['row_json']), '_id': row['channel_id'], '_Обновлено': row['updated_at']} for row in rows]
+        return {'channels': channels, 'week': week(channels), 'similar': similar(self.db, {row['channel_id'] for row in rows}),
+                # A channel starred in the catalogue has no videos of the week yet.
+                'stale': any(local_day(row['_Обновлено']) < today or '_Неделя' not in row for row in channels)}
 
     def _load(self, ids):
         key = self.service.settings().get('niche_api_key', '')
         channels, missing = load_channels(ids, key)
         rows = [describe(c, Rules()) for c in channels]
+        own_titles(zip(channels, rows))
         with self.db.transaction() as conn:
             add_growth(conn, rows)
             for row in rows:
@@ -125,7 +136,7 @@ class WatchList:
                 old = conn.execute('SELECT row_json FROM niche_watch WHERE channel_id=?', (channel,)).fetchone()
                 if old:
                     conn.execute('UPDATE niche_watch SET row_json=?,updated_at=? WHERE channel_id=?',
-                                 (dump({**json.loads(old[0]), 'Сейчас': 'недоступен'}), now(), channel))
+                                 (dump({'_Неделя': [], **json.loads(old[0]), 'Сейчас': 'недоступен'}), now(), channel))
         return rows
 
     def _exclusive(self, action):

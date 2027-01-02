@@ -67,6 +67,17 @@ class PortraitRetryTests(unittest.TestCase):
         a=self.service.cast(self.cid,count=2);b=self.service.cast(self.cid)
         self.assertEqual(len(a['generation_ids']),1);self.assertEqual(a['generation_ids'],b['generation_ids'])
         self.assertEqual(len(self.service.db.all("SELECT id FROM generations WHERE purpose='casting'")),1)
+    def test_bridge_does_not_order_a_ready_portrait_again(self):
+        first=self.service.cast(self.cid,only_missing=True)['generation_ids'][0]
+        self.service.claim_character_cast(self.cid,first,'request')
+        with self.service.db.transaction() as c:
+            needed=[r['name'] for r in c.execute('PRAGMA table_info(assets)') if r['notnull'] and r['dflt_value'] is None or r['name']=='id']
+            values={'id':'portrait-asset','project_id':self.pid,'generation_id':first,'width':768,'height':432}
+            c.execute('INSERT INTO assets(%s) VALUES(%s)'%(','.join(needed),','.join('?'*len(needed))),[values.get(k,'x') for k in needed])
+            c.execute("UPDATE generations SET state='succeeded',asset_id='portrait-asset' WHERE id=?",(first,))
+        again=self.service.cast(self.cid,only_missing=True)
+        self.assertTrue(again['ready']);self.assertEqual(again['generation_ids'],[])
+        self.assertEqual(len(self.service.cast(self.cid)['generation_ids']),1)
     def test_repeated_queued_requests_are_consolidated_but_active_preserved(self):
         project=self.service.project(self.pid);snap=self.service.casting_snapshot(project,self.service.character(self.cid))
         with self.service.db.transaction() as c:

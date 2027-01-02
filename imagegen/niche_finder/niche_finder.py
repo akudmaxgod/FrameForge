@@ -12,6 +12,7 @@ from pathlib import Path
 from .breakout import KINDS, find_breakout, top_hits, trend, usual_views, views_per_day, views_per_subscriber
 from .languages import LANGUAGES, RUSSIAN, detect
 from .microniches import find_groups, find_sellers, label_rows, pick_hits, unlabelled
+from .outlook import outlook, sides
 from .verdict import FROM_HITS, MAX_COST_USD, Topic, assess, is_newcomer, upload_hits
 from .youtube import (Channel, QuotaExceeded, SearchUnavailable, Video, YouTubeAPI, api_enrich_all, days_since,
                       restore_titles, search, search_title, thumb, web_enrich)
@@ -440,6 +441,17 @@ def analyze(keywords, options, key, progress, check_cancel, judge=None, scout=No
     niches.sort(key=lambda x: x["_score"], reverse=True)
     for n in niches + micro:
         n.pop("_score")
+
+    if niches:
+        progress(95, 'Оцениваю срок жизни ниш и сравниваю сильные каналы со слабыми')
+        described = [(m['Микрониша'], m) for m in micro] + [(n['Ниша (запрос)'], n) for n in niches]
+        described.sort(key=lambda pair: ('БРАТЬ', 'смотреть', 'мало данных', 'нет').index(pair[1]['Вердикт']))
+        outlook(scout, topic, described, lambda name: sides(name, videos, ok, topic, r, sellers))
+        for part in (niches, micro):    # столбцы Excel берутся из первой строки
+            if any('Срок жизни' in row or 'Запас тем' in row for row in part):
+                for row in part:
+                    row.setdefault('Срок жизни', '')
+                    row.setdefault('Запас тем', '')
 
     best_video: dict[str, Video] = {}
     kw_by_ch: dict[str, set] = {}

@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .formats import LABEL_BATCH, label_channels
 from .languages import RUSSIAN
+from .outlook import ask as ask_outlook
 from .verdict import upload_hits
 
 MAX_TITLES = 150      # hits of new channels shown to DeepSeek in one request
@@ -75,6 +76,9 @@ class Scout:
         from ..material_search.ai_stock import ask_json
         reply, usage = ask_json(self.sdk, SELLERS_SYSTEM, {'channels': channels}, _Sellers, max_tokens=600)
         return reply.sellers, usage['cost_usd']
+
+    def outlook(self, niche, hits, weak):
+        return ask_outlook(self.sdk, niche, hits, weak)
 
     def labels(self, channels):
         return label_channels(self.sdk, channels)

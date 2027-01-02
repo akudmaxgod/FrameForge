@@ -235,6 +235,7 @@ export function styleView({api,languages,submit,back,openSettings,openDraft,onPr
     const pick=node('select');pick.setAttribute('aria-label','Мой ролик');list.forEach((item,n)=>pick.add(new Option(item.title,n)));pick.value=String(list.indexOf(chosen));pick.onchange=()=>{project=Number(pick.value);drawMine();};
     const line=node('div',undefined,'find-line'),label=node('label');label.append(node('span','Мой ролик'),pick);line.append(label,node('span',`Готово кадров: ${chosen.ready} из ${chosen.frames}`,'market-fact'));
     ours.append(node('h4','У них и у нас'),line);
+    if(typeof chosen.ai_share==='number')ours.append(node('p',`Кадры Миража занимают ${chosen.ai_share}% ролика`+(chosen.ai_share>40?'. Практики советуют не больше 40%: добавьте съёмку, архив или фото через поиск материалов. Это совет, а не правило YouTube.':'.'),chosen.ai_share>40?'find-note':'market-fact'));
     for(const item of study.techniques.filter(item=>item.take)){
       const row=node('div',undefined,'made-pair'),place=item.places[0],theirs=node('img'),side=node('div',undefined,'made-ours'),found=chosen.ours[item.kind+':'+item.name];
       theirs.src=picture(place.video,place.frame);theirs.alt='У них: '+item.name;theirs.loading='lazy';
@@ -264,6 +265,7 @@ export function styleView({api,languages,submit,back,openSettings,openDraft,onPr
     if(study.titles)fact('Надписи',study.titles);
     if(study.sizes.length)fact('Крупность',study.sizes.map(item=>`${item.name} ${item.share}%`).join(', '));
     if(study.backgrounds.length)fact('Фон',study.backgrounds.map(item=>item.name).join(', '));
+    if(typeof study.ai_share==='number')fact('Картинки от ИИ',`похоже, ${study.ai_share}% кадров — оценка Google на глаз`+(study.ai_share>40?'. Практики советуют не больше 40%':''));
     const colours=node('div'),dots=node('span',undefined,'made-colours');colours.append(node('b','Цвета'),dots);
     for(const colour of study.videos[film]?.palette??study.videos[0].palette){const dot=node('i');dot.style.background=colour;dot.title=colour;dots.append(dot);}
     facts.append(colours);
